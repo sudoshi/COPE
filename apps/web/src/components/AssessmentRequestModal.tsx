@@ -8,7 +8,7 @@ import {
   ASSESSMENT_DISPLAY_COPY,
   ASSESSMENT_SCALE_VALUES,
   type AssessmentScale,
-} from '@cope/shared';
+} from '@cope/shared/constants';
 import { api, ApiError } from '../services/api.js';
 import { useAuthStore } from '../stores/auth.js';
 

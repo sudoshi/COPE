@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
+      '@cope/shared/constants': resolve(__dirname, '../../packages/shared/src/constants/index.ts'),
       '@cope/shared': resolve(__dirname, '../../packages/shared/src/index.ts'),
     },
   },

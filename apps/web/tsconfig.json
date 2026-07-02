@@ -10,6 +10,7 @@
     "noEmit": true,
     "types": ["vite/client"],
     "paths": {
+      "@cope/shared/constants": ["../../packages/shared/src/constants/index.ts"],
       "@cope/shared": ["../../packages/shared/src/index.ts"],
       "@/*": ["./src/*"]
     }
