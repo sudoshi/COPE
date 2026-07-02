@@ -4,7 +4,7 @@
 ## Properties
 | Name | Type | Description | Notes |
 | ------------ | ------------- | ------------- | ------------- |
-| **dailyEntries** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntries**](ApiV1SyncPullGet200ResponseDataChangesDailyEntries.md) |  |  [optional] |
+| **dailyEntries** | [**ApiV1SyncPushPostRequestChangesDailyEntries**](ApiV1SyncPushPostRequestChangesDailyEntries.md) |  |  [optional] |
 | **dailyEntryTriggers** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |
 | **dailyEntrySymptoms** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |
 | **dailyEntryStrategies** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |

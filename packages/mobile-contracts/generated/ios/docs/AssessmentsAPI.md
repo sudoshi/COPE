@@ -11,7 +11,7 @@ Method | HTTP request | Description
 
 # **apiV1AssessmentsPendingGet**
 ```swift
-    open class func apiV1AssessmentsPendingGet(completion: @escaping (_ data: ApiV1PatientsMeGet200Response?, _ error: Error?) -> Void)
+    open class func apiV1AssessmentsPendingGet(completion: @escaping (_ data: ApiV1AssessmentsPendingGet200Response?, _ error: Error?) -> Void)
 ```
 
 List assessment scales due for the authenticated patient
@@ -40,7 +40,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-[**ApiV1PatientsMeGet200Response**](ApiV1PatientsMeGet200Response.md)
+[**ApiV1AssessmentsPendingGet200Response**](ApiV1AssessmentsPendingGet200Response.md)
 
 ### Authorization
 

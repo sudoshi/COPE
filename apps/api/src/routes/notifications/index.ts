@@ -9,7 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
 import { config } from '../../config.js';
-import { UuidSchema } from '@cope/shared';
+import { ASSESSMENT_DISPLAY_COPY, ASSESSMENT_SCALE_VALUES, UuidSchema } from '@cope/shared';
 import {
   assertPhiSafePushPayload,
   buildAssessmentRequestPushPayload,
@@ -22,9 +22,16 @@ import {
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
-async function sendPatientPush(pushToken: string, title: string, body: string, data: Record<string, unknown> = {}): Promise<void> {
+async function sendPatientPush(
+  pushToken: string,
+  title: string,
+  body: string,
+  data: Record<string, unknown> = {},
+): Promise<void> {
   if (!config.expoPushAccessToken) {
-    console.warn('[notifications] EXPO_PUSH_ACCESS_TOKEN/EXPO_ACCESS_TOKEN not set — skipping push');
+    console.warn(
+      '[notifications] EXPO_PUSH_ACCESS_TOKEN/EXPO_ACCESS_TOKEN not set — skipping push',
+    );
     return;
   }
   await fetch(EXPO_PUSH_URL, {
@@ -33,7 +40,17 @@ async function sendPatientPush(pushToken: string, title: string, body: string, d
       'Content-Type': 'application/json',
       Authorization: `Bearer ${config.expoPushAccessToken}`,
     },
-    body: JSON.stringify([{ to: pushToken, title, body, data, sound: 'default', priority: 'high', channelId: 'assessments' }]),
+    body: JSON.stringify([
+      {
+        to: pushToken,
+        title,
+        body,
+        data,
+        sound: 'default',
+        priority: 'high',
+        channelId: 'assessments',
+      },
+    ]),
   }).catch((err: unknown) => console.error('[notifications] Expo push error:', err));
 }
 
@@ -123,10 +140,13 @@ export default async function notificationRoutes(fastify: FastifyInstance): Prom
   // ---------------------------------------------------------------------------
   // GET /notifications/prefs — patient reads their notification prefs
   // ---------------------------------------------------------------------------
-  fastify.get('/prefs', { ...patientOnly, schema: getNotificationPrefsRouteSchema }, async (request, reply) => {
-    const patientId = request.user.sub;
+  fastify.get(
+    '/prefs',
+    { ...patientOnly, schema: getNotificationPrefsRouteSchema },
+    async (request, reply) => {
+      const patientId = request.user.sub;
 
-    const [prefs] = await sql`
+      const [prefs] = await sql`
       SELECT id, daily_reminder_enabled, daily_reminder_time,
              medication_reminder_enabled, streak_notifications,
              appointment_reminders, push_token, updated_at
@@ -135,9 +155,9 @@ export default async function notificationRoutes(fastify: FastifyInstance): Prom
       LIMIT 1
     `;
 
-    if (!prefs) {
-      // Insert defaults and return
-      const [created] = await sql`
+      if (!prefs) {
+        // Insert defaults and return
+        const [created] = await sql`
         INSERT INTO patient_notification_preferences (patient_id)
         VALUES (${patientId})
         ON CONFLICT (patient_id) DO UPDATE SET updated_at = NOW()
@@ -145,82 +165,114 @@ export default async function notificationRoutes(fastify: FastifyInstance): Prom
                   medication_reminder_enabled, streak_notifications,
                   appointment_reminders, push_token, updated_at
       `;
-      return reply.send({ success: true, data: created });
-    }
+        return reply.send({ success: true, data: created });
+      }
 
-    return reply.send({ success: true, data: prefs });
-  });
+      return reply.send({ success: true, data: prefs });
+    },
+  );
 
   // ---------------------------------------------------------------------------
   // PUT /notifications/prefs — patient updates notification prefs
   // ---------------------------------------------------------------------------
-  fastify.put('/prefs', { ...patientOnly, schema: updateNotificationPrefsRouteSchema }, async (request, reply) => {
-    const patientId = request.user.sub;
-    const body = UpdatePrefsSchema.parse(request.body);
-    const prefs = await upsertPatientNotificationPrefs(patientId, body);
+  fastify.put(
+    '/prefs',
+    { ...patientOnly, schema: updateNotificationPrefsRouteSchema },
+    async (request, reply) => {
+      const patientId = request.user.sub;
+      const body = UpdatePrefsSchema.parse(request.body);
+      const prefs = await upsertPatientNotificationPrefs(patientId, body);
 
-    return reply.send({ success: true, data: prefs });
-  });
+      return reply.send({ success: true, data: prefs });
+    },
+  );
 
   // ---------------------------------------------------------------------------
   // POST /notifications/push-token — patient registers or replaces push token
   // ---------------------------------------------------------------------------
-  fastify.post('/push-token', { ...patientOnly, schema: registerPushTokenRouteSchema }, async (request, reply) => {
-    const patientId = request.user.sub;
-    const body = RegisterPushTokenSchema.parse(request.body);
-    const prefs = await upsertPatientNotificationPrefs(patientId, body);
+  fastify.post(
+    '/push-token',
+    { ...patientOnly, schema: registerPushTokenRouteSchema },
+    async (request, reply) => {
+      const patientId = request.user.sub;
+      const body = RegisterPushTokenSchema.parse(request.body);
+      const prefs = await upsertPatientNotificationPrefs(patientId, body);
 
-    return reply.send({
-      success: true,
-      data: {
-        push_token: prefs.push_token,
-        updated_at: prefs.updated_at,
-      },
-    });
-  });
+      return reply.send({
+        success: true,
+        data: {
+          push_token: prefs.push_token,
+          updated_at: prefs.updated_at,
+        },
+      });
+    },
+  );
 
   // ---------------------------------------------------------------------------
   // POST /notifications/send-assessment-request — clinician sends assessment push
   // Clinician auth required; validates care-team membership.
   // ---------------------------------------------------------------------------
-  fastify.post('/send-assessment-request', { preHandler: [fastify.requireRole(['clinician', 'admin'])] }, async (request, reply) => {
-    const body = z.object({
-      patient_id: UuidSchema,
-      scale: z.enum(['PHQ-9', 'GAD-7', 'ASRM', 'C-SSRS', 'ISI', 'WHODAS']),
-      message: z.string().max(200).optional(),
-    }).parse(request.body);
+  fastify.post(
+    '/send-assessment-request',
+    { preHandler: [fastify.requireRole(['clinician', 'admin'])] },
+    async (request, reply) => {
+      const body = z
+        .object({
+          patient_id: UuidSchema,
+          scale: z.enum(ASSESSMENT_SCALE_VALUES),
+          message: z.string().max(200).optional(),
+        })
+        .parse(request.body);
 
-    const { sub: clinicianId } = request.user as { sub: string };
+      const { sub: clinicianId } = request.user as { sub: string };
 
-    // Verify care-team membership
-    const [access] = await sql<{ id: string }[]>`
+      // Verify care-team membership
+      const [access] = await sql<{ id: string }[]>`
       SELECT ctm.id FROM care_team_members ctm
       WHERE ctm.patient_id   = ${body.patient_id}
         AND ctm.clinician_id = ${clinicianId}::UUID
         AND ctm.unassigned_at IS NULL
     `;
-    if (!access) {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Not on this patient\'s care team' } });
-    }
+      if (!access) {
+        return reply
+          .status(403)
+          .send({
+            success: false,
+            error: { code: 'FORBIDDEN', message: "Not on this patient's care team" },
+          });
+      }
 
-    // Fetch patient push token. The push body remains generic and PHI-safe.
-    const [prefs] = await sql<{ push_token: string | null }[]>`
+      // Fetch patient push token. The push body remains generic and PHI-safe.
+      const [prefs] = await sql<{ push_token: string | null }[]>`
       SELECT push_token FROM patient_notification_preferences
       WHERE patient_id = ${body.patient_id} LIMIT 1
     `;
 
-    const pushToken = prefs?.push_token;
-    if (!pushToken) {
-      return reply.status(422).send({
-        success: false,
-        error: { code: 'NO_PUSH_TOKEN', message: 'Patient does not have a registered push token' },
+      const pushToken = prefs?.push_token;
+      if (!pushToken) {
+        return reply.status(422).send({
+          success: false,
+          error: {
+            code: 'NO_PUSH_TOKEN',
+            message: 'Patient does not have a registered push token',
+          },
+        });
+      }
+
+      const push = buildAssessmentRequestPushPayload();
+      assertPhiSafePushPayload(push);
+      await sendPatientPush(pushToken, push.title, push.body, push.data);
+
+      const display = ASSESSMENT_DISPLAY_COPY[body.scale];
+      return reply.status(200).send({
+        success: true,
+        data: {
+          sent: true,
+          scale: body.scale,
+          patient_title: display.patientTitle,
+          clinician_label: display.clinicianLabel,
+        },
       });
-    }
-
-    const push = buildAssessmentRequestPushPayload();
-    assertPhiSafePushPayload(push);
-    await sendPatientPush(pushToken, push.title, push.body, push.data);
-
-    return reply.status(200).send({ success: true, data: { sent: true, scale: body.scale } });
-  });
+    },
+  );
 }

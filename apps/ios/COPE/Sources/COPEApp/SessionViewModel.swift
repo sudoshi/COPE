@@ -30,11 +30,16 @@ final class SessionViewModel: ObservableObject {
 
         do {
             let hasSession = try await apiClient.restoreSession()
-            isAuthenticated = hasSession
-
             if hasSession {
-                try await refreshProfile()
+                let restoredProfile = try await apiClient.currentPatient()
                 await refreshRequiredConsentStatus()
+                profile = restoredProfile
+                isAuthenticated = true
+            } else {
+                isAuthenticated = false
+                profile = nil
+                requiredConsentsSatisfied = nil
+                grantedRequiredConsentTypes = []
             }
         } catch {
             try? await apiClient.logout()
@@ -366,9 +371,10 @@ final class SessionViewModel: ObservableObject {
         }
 
         pendingMFAToken = nil
-        isAuthenticated = true
-        try await refreshProfile()
+        let authenticatedProfile = try await apiClient.currentPatient()
         await refreshRequiredConsentStatus()
+        profile = authenticatedProfile
+        isAuthenticated = true
     }
 
     private func wipeLocalPatientData() async {

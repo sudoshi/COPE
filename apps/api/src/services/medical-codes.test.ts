@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SCALE_LOINC_MAP, SCALE_TOTAL_SCORE_LOINC_MAP } from '@cope/shared';
+import {
+  ASSESSMENT_DISPLAY_COPY,
+  ASSESSMENT_SCALE_VALUES,
+  SCALE_LOINC_MAP,
+  SCALE_TOTAL_SCORE_LOINC_MAP,
+} from '@cope/shared';
 import { ASSESSMENT_CONCEPTS } from './omopConceptMap.js';
 import { mapQuestionnaireResponse, type AssessmentRow } from './fhir/mappers.js';
 
@@ -44,5 +49,18 @@ describe('assessment LOINC semantics', () => {
 
     expect(resource.questionnaire).toBe('http://loinc.org/q/44249-1');
     expect(resource.extension).toContainEqual({ url: 'urn:cope:loinc-code', valueCode: '44249-1' });
+  });
+
+  it('keeps patient-facing assessment names available for every supported scale', () => {
+    for (const scale of ASSESSMENT_SCALE_VALUES) {
+      const display = ASSESSMENT_DISPLAY_COPY[scale];
+      expect(display.patientTitle).not.toContain(scale);
+      expect(display.patientDescription.length).toBeGreaterThan(20);
+      expect(display.clinicianLabel).toBe(scale);
+      expect(display.clinicianDescription.length).toBeGreaterThan(5);
+    }
+
+    expect(ASSESSMENT_DISPLAY_COPY['C-SSRS'].patientTitle).toBe('Safety and support check-in');
+    expect(ASSESSMENT_DISPLAY_COPY['C-SSRS'].sensitiveIntro).toContain('safety matters');
   });
 });

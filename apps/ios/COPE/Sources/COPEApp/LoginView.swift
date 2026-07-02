@@ -1,10 +1,15 @@
 import SwiftUI
 
+private enum DemoLoginDefaults {
+    static let patientEmail = "alice@copedemo.com"
+    static let patientPassword = "Demo@Patient1!"
+}
+
 struct LoginView: View {
     @EnvironmentObject private var session: SessionViewModel
     @State private var mode: AuthenticationMode = .signIn
-    @State private var email = ""
-    @State private var password = ""
+    @State private var email = DemoLoginDefaults.patientEmail
+    @State private var password = DemoLoginDefaults.patientPassword
     @State private var inviteToken = ""
     @State private var firstName = ""
     @State private var lastName = ""
@@ -85,6 +90,29 @@ struct LoginView: View {
                 contentType: .password,
                 accessibilityIdentifier: "login.password"
             )
+
+            Button {
+                email = DemoLoginDefaults.patientEmail
+                password = DemoLoginDefaults.patientPassword
+                Task {
+                    await session.signIn(email: email, password: password)
+                }
+            } label: {
+                Label("Patient demo", systemImage: "person.crop.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(CopeColor.primary)
+            .background(CopeColor.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(CopeColor.border, lineWidth: 1)
+            )
+            .disabled(session.isLoading)
+            .accessibilityIdentifier("login.demo.patient.button")
 
             Button {
                 Task {

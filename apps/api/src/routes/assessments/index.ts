@@ -9,7 +9,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
-import { SCALE_LOINC_MAP } from '@cope/shared';
+import {
+  ASSESSMENT_DISPLAY_COPY,
+  ASSESSMENT_SCALE_VALUES,
+  SCALE_LOINC_MAP,
+  type AssessmentScale,
+} from '@cope/shared';
 import {
   getPendingAssessmentsRouteSchema,
   submitAssessmentByScaleRouteSchema,
@@ -20,8 +25,8 @@ import {
 // Validation schemas
 // ---------------------------------------------------------------------------
 
-const VALID_SCALES = ['PHQ-9', 'GAD-7', 'ASRM', 'ISI', 'C-SSRS', 'WHODAS', 'QIDS-SR'] as const;
-type Scale = (typeof VALID_SCALES)[number];
+const VALID_SCALES = ASSESSMENT_SCALE_VALUES;
+type Scale = AssessmentScale;
 
 const SubmitAssessmentSchema = z.object({
   scale: z.enum(VALID_SCALES),
@@ -36,12 +41,12 @@ type SubmitAssessment = z.infer<typeof SubmitAssessmentSchema>;
 
 // Recommended reassessment interval (days) per scale
 const REASSESS_INTERVAL_DAYS: Record<Scale, number> = {
-  'PHQ-9':   7,
-  'GAD-7':   7,
-  'ASRM':    7,
-  'ISI':     14,
-  'C-SSRS':  7,
-  'WHODAS':  30,
+  'PHQ-9': 7,
+  'GAD-7': 7,
+  ASRM: 7,
+  ISI: 14,
+  'C-SSRS': 7,
+  WHODAS: 30,
   'QIDS-SR': 14,
 };
 
@@ -110,7 +115,9 @@ export default async function assessmentRoutes(fastify: FastifyInstance): Promis
   // ── POST /assessments — submit a completed scale ─────────────────────────
   fastify.post('/', { ...auth, schema: submitAssessmentRouteSchema }, async (request, reply) => {
     if (request.user.role !== 'patient') {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
+      return reply
+        .status(403)
+        .send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
     }
 
     const body = SubmitAssessmentSchema.parse(request.body);
@@ -129,7 +136,9 @@ export default async function assessmentRoutes(fastify: FastifyInstance): Promis
     { ...auth, schema: submitAssessmentByScaleRouteSchema },
     async (request, reply) => {
       if (request.user.role !== 'patient') {
-        return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
+        return reply
+          .status(403)
+          .send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
       }
 
       const { scale } = ScaleParamSchema.parse(request.params);
@@ -145,62 +154,103 @@ export default async function assessmentRoutes(fastify: FastifyInstance): Promis
   );
 
   // ── GET /assessments/pending — which scales are due ───────────────────────
-  fastify.get('/pending', { ...auth, schema: getPendingAssessmentsRouteSchema }, async (request, reply) => {
-    if (request.user.role !== 'patient') {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
-    }
+  fastify.get(
+    '/pending',
+    { ...auth, schema: getPendingAssessmentsRouteSchema },
+    async (request, reply) => {
+      if (request.user.role !== 'patient') {
+        return reply
+          .status(403)
+          .send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
+      }
 
-    const patientId = request.user.sub;
+      const patientId = request.user.sub;
 
-    // Most recent submission per scale
-    const latest = await sql<{ scale: string; completed_at: string }[]>`
+      // Most recent submission per scale
+      const latest = await sql<{ scale: string; completed_at: string }[]>`
       SELECT DISTINCT ON (scale) scale, completed_at
       FROM validated_assessments
       WHERE patient_id = ${patientId}
       ORDER BY scale, completed_at DESC
     `;
 
-    const latestMap = new Map(latest.map((r) => [r.scale, new Date(r.completed_at)]));
-    const now = new Date();
+      const latestMap = new Map(latest.map((r) => [r.scale, new Date(r.completed_at)]));
+      const now = new Date();
 
-    const due: Array<{ scale: Scale; days_overdue: number; interval_days: number }> = [];
+      const due: Array<{
+        scale: Scale;
+        days_overdue: number;
+        interval_days: number;
+        patient_title: string;
+        patient_description: string;
+        clinician_label: string;
+        clinician_description: string;
+        sensitive_intro: string | null;
+      }> = [];
 
-    for (const scale of VALID_SCALES) {
-      // Only surface core clinical scales as "pending" prompts (not WHODAS/QIDS-SR by default)
-      if (!['PHQ-9', 'GAD-7', 'ASRM', 'C-SSRS'].includes(scale)) continue;
+      for (const scale of VALID_SCALES) {
+        // Only surface core clinical scales as "pending" prompts (not WHODAS/QIDS-SR by default)
+        if (!['PHQ-9', 'GAD-7', 'ASRM', 'C-SSRS'].includes(scale)) continue;
 
-      const lastDate = latestMap.get(scale);
-      const intervalDays = REASSESS_INTERVAL_DAYS[scale];
+        const lastDate = latestMap.get(scale);
+        const intervalDays = REASSESS_INTERVAL_DAYS[scale];
 
-      if (!lastDate) {
-        due.push({ scale, days_overdue: intervalDays, interval_days: intervalDays });
-      } else {
-        const daysSince = Math.floor((now.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-        if (daysSince >= intervalDays) {
-          due.push({ scale, days_overdue: daysSince - intervalDays, interval_days: intervalDays });
+        if (!lastDate) {
+          const display = ASSESSMENT_DISPLAY_COPY[scale];
+          due.push({
+            scale,
+            days_overdue: intervalDays,
+            interval_days: intervalDays,
+            patient_title: display.patientTitle,
+            patient_description: display.patientDescription,
+            clinician_label: display.clinicianLabel,
+            clinician_description: display.clinicianDescription,
+            sensitive_intro: display.sensitiveIntro,
+          });
+        } else {
+          const daysSince = Math.floor(
+            (now.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24),
+          );
+          if (daysSince >= intervalDays) {
+            const display = ASSESSMENT_DISPLAY_COPY[scale];
+            due.push({
+              scale,
+              days_overdue: daysSince - intervalDays,
+              interval_days: intervalDays,
+              patient_title: display.patientTitle,
+              patient_description: display.patientDescription,
+              clinician_label: display.clinicianLabel,
+              clinician_description: display.clinicianDescription,
+              sensitive_intro: display.sensitiveIntro,
+            });
+          }
         }
       }
-    }
 
-    return reply.send({ success: true, data: due });
-  });
+      return reply.send({ success: true, data: due });
+    },
+  );
 
   // ── GET /assessments — patient's assessment history ───────────────────────
   fastify.get('/', auth, async (request, reply) => {
     if (request.user.role !== 'patient') {
-      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
+      return reply
+        .status(403)
+        .send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
     }
 
     const patientId = request.user.sub;
 
-    const rows = await sql<{
-      id: string;
-      scale: string;
-      score: number;
-      completed_at: string;
-      loinc_code: string | null;
-      notes: string | null;
-    }[]>`
+    const rows = await sql<
+      {
+        id: string;
+        scale: string;
+        score: number;
+        completed_at: string;
+        loinc_code: string | null;
+        notes: string | null;
+      }[]
+    >`
       SELECT id, scale, score, completed_at, loinc_code, notes
       FROM validated_assessments
       WHERE patient_id = ${patientId}
@@ -216,14 +266,16 @@ export default async function assessmentRoutes(fastify: FastifyInstance): Promis
     const { id } = request.params as { id: string };
     const patientId = request.user.sub;
 
-    const [row] = await sql<{
-      id: string;
-      scale: string;
-      score: number;
-      item_responses: Record<string, number>;
-      completed_at: string;
-      loinc_code: string | null;
-    }[]>`
+    const [row] = await sql<
+      {
+        id: string;
+        scale: string;
+        score: number;
+        item_responses: Record<string, number>;
+        completed_at: string;
+        loinc_code: string | null;
+      }[]
+    >`
       SELECT id, scale, score, item_responses, completed_at, loinc_code
       FROM validated_assessments
       WHERE id = ${id}
@@ -232,12 +284,12 @@ export default async function assessmentRoutes(fastify: FastifyInstance): Promis
     `;
 
     if (!row) {
-      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Assessment not found' } });
+      return reply
+        .status(404)
+        .send({ success: false, error: { code: 'NOT_FOUND', message: 'Assessment not found' } });
     }
 
     const fhir = toFhirQuestionnaireResponse(row);
-    return reply
-      .header('Content-Type', 'application/fhir+json')
-      .send(fhir);
+    return reply.header('Content-Type', 'application/fhir+json').send(fhir);
   });
 }

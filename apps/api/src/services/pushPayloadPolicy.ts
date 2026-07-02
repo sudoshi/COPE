@@ -19,8 +19,8 @@ const FORBIDDEN_DATA_KEYS = new Set([
 
 export function buildAssessmentRequestPushPayload(): PhiSafePushPayload {
   return {
-    title: 'COPE update',
-    body: 'Open COPE for an update from your care team.',
+    title: 'COPE check-in',
+    body: 'Open COPE for a check-in from your care team.',
     data: {
       type: 'assessment_request',
       screen: '/(tabs)',

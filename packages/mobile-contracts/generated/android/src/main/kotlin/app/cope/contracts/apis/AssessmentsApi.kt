@@ -27,6 +27,7 @@ import java.io.IOException
 import okhttp3.Call
 import okhttp3.HttpUrl
 
+import app.cope.contracts.models.ApiV1AssessmentsPendingGet200Response
 import app.cope.contracts.models.ApiV1AssessmentsPostRequest
 import app.cope.contracts.models.ApiV1AssessmentsScaleResponsesPostRequest
 import app.cope.contracts.models.ApiV1AuthLoginPost401Response
@@ -62,7 +63,7 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      * GET /api/v1/assessments/pending
      * List assessment scales due for the authenticated patient
      * 
-     * @return ApiV1PatientsMeGet200Response
+     * @return ApiV1AssessmentsPendingGet200Response
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      * @throws UnsupportedOperationException If the API returns an informational or redirection response
@@ -71,11 +72,11 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    suspend fun apiV1AssessmentsPendingGet() : ApiV1PatientsMeGet200Response = withContext(Dispatchers.IO) {
+    suspend fun apiV1AssessmentsPendingGet() : ApiV1AssessmentsPendingGet200Response = withContext(Dispatchers.IO) {
         val localVarResponse = apiV1AssessmentsPendingGetWithHttpInfo()
 
         return@withContext when (localVarResponse.responseType) {
-            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1PatientsMeGet200Response
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1AssessmentsPendingGet200Response
             ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
             ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
             ResponseType.ClientError -> {
@@ -93,16 +94,16 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      * GET /api/v1/assessments/pending
      * List assessment scales due for the authenticated patient
      * 
-     * @return ApiResponse<ApiV1PatientsMeGet200Response?>
+     * @return ApiResponse<ApiV1AssessmentsPendingGet200Response?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    suspend fun apiV1AssessmentsPendingGetWithHttpInfo() : ApiResponse<ApiV1PatientsMeGet200Response?> = withContext(Dispatchers.IO) {
+    suspend fun apiV1AssessmentsPendingGetWithHttpInfo() : ApiResponse<ApiV1AssessmentsPendingGet200Response?> = withContext(Dispatchers.IO) {
         val localVariableConfig = apiV1AssessmentsPendingGetRequestConfig()
 
-        return@withContext request<Unit, ApiV1PatientsMeGet200Response>(
+        return@withContext request<Unit, ApiV1AssessmentsPendingGet200Response>(
             localVariableConfig
         )
     }

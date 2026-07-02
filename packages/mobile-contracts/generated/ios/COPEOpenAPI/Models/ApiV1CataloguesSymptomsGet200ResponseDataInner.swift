@@ -13,12 +13,12 @@ import AnyCodable
 public struct ApiV1CataloguesSymptomsGet200ResponseDataInner: Codable, JSONEncodable, Hashable {
 
     public var symptomId: UUID
-    public var name: String
+    public var name: String?
     public var category: String?
     public var iconKey: String?
     public var isSafetySymptom: Bool
 
-    public init(symptomId: UUID, name: String, category: String? = nil, iconKey: String? = nil, isSafetySymptom: Bool) {
+    public init(symptomId: UUID, name: String?, category: String? = nil, iconKey: String? = nil, isSafetySymptom: Bool) {
         self.symptomId = symptomId
         self.name = name
         self.category = category
@@ -68,7 +68,7 @@ public struct ApiV1CataloguesSymptomsGet200ResponseDataInner: Codable, JSONEncod
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         symptomId = try container.decode(UUID.self, forKey: .symptomId)
-        name = try container.decode(String.self, forKey: .name)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
         category = try container.decodeIfPresent(String.self, forKey: .category)
         iconKey = try container.decodeIfPresent(String.self, forKey: .iconKey)
         isSafetySymptom = try container.decode(Bool.self, forKey: .isSafetySymptom)

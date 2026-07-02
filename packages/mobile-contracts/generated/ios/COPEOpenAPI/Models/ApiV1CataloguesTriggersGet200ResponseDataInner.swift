@@ -13,11 +13,11 @@ import AnyCodable
 public struct ApiV1CataloguesTriggersGet200ResponseDataInner: Codable, JSONEncodable, Hashable {
 
     public var triggerId: UUID
-    public var name: String
+    public var name: String?
     public var category: String?
     public var iconKey: String?
 
-    public init(triggerId: UUID, name: String, category: String? = nil, iconKey: String? = nil) {
+    public init(triggerId: UUID, name: String?, category: String? = nil, iconKey: String? = nil) {
         self.triggerId = triggerId
         self.name = name
         self.category = category
@@ -64,7 +64,7 @@ public struct ApiV1CataloguesTriggersGet200ResponseDataInner: Codable, JSONEncod
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         triggerId = try container.decode(UUID.self, forKey: .triggerId)
-        name = try container.decode(String.self, forKey: .name)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
         category = try container.decodeIfPresent(String.self, forKey: .category)
         iconKey = try container.decodeIfPresent(String.self, forKey: .iconKey)
         var nonAdditionalPropertyKeys = Set<String>()

@@ -8,7 +8,7 @@ final class COPEUITests: XCTestCase {
 
         app = XCUIApplication()
         app.launchEnvironment["COPE_UI_TEST_DISABLE_SESSION_RESTORE"] = "1"
-        app.launchEnvironment["COPE_API_BASE_URL"] = "http://127.0.0.1:65535"
+        app.launchEnvironment["COPE_API_BASE_URL"] = ProcessInfo.processInfo.environment["COPE_UI_TEST_API_BASE_URL"] ?? "http://127.0.0.1:65535"
         app.launch()
     }
 
@@ -45,6 +45,22 @@ final class COPEUITests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["register.password"].exists)
         XCTAssertTrue(app.secureTextFields["register.confirm-password"].exists)
         XCTAssertTrue(app.buttons["register.create-account.button"].exists)
+    }
+
+    func testPatientDemoLoginAgainstBackendWhenEnabled() throws {
+        guard ProcessInfo.processInfo.environment["COPE_RUN_BACKEND_LOGIN_UI_TEST"] == "1" else {
+            throw XCTSkip("Backend login UI test is opt-in.")
+        }
+
+        let signInLink = app.buttons["I already have an account"]
+        XCTAssertTrue(signInLink.waitForExistence(timeout: 5))
+        signInLink.tap()
+
+        let demoButton = app.buttons["login.demo.patient.button"]
+        XCTAssertTrue(demoButton.waitForExistence(timeout: 5))
+        demoButton.tap()
+
+        XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 15))
     }
 
     private func element(_ identifier: String) -> XCUIElement {

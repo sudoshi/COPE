@@ -4280,8 +4280,65 @@
                       "type": "boolean"
                     },
                     "data": {
-                      "type": "object",
-                      "additionalProperties": true
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "scale",
+                          "days_overdue",
+                          "interval_days",
+                          "patient_title",
+                          "patient_description",
+                          "clinician_label",
+                          "clinician_description",
+                          "sensitive_intro"
+                        ],
+                        "additionalProperties": true,
+                        "properties": {
+                          "scale": {
+                            "type": "string",
+                            "enum": [
+                              "PHQ-9",
+                              "GAD-7",
+                              "ASRM",
+                              "ISI",
+                              "C-SSRS",
+                              "WHODAS",
+                              "QIDS-SR"
+                            ]
+                          },
+                          "days_overdue": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "interval_days": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "patient_title": {
+                            "type": "string"
+                          },
+                          "patient_description": {
+                            "type": "string"
+                          },
+                          "clinician_label": {
+                            "type": "string"
+                          },
+                          "clinician_description": {
+                            "type": "string"
+                          },
+                          "sensitive_intro": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
                     }
                   }
                 }

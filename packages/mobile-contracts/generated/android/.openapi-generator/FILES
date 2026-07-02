@@ -1,5 +1,7 @@
 README.md
 build.gradle
+docs/ApiV1AssessmentsPendingGet200Response.md
+docs/ApiV1AssessmentsPendingGet200ResponseDataInner.md
 docs/ApiV1AssessmentsPostRequest.md
 docs/ApiV1AssessmentsScaleResponsesPostRequest.md
 docs/ApiV1AuthLoginPost200Response.md
@@ -55,6 +57,7 @@ docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInnerCreatedAt.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md
 docs/ApiV1SyncPushPostRequest.md
 docs/ApiV1SyncPushPostRequestChanges.md
+docs/ApiV1SyncPushPostRequestChangesDailyEntries.md
 docs/AssessmentsApi.md
 docs/AuthApi.md
 docs/CataloguesApi.md
@@ -101,6 +104,8 @@ src/main/kotlin/app/cope/contracts/infrastructure/ResponseExtensions.kt
 src/main/kotlin/app/cope/contracts/infrastructure/Serializer.kt
 src/main/kotlin/app/cope/contracts/infrastructure/URIAdapter.kt
 src/main/kotlin/app/cope/contracts/infrastructure/UUIDAdapter.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200Response.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200ResponseDataInner.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsScaleResponsesPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthLoginPost200Response.kt
@@ -156,5 +161,7 @@ src/main/kotlin/app/cope/contracts/models/ApiV1SyncPullGet200ResponseDataChanges
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequestChanges.kt
-src/test/kotlin/app/cope/contracts/models/ApiV1SafetyMyPlanSignPost200ResponseDataTest.kt
-src/test/kotlin/app/cope/contracts/models/ApiV1SafetyMyPlanSignPost200ResponseTest.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequestChangesDailyEntries.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200ResponseDataInnerTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200ResponseTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequestChangesDailyEntriesTest.kt

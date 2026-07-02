@@ -12,13 +12,13 @@ import AnyCodable
 
 public struct ApiV1SyncPushPostRequestChanges: Codable, JSONEncodable, Hashable {
 
-    public var dailyEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntries?
+    public var dailyEntries: ApiV1SyncPushPostRequestChangesDailyEntries?
     public var dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
 
-    public init(dailyEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntries? = nil, dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil) {
+    public init(dailyEntries: ApiV1SyncPushPostRequestChangesDailyEntries? = nil, dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil) {
         self.dailyEntries = dailyEntries
         self.dailyEntryTriggers = dailyEntryTriggers
         self.dailyEntrySymptoms = dailyEntrySymptoms

@@ -29,6 +29,10 @@ final class AssessmentsViewModel: ObservableObject {
         Self.itemRange(for: selectedScale)
     }
 
+    var selectedDisplay: AssessmentDisplayCopy {
+        pending.first { $0.scale == selectedScale }?.display ?? AssessmentDisplayCopy.fallback(for: selectedScale)
+    }
+
     func load() async {
         isLoading = true
         errorMessage = nil
@@ -112,7 +116,7 @@ struct AssessmentsView: View {
                     responseForm
 
                     if let lastSubmission = model.lastSubmission {
-                        Text("\(lastSubmission.scale) submitted with score \(lastSubmission.score).")
+                        Text("\(AssessmentDisplayCopy.fallback(for: lastSubmission.scale).patientTitle) shared with your care team.")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(CopeColor.success)
                     }
@@ -126,14 +130,14 @@ struct AssessmentsView: View {
                 .padding(20)
             }
             .background(CopeColor.background)
-            .navigationTitle("Assessments")
+            .navigationTitle("Check-ins")
             .toolbar {
                 Button {
                     Task { await model.load() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .accessibilityLabel("Refresh assessments")
+                .accessibilityLabel("Refresh check-ins")
             }
         }
         .task {
@@ -144,7 +148,7 @@ struct AssessmentsView: View {
     private var pendingList: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Due")
+                Text("Ready when you are")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(CopeColor.text)
                 Spacer()
@@ -155,7 +159,7 @@ struct AssessmentsView: View {
             }
 
             if model.pending.isEmpty {
-                Text("No assessments due")
+                Text("No check-ins due")
                     .font(.system(size: 15))
                     .foregroundStyle(CopeColor.textMuted)
                     .padding(.vertical, 10)
@@ -166,10 +170,13 @@ struct AssessmentsView: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(assessment.scale)
+                                Text(assessment.display.patientTitle)
                                     .font(.system(size: 16, weight: .semibold))
                                     .foregroundStyle(CopeColor.text)
-                                Text("Every \(assessment.intervalDays)d")
+                                Text(assessment.display.patientDescription)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(CopeColor.textMuted)
+                                Text("Usually every \(assessment.intervalDays) days")
                                     .font(.system(size: 13))
                                     .foregroundStyle(CopeColor.textMuted)
                             }
@@ -189,14 +196,27 @@ struct AssessmentsView: View {
 
     private var responseForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(model.selectedScale)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(model.selectedDisplay.patientTitle)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(CopeColor.text)
-                Spacer()
-                Text("Score \(model.score)")
-                    .font(.system(size: 15, weight: .semibold))
+
+                Text(model.selectedDisplay.patientDescription)
+                    .font(.system(size: 15))
+                    .foregroundStyle(CopeColor.textMuted)
+
+                Text("Your answers are shared securely with your care team.")
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(CopeColor.primary)
+            }
+
+            if let sensitiveIntro = model.selectedDisplay.sensitiveIntro {
+                Label(sensitiveIntro, systemImage: "heart.text.square.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(CopeColor.text)
+                    .padding(12)
+                    .background(CopeColor.warning.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
             ForEach(model.itemResponses.indices, id: \.self) { index in
@@ -207,7 +227,7 @@ struct AssessmentsView: View {
                 )
             }
 
-            TextField("Notes", text: $model.notes, axis: .vertical)
+            TextField("Anything you want your care team to know?", text: $model.notes, axis: .vertical)
                 .lineLimit(2...5)
                 .textFieldStyle(.plain)
                 .padding(14)
@@ -222,7 +242,7 @@ struct AssessmentsView: View {
             Button {
                 Task { await model.submit() }
             } label: {
-                Label(model.isSubmitting ? "Submitting" : "Submit Assessment", systemImage: "checkmark.circle.fill")
+                Label(model.isSubmitting ? "Sharing" : "Share check-in", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)

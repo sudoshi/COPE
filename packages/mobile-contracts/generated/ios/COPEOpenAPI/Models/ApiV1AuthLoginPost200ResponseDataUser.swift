@@ -14,10 +14,10 @@ public struct ApiV1AuthLoginPost200ResponseDataUser: Codable, JSONEncodable, Has
 
     public var id: UUID
     public var email: String
-    public var role: String
+    public var role: String?
     public var orgId: UUID
 
-    public init(id: UUID, email: String, role: String, orgId: UUID) {
+    public init(id: UUID, email: String, role: String?, orgId: UUID) {
         self.id = id
         self.email = email
         self.role = role
@@ -65,7 +65,7 @@ public struct ApiV1AuthLoginPost200ResponseDataUser: Codable, JSONEncodable, Has
 
         id = try container.decode(UUID.self, forKey: .id)
         email = try container.decode(String.self, forKey: .email)
-        role = try container.decode(String.self, forKey: .role)
+        role = try container.decodeIfPresent(String.self, forKey: .role)
         orgId = try container.decode(UUID.self, forKey: .orgId)
         var nonAdditionalPropertyKeys = Set<String>()
         nonAdditionalPropertyKeys.insert("id")

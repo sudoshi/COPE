@@ -146,7 +146,7 @@ archive_app() {
     -scheme "$SCHEME" \
     -configuration "$CONFIGURATION" \
     -archivePath "$ARCHIVE_PATH" \
-    "${extra_args[@]}" \
+    ${extra_args[@]+"${extra_args[@]}"} \
     CURRENT_PROJECT_VERSION="$build_number" \
     archive
 }
@@ -173,7 +173,7 @@ export_app() {
     -archivePath "$ARCHIVE_PATH" \
     -exportPath "$EXPORT_PATH" \
     -exportOptionsPlist "$EXPORT_OPTIONS" \
-    "${extra_args[@]}"
+    ${extra_args[@]+"${extra_args[@]}"}
 }
 
 find_exported_ipa() {
@@ -201,32 +201,60 @@ install_api_key_if_needed() {
 }
 
 upload_app() {
-  require_command xcrun
   validate_release_config
 
   local key_id="${APP_STORE_CONNECT_API_KEY_ID:-}"
   local issuer_id="${APP_STORE_CONNECT_API_ISSUER_ID:-}"
 
-  if [[ -z "$key_id" || -z "$issuer_id" ]]; then
-    echo "APP_STORE_CONNECT_API_KEY_ID and APP_STORE_CONNECT_API_ISSUER_ID are required for upload." >&2
+  if [[ -n "$key_id" && -n "$issuer_id" ]]; then
+    require_command xcrun
+
+    local ipa_path
+    ipa_path="$(find_exported_ipa)"
+    if [[ -z "$ipa_path" ]]; then
+      echo "No exported IPA found in $EXPORT_PATH. Run export first." >&2
+      exit 1
+    fi
+
+    install_api_key_if_needed "$key_id"
+
+    xcrun altool \
+      --upload-app \
+      --type ios \
+      --file "$ipa_path" \
+      --apiKey "$key_id" \
+      --apiIssuer "$issuer_id"
+    return
+  fi
+
+  require_command xcodebuild
+
+  if [[ ! -d "$ARCHIVE_PATH" ]]; then
+    echo "Archive not found at $ARCHIVE_PATH. Run archive first." >&2
     exit 1
   fi
 
-  local ipa_path
-  ipa_path="$(find_exported_ipa)"
-  if [[ -z "$ipa_path" ]]; then
-    echo "No exported IPA found in $EXPORT_PATH. Run export first." >&2
-    exit 1
-  fi
+  local upload_options upload_path
+  upload_options="$(mktemp "${TMPDIR:-/tmp}/cope-export-options-upload.XXXXXX.plist")"
+  upload_path="$EXPORT_PATH/upload"
+  cp "$EXPORT_OPTIONS" "$upload_options"
+  /usr/libexec/PlistBuddy -c "Set :destination upload" "$upload_options" >/dev/null 2>&1 || \
+    /usr/libexec/PlistBuddy -c "Add :destination string upload" "$upload_options" >/dev/null
 
-  install_api_key_if_needed "$key_id"
+  local -a extra_args=()
+  while IFS= read -r arg; do
+    [[ -n "$arg" ]] && extra_args+=("$arg")
+  done < <(signing_args)
 
-  xcrun altool \
-    --upload-app \
-    --type ios \
-    --file "$ipa_path" \
-    --apiKey "$key_id" \
-    --apiIssuer "$issuer_id"
+  rm -rf "$upload_path"
+  mkdir -p "$upload_path"
+
+  xcodebuild \
+    -exportArchive \
+    -archivePath "$ARCHIVE_PATH" \
+    -exportPath "$upload_path" \
+    -exportOptionsPlist "$upload_options" \
+    ${extra_args[@]+"${extra_args[@]}"}
 }
 
 main() {

@@ -46,7 +46,7 @@ data class ApiV1SyncPullGet200ResponseDataChangesDailyEntries (
     val updated: kotlin.collections.List<ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInner>? = arrayListOf(),
 
     @Json(name = "deleted")
-    val deleted: kotlin.collections.List<kotlin.String>? = arrayListOf()
+    val deleted: kotlin.collections.List<kotlin.String?>? = arrayListOf()
 
 ) {
 

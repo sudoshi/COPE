@@ -38,7 +38,7 @@ final class PatientHomeStore: ObservableObject {
             TodayTask(
                 id: "assessment-\(assessment.scale)",
                 kind: .assessment,
-                title: "\(assessment.scale) check",
+                title: assessment.display.patientTitle,
                 subtitle: "From your care team · about \(assessment.intervalDays == 7 ? "5 minutes" : "a few minutes")"
             )
         }

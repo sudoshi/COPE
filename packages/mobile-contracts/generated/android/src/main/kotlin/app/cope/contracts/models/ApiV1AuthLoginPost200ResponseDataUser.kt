@@ -46,7 +46,7 @@ data class ApiV1AuthLoginPost200ResponseDataUser (
     val email: kotlin.String,
 
     @Json(name = "role")
-    val role: kotlin.String,
+    val role: kotlin.String?,
 
     @Json(name = "org_id")
     val orgId: java.util.UUID

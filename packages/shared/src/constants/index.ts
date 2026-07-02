@@ -214,7 +214,7 @@ export const ASSESSMENT_LOINC_CODES = {
     totalScore: '70274-6',
     display: 'Generalized Anxiety Disorder 7 item',
   },
-  'ISI': {
+  ISI: {
     panel: '89794-0',
     totalScore: null,
     display: 'Insomnia Severity Index',
@@ -225,12 +225,12 @@ export const ASSESSMENT_LOINC_CODES = {
     totalScore: null,
     display: 'Columbia Suicide Severity Rating Scale',
   },
-  'ASRM': {
+  ASRM: {
     panel: null,
     totalScore: null,
     display: 'Altman Self-Rating Mania Scale',
   },
-  'WHODAS': {
+  WHODAS: {
     panel: null,
     totalScore: null,
     display: 'WHODAS 2.0',
@@ -242,22 +242,100 @@ export const ASSESSMENT_LOINC_CODES = {
   },
 } as const;
 
+export const ASSESSMENT_SCALE_VALUES = [
+  'PHQ-9',
+  'GAD-7',
+  'ASRM',
+  'ISI',
+  'C-SSRS',
+  'WHODAS',
+  'QIDS-SR',
+] as const;
+export type AssessmentScale = (typeof ASSESSMENT_SCALE_VALUES)[number];
+
+export interface AssessmentDisplayCopy {
+  patientTitle: string;
+  patientDescription: string;
+  clinicianLabel: AssessmentScale;
+  clinicianDescription: string;
+  sensitiveIntro: string | null;
+}
+
+export const ASSESSMENT_DISPLAY_COPY: Readonly<Record<AssessmentScale, AssessmentDisplayCopy>> = {
+  'PHQ-9': {
+    patientTitle: 'Mood check-in',
+    patientDescription:
+      'A few questions about mood, energy, sleep, appetite, and thoughts over the past two weeks.',
+    clinicianLabel: 'PHQ-9',
+    clinicianDescription: 'Patient Health Questionnaire-9',
+    sensitiveIntro:
+      'Some questions may ask about hard thoughts. Answer as honestly as you can so your care team can support you.',
+  },
+  'GAD-7': {
+    patientTitle: 'Anxiety check-in',
+    patientDescription: 'Questions about worry, nervousness, and feeling on edge.',
+    clinicianLabel: 'GAD-7',
+    clinicianDescription: 'Generalized Anxiety Disorder-7',
+    sensitiveIntro: null,
+  },
+  ASRM: {
+    patientTitle: 'Energy and pace check-in',
+    patientDescription:
+      'Questions about times when your energy, thoughts, sleep, or activity feel unusually sped up.',
+    clinicianLabel: 'ASRM',
+    clinicianDescription: 'Altman Self-Rating Mania Scale',
+    sensitiveIntro: null,
+  },
+  ISI: {
+    patientTitle: 'Sleep check-in',
+    patientDescription: 'Questions about sleep, rest, and how sleep is affecting your day.',
+    clinicianLabel: 'ISI',
+    clinicianDescription: 'Insomnia Severity Index',
+    sensitiveIntro: null,
+  },
+  'C-SSRS': {
+    patientTitle: 'Safety and support check-in',
+    patientDescription:
+      'A few direct questions about whether you feel safe or have thoughts of self-harm.',
+    clinicianLabel: 'C-SSRS',
+    clinicianDescription: 'Columbia Suicide Severity Rating Scale',
+    sensitiveIntro:
+      'Some questions are direct because your safety matters. You can pause at any time.',
+  },
+  WHODAS: {
+    patientTitle: 'Daily life check-in',
+    patientDescription:
+      'Questions about how your health is affecting everyday tasks, relationships, and routines.',
+    clinicianLabel: 'WHODAS',
+    clinicianDescription: 'WHO Disability Assessment Schedule 2.0',
+    sensitiveIntro: null,
+  },
+  'QIDS-SR': {
+    patientTitle: 'Mood symptoms check-in',
+    patientDescription: 'A more detailed check-in about mood, sleep, appetite, focus, and energy.',
+    clinicianLabel: 'QIDS-SR',
+    clinicianDescription: 'Quick Inventory of Depressive Symptomatology Self-Report',
+    sensitiveIntro:
+      'Some questions may ask about hard thoughts. Answer as honestly as you can so your care team can support you.',
+  },
+} as const;
+
 export const SCALE_LOINC_MAP: Record<string, string | null> = {
-  'PHQ-9':    ASSESSMENT_LOINC_CODES['PHQ-9'].panel,
-  'GAD-7':    ASSESSMENT_LOINC_CODES['GAD-7'].panel,
-  'ISI':      ASSESSMENT_LOINC_CODES.ISI.panel,
-  'C-SSRS':   ASSESSMENT_LOINC_CODES['C-SSRS'].panel,
-  'ASRM':     ASSESSMENT_LOINC_CODES.ASRM.panel,
-  'WHODAS':   ASSESSMENT_LOINC_CODES.WHODAS.panel,
-  'QIDS-SR':  ASSESSMENT_LOINC_CODES['QIDS-SR'].panel,
+  'PHQ-9': ASSESSMENT_LOINC_CODES['PHQ-9'].panel,
+  'GAD-7': ASSESSMENT_LOINC_CODES['GAD-7'].panel,
+  ISI: ASSESSMENT_LOINC_CODES.ISI.panel,
+  'C-SSRS': ASSESSMENT_LOINC_CODES['C-SSRS'].panel,
+  ASRM: ASSESSMENT_LOINC_CODES.ASRM.panel,
+  WHODAS: ASSESSMENT_LOINC_CODES.WHODAS.panel,
+  'QIDS-SR': ASSESSMENT_LOINC_CODES['QIDS-SR'].panel,
 };
 
 export const SCALE_TOTAL_SCORE_LOINC_MAP: Record<string, string | null> = {
-  'PHQ-9':    ASSESSMENT_LOINC_CODES['PHQ-9'].totalScore,
-  'GAD-7':    ASSESSMENT_LOINC_CODES['GAD-7'].totalScore,
-  'ISI':      ASSESSMENT_LOINC_CODES.ISI.totalScore,
-  'C-SSRS':   ASSESSMENT_LOINC_CODES['C-SSRS'].totalScore,
-  'ASRM':     ASSESSMENT_LOINC_CODES.ASRM.totalScore,
-  'WHODAS':   ASSESSMENT_LOINC_CODES.WHODAS.totalScore,
-  'QIDS-SR':  ASSESSMENT_LOINC_CODES['QIDS-SR'].totalScore,
+  'PHQ-9': ASSESSMENT_LOINC_CODES['PHQ-9'].totalScore,
+  'GAD-7': ASSESSMENT_LOINC_CODES['GAD-7'].totalScore,
+  ISI: ASSESSMENT_LOINC_CODES.ISI.totalScore,
+  'C-SSRS': ASSESSMENT_LOINC_CODES['C-SSRS'].totalScore,
+  ASRM: ASSESSMENT_LOINC_CODES.ASRM.totalScore,
+  WHODAS: ASSESSMENT_LOINC_CODES.WHODAS.totalScore,
+  'QIDS-SR': ASSESSMENT_LOINC_CODES['QIDS-SR'].totalScore,
 };

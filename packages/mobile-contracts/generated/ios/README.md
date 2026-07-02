@@ -76,6 +76,8 @@ Class | Method | HTTP request | Description
 
 ## Documentation For Models
 
+ - [ApiV1AssessmentsPendingGet200Response](docs/ApiV1AssessmentsPendingGet200Response.md)
+ - [ApiV1AssessmentsPendingGet200ResponseDataInner](docs/ApiV1AssessmentsPendingGet200ResponseDataInner.md)
  - [ApiV1AssessmentsPostRequest](docs/ApiV1AssessmentsPostRequest.md)
  - [ApiV1AssessmentsScaleResponsesPostRequest](docs/ApiV1AssessmentsScaleResponsesPostRequest.md)
  - [ApiV1AuthLoginPost200Response](docs/ApiV1AuthLoginPost200Response.md)
@@ -131,6 +133,7 @@ Class | Method | HTTP request | Description
  - [ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers](docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md)
  - [ApiV1SyncPushPostRequest](docs/ApiV1SyncPushPostRequest.md)
  - [ApiV1SyncPushPostRequestChanges](docs/ApiV1SyncPushPostRequestChanges.md)
+ - [ApiV1SyncPushPostRequestChangesDailyEntries](docs/ApiV1SyncPushPostRequestChangesDailyEntries.md)
 
 
 <a id="documentation-for-authorization"></a>

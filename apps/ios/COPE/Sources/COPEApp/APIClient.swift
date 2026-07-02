@@ -217,13 +217,110 @@ struct PendingAssessment: Decodable, Equatable, Identifiable {
     let scale: String
     let daysOverdue: Int
     let intervalDays: Int
+    let patientTitle: String?
+    let patientDescription: String?
+    let clinicianLabel: String?
+    let clinicianDescription: String?
+    let sensitiveIntro: String?
 
     var id: String { scale }
+    var display: AssessmentDisplayCopy {
+        let fallback = AssessmentDisplayCopy.fallback(for: scale)
+        return AssessmentDisplayCopy(
+            patientTitle: patientTitle?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.patientTitle,
+            patientDescription: patientDescription?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.patientDescription,
+            clinicianLabel: clinicianLabel?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.clinicianLabel,
+            clinicianDescription: clinicianDescription?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.clinicianDescription,
+            sensitiveIntro: sensitiveIntro?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.sensitiveIntro
+        )
+    }
 
     private enum CodingKeys: String, CodingKey {
         case scale
         case daysOverdue = "days_overdue"
         case intervalDays = "interval_days"
+        case patientTitle = "patient_title"
+        case patientDescription = "patient_description"
+        case clinicianLabel = "clinician_label"
+        case clinicianDescription = "clinician_description"
+        case sensitiveIntro = "sensitive_intro"
+    }
+}
+
+struct AssessmentDisplayCopy: Equatable {
+    let patientTitle: String
+    let patientDescription: String
+    let clinicianLabel: String
+    let clinicianDescription: String
+    let sensitiveIntro: String?
+
+    static func fallback(for scale: String) -> AssessmentDisplayCopy {
+        switch scale {
+        case "PHQ-9":
+            return AssessmentDisplayCopy(
+                patientTitle: "Mood check-in",
+                patientDescription: "A few questions about mood, energy, sleep, appetite, and thoughts over the past two weeks.",
+                clinicianLabel: "PHQ-9",
+                clinicianDescription: "Patient Health Questionnaire-9",
+                sensitiveIntro: "Some questions may ask about hard thoughts. Answer as honestly as you can so your care team can support you."
+            )
+        case "GAD-7":
+            return AssessmentDisplayCopy(
+                patientTitle: "Anxiety check-in",
+                patientDescription: "Questions about worry, nervousness, and feeling on edge.",
+                clinicianLabel: "GAD-7",
+                clinicianDescription: "Generalized Anxiety Disorder-7",
+                sensitiveIntro: nil
+            )
+        case "ASRM":
+            return AssessmentDisplayCopy(
+                patientTitle: "Energy and pace check-in",
+                patientDescription: "Questions about times when your energy, thoughts, sleep, or activity feel unusually sped up.",
+                clinicianLabel: "ASRM",
+                clinicianDescription: "Altman Self-Rating Mania Scale",
+                sensitiveIntro: nil
+            )
+        case "C-SSRS":
+            return AssessmentDisplayCopy(
+                patientTitle: "Safety and support check-in",
+                patientDescription: "A few direct questions about whether you feel safe or have thoughts of self-harm.",
+                clinicianLabel: "C-SSRS",
+                clinicianDescription: "Columbia Suicide Severity Rating Scale",
+                sensitiveIntro: "Some questions are direct because your safety matters. You can pause at any time."
+            )
+        case "ISI":
+            return AssessmentDisplayCopy(
+                patientTitle: "Sleep check-in",
+                patientDescription: "Questions about sleep, rest, and how sleep is affecting your day.",
+                clinicianLabel: "ISI",
+                clinicianDescription: "Insomnia Severity Index",
+                sensitiveIntro: nil
+            )
+        case "WHODAS":
+            return AssessmentDisplayCopy(
+                patientTitle: "Daily life check-in",
+                patientDescription: "Questions about how your health is affecting everyday tasks, relationships, and routines.",
+                clinicianLabel: "WHODAS",
+                clinicianDescription: "WHO Disability Assessment Schedule 2.0",
+                sensitiveIntro: nil
+            )
+        case "QIDS-SR":
+            return AssessmentDisplayCopy(
+                patientTitle: "Mood symptoms check-in",
+                patientDescription: "A more detailed check-in about mood, sleep, appetite, focus, and energy.",
+                clinicianLabel: "QIDS-SR",
+                clinicianDescription: "Quick Inventory of Depressive Symptomatology Self-Report",
+                sensitiveIntro: "Some questions may ask about hard thoughts. Answer as honestly as you can so your care team can support you."
+            )
+        default:
+            return AssessmentDisplayCopy(
+                patientTitle: "Care-team check-in",
+                patientDescription: "A short set of questions from your care team.",
+                clinicianLabel: scale,
+                clinicianDescription: scale,
+                sensitiveIntro: nil
+            )
+        }
     }
 }
 
@@ -632,10 +729,11 @@ actor APIClient {
             try await CataloguesAPI.apiV1CataloguesSymptomsGet()
         }
 
-        return response.data.map {
-            OnboardingCatalogueItem(
+        return response.data.compactMap {
+            guard let name = $0.name?.nilIfEmpty else { return nil }
+            return OnboardingCatalogueItem(
                 id: $0.symptomId,
-                name: $0.name,
+                name: name,
                 category: $0.category,
                 isSafetySymptom: $0.isSafetySymptom,
                 hasQualityRating: false
@@ -648,10 +746,11 @@ actor APIClient {
             try await CataloguesAPI.apiV1CataloguesTriggersGet()
         }
 
-        return response.data.map {
-            OnboardingCatalogueItem(
+        return response.data.compactMap {
+            guard let name = $0.name?.nilIfEmpty else { return nil }
+            return OnboardingCatalogueItem(
                 id: $0.triggerId,
-                name: $0.name,
+                name: name,
                 category: $0.category,
                 isSafetySymptom: false,
                 hasQualityRating: false
@@ -664,10 +763,11 @@ actor APIClient {
             try await CataloguesAPI.apiV1CataloguesStrategiesGet()
         }
 
-        return response.data.map {
-            OnboardingCatalogueItem(
+        return response.data.compactMap {
+            guard let name = $0.name?.nilIfEmpty else { return nil }
+            return OnboardingCatalogueItem(
                 id: $0.strategyId,
-                name: $0.name,
+                name: name,
                 category: $0.category,
                 isSafetySymptom: false,
                 hasQualityRating: $0.hasQualityRating
@@ -992,7 +1092,10 @@ actor APIClient {
         let request = ApiV1AuthRefreshPostRequest(refreshToken: refreshToken)
         let response = try await AuthAPI.apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: request)
         let data = response.data
-        let tokens = AuthTokens(accessToken: data.accessToken, refreshToken: data.refreshToken ?? refreshToken)
+        guard let accessToken = data.accessToken else {
+            throw APIClientError.invalidAuthResponse
+        }
+        let tokens = AuthTokens(accessToken: accessToken, refreshToken: data.refreshToken ?? refreshToken)
 
         try tokenStore.saveTokens(tokens)
         return tokens

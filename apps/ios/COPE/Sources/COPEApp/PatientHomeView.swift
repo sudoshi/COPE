@@ -12,7 +12,7 @@ struct PatientHomeView: View {
 
             AssessmentsView(apiClient: session.apiClient)
                 .tabItem {
-                    Label("Assessments", systemImage: "list.clipboard")
+                    Label("Check-ins", systemImage: "list.clipboard")
                 }
 
             CareView(apiClient: session.apiClient)

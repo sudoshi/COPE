@@ -21,6 +21,8 @@ COPEOpenAPI/Extensions.swift
 COPEOpenAPI/JSONDataEncoding.swift
 COPEOpenAPI/JSONEncodingHelper.swift
 COPEOpenAPI/Models.swift
+COPEOpenAPI/Models/ApiV1AssessmentsPendingGet200Response.swift
+COPEOpenAPI/Models/ApiV1AssessmentsPendingGet200ResponseDataInner.swift
 COPEOpenAPI/Models/ApiV1AssessmentsPostRequest.swift
 COPEOpenAPI/Models/ApiV1AssessmentsScaleResponsesPostRequest.swift
 COPEOpenAPI/Models/ApiV1AuthLoginPost200Response.swift
@@ -76,6 +78,7 @@ COPEOpenAPI/Models/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInne
 COPEOpenAPI/Models/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.swift
 COPEOpenAPI/Models/ApiV1SyncPushPostRequest.swift
 COPEOpenAPI/Models/ApiV1SyncPushPostRequestChanges.swift
+COPEOpenAPI/Models/ApiV1SyncPushPostRequestChangesDailyEntries.swift
 COPEOpenAPI/OpenISO8601DateFormatter.swift
 COPEOpenAPI/SynchronizedDictionary.swift
 COPEOpenAPI/URLSessionImplementations.swift
@@ -83,6 +86,8 @@ COPEOpenAPI/Validation.swift
 Cartfile
 Package.swift
 README.md
+docs/ApiV1AssessmentsPendingGet200Response.md
+docs/ApiV1AssessmentsPendingGet200ResponseDataInner.md
 docs/ApiV1AssessmentsPostRequest.md
 docs/ApiV1AssessmentsScaleResponsesPostRequest.md
 docs/ApiV1AuthLoginPost200Response.md
@@ -138,6 +143,7 @@ docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInnerCreatedAt.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md
 docs/ApiV1SyncPushPostRequest.md
 docs/ApiV1SyncPushPostRequestChanges.md
+docs/ApiV1SyncPushPostRequestChangesDailyEntries.md
 docs/AssessmentsAPI.md
 docs/AuthAPI.md
 docs/CataloguesAPI.md

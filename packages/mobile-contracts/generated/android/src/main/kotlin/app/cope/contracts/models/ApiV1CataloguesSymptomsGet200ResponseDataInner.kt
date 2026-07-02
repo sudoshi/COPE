@@ -44,7 +44,7 @@ data class ApiV1CataloguesSymptomsGet200ResponseDataInner (
     val symptomId: java.util.UUID,
 
     @Json(name = "name")
-    val name: kotlin.String,
+    val name: kotlin.String?,
 
     @Json(name = "is_safety_symptom")
     val isSafetySymptom: kotlin.Boolean,

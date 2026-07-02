@@ -96,6 +96,8 @@ All URIs are relative to *http://localhost:3000*
 <a id="documentation-for-models"></a>
 ## Documentation for Models
 
+ - [app.cope.contracts.models.ApiV1AssessmentsPendingGet200Response](docs/ApiV1AssessmentsPendingGet200Response.md)
+ - [app.cope.contracts.models.ApiV1AssessmentsPendingGet200ResponseDataInner](docs/ApiV1AssessmentsPendingGet200ResponseDataInner.md)
  - [app.cope.contracts.models.ApiV1AssessmentsPostRequest](docs/ApiV1AssessmentsPostRequest.md)
  - [app.cope.contracts.models.ApiV1AssessmentsScaleResponsesPostRequest](docs/ApiV1AssessmentsScaleResponsesPostRequest.md)
  - [app.cope.contracts.models.ApiV1AuthLoginPost200Response](docs/ApiV1AuthLoginPost200Response.md)
@@ -151,6 +153,7 @@ All URIs are relative to *http://localhost:3000*
  - [app.cope.contracts.models.ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers](docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md)
  - [app.cope.contracts.models.ApiV1SyncPushPostRequest](docs/ApiV1SyncPushPostRequest.md)
  - [app.cope.contracts.models.ApiV1SyncPushPostRequestChanges](docs/ApiV1SyncPushPostRequestChanges.md)
+ - [app.cope.contracts.models.ApiV1SyncPushPostRequestChangesDailyEntries](docs/ApiV1SyncPushPostRequestChangesDailyEntries.md)
 
 
 <a id="documentation-for-authorization"></a>

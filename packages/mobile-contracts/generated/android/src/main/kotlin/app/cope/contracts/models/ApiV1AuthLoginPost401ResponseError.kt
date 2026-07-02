@@ -38,10 +38,10 @@ import com.squareup.moshi.JsonClass
 data class ApiV1AuthLoginPost401ResponseError (
 
     @Json(name = "code")
-    val code: kotlin.String,
+    val code: kotlin.String?,
 
     @Json(name = "message")
-    val message: kotlin.String
+    val message: kotlin.String?
 
 ) : kotlin.collections.HashMap<String, kotlin.Any>() {
 

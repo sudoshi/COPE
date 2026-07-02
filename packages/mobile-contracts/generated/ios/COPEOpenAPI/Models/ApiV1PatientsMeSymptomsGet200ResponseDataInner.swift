@@ -14,12 +14,12 @@ public struct ApiV1PatientsMeSymptomsGet200ResponseDataInner: Codable, JSONEncod
 
     public var id: UUID
     public var symptomId: UUID
-    public var name: String
+    public var name: String?
     public var isSafetySymptom: Bool
     public var displayOrder: Int?
     public var addedAt: Date
 
-    public init(id: UUID, symptomId: UUID, name: String, isSafetySymptom: Bool, displayOrder: Int?, addedAt: Date) {
+    public init(id: UUID, symptomId: UUID, name: String?, isSafetySymptom: Bool, displayOrder: Int?, addedAt: Date) {
         self.id = id
         self.symptomId = symptomId
         self.name = name
@@ -73,7 +73,7 @@ public struct ApiV1PatientsMeSymptomsGet200ResponseDataInner: Codable, JSONEncod
 
         id = try container.decode(UUID.self, forKey: .id)
         symptomId = try container.decode(UUID.self, forKey: .symptomId)
-        name = try container.decode(String.self, forKey: .name)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
         isSafetySymptom = try container.decode(Bool.self, forKey: .isSafetySymptom)
         displayOrder = try container.decodeIfPresent(Int.self, forKey: .displayOrder)
         addedAt = try container.decode(Date.self, forKey: .addedAt)

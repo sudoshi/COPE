@@ -117,7 +117,7 @@ public struct InsightsView: View {
             .copeCard(padding: 16, radius: CopeRadius.card)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("PHQ-9").font(CopeFont.figtree(12.5, .medium)).foregroundStyle(CopeColor.ink2)
+                Text("Mood check-in").font(CopeFont.figtree(12.5, .medium)).foregroundStyle(CopeColor.ink2)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(model.phq9Score).font(CopeFont.numberMedium).foregroundStyle(CopeColor.ink)
                     Text(model.phq9Delta).font(CopeFont.figtree(12, .semibold)).foregroundStyle(CopeColor.teal)

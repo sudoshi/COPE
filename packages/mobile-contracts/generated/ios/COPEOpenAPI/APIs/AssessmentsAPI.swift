@@ -15,10 +15,10 @@ open class AssessmentsAPI {
     /**
      List assessment scales due for the authenticated patient
      
-     - returns: ApiV1PatientsMeGet200Response
+     - returns: ApiV1AssessmentsPendingGet200Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1AssessmentsPendingGet() async throws -> ApiV1PatientsMeGet200Response {
+    open class func apiV1AssessmentsPendingGet() async throws -> ApiV1AssessmentsPendingGet200Response {
         return try await apiV1AssessmentsPendingGetWithRequestBuilder().execute().body
     }
 
@@ -28,9 +28,9 @@ open class AssessmentsAPI {
      - Bearer Token:
        - type: http
        - name: bearerAuth
-     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     - returns: RequestBuilder<ApiV1AssessmentsPendingGet200Response> 
      */
-    open class func apiV1AssessmentsPendingGetWithRequestBuilder() -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+    open class func apiV1AssessmentsPendingGetWithRequestBuilder() -> RequestBuilder<ApiV1AssessmentsPendingGet200Response> {
         let localVariablePath = "/api/v1/assessments/pending"
         let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
         let localVariableParameters: [String: Any]? = nil
@@ -43,7 +43,7 @@ open class AssessmentsAPI {
 
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
 
-        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+        let localVariableRequestBuilder: RequestBuilder<ApiV1AssessmentsPendingGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
 
         return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
     }

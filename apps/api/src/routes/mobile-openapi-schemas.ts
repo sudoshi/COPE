@@ -3,6 +3,8 @@
 // Keep these explicit and conservative until all route contracts are formalized.
 // =============================================================================
 
+import { ASSESSMENT_SCALE_VALUES } from '@cope/shared';
+
 const uuid = { type: 'string', format: 'uuid' } as const;
 const isoDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
 const isoDateTime = { type: 'string', format: 'date-time' } as const;
@@ -224,7 +226,10 @@ export const createDailyEntryRouteSchema = {
       somatic_anxiety: { type: ['boolean', 'null'] },
       anhedonia_score: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
       suicidal_ideation: { type: ['integer', 'null'], minimum: 0, maximum: 3 },
-      substance_use: { type: ['string', 'null'], enum: ['none', 'alcohol', 'cannabis', 'other', null] },
+      substance_use: {
+        type: ['string', 'null'],
+        enum: ['none', 'alcohol', 'cannabis', 'other', null],
+      },
       substance_quantity: { type: ['integer', 'null'], minimum: 0, maximum: 99 },
       social_score: { type: ['integer', 'null'], minimum: 1, maximum: 5 },
       social_avoidance: { type: ['boolean', 'null'] },
@@ -382,7 +387,47 @@ const medicationFrequencyEnum = [
   'other',
 ] as const;
 
-const assessmentScaleEnum = ['PHQ-9', 'GAD-7', 'ASRM', 'ISI', 'C-SSRS', 'WHODAS', 'QIDS-SR'] as const;
+const assessmentScaleEnum = ASSESSMENT_SCALE_VALUES;
+
+const pendingAssessmentItem = {
+  type: 'object',
+  required: [
+    'scale',
+    'days_overdue',
+    'interval_days',
+    'patient_title',
+    'patient_description',
+    'clinician_label',
+    'clinician_description',
+    'sensitive_intro',
+  ],
+  additionalProperties: true,
+  properties: {
+    scale: { type: 'string', enum: assessmentScaleEnum },
+    days_overdue: { type: 'integer', minimum: 0 },
+    interval_days: { type: 'integer', minimum: 1 },
+    patient_title: { type: 'string' },
+    patient_description: { type: 'string' },
+    clinician_label: { type: 'string' },
+    clinician_description: { type: 'string' },
+    sensitive_intro: {
+      anyOf: [{ type: 'string' }, { type: 'null' }],
+    },
+  },
+} as const;
+
+const pendingAssessmentsResponse = {
+  type: 'object',
+  required: ['success', 'data'],
+  additionalProperties: true,
+  properties: {
+    success: { type: 'boolean' },
+    data: {
+      type: 'array',
+      items: pendingAssessmentItem,
+    },
+  },
+} as const;
 
 export const getPatientMeRouteSchema = {
   tags: ['patients'],
@@ -447,14 +492,15 @@ const addTrackedItemBody = {
   },
 } as const;
 
-const trackedItemDeleteParams = (name: string) => ({
-  type: 'object',
-  required: [name],
-  additionalProperties: false,
-  properties: {
-    [name]: uuid,
-  },
-}) as const;
+const trackedItemDeleteParams = (name: string) =>
+  ({
+    type: 'object',
+    required: [name],
+    additionalProperties: false,
+    properties: {
+      [name]: uuid,
+    },
+  }) as const;
 
 const trackedItemMutationResponse = {
   type: 'object',
@@ -556,18 +602,19 @@ const strategyCatalogueItem = {
   },
 } as const;
 
-const arrayDataResponse = (items: object) => ({
-  type: 'object',
-  required: ['success', 'data'],
-  additionalProperties: true,
-  properties: {
-    success: { type: 'boolean' },
-    data: {
-      type: 'array',
-      items,
+const arrayDataResponse = (items: object) =>
+  ({
+    type: 'object',
+    required: ['success', 'data'],
+    additionalProperties: true,
+    properties: {
+      success: { type: 'boolean' },
+      data: {
+        type: 'array',
+        items,
+      },
     },
-  },
-}) as const;
+  }) as const;
 
 export const listPatientSymptomsRouteSchema = {
   tags: ['patients'],
@@ -887,7 +934,7 @@ export const getPendingAssessmentsRouteSchema = {
   summary: 'List assessment scales due for the authenticated patient',
   security: authHeader,
   response: {
-    200: successResponse,
+    200: pendingAssessmentsResponse,
     403: errorResponse,
   },
 } as const;
@@ -903,11 +950,7 @@ const syncCollectionChanges = {
 } as const;
 
 const nullableDateTimeOrEpoch = {
-  anyOf: [
-    { type: 'string', format: 'date-time' },
-    { type: 'number' },
-    { type: 'null' },
-  ],
+  anyOf: [{ type: 'string', format: 'date-time' }, { type: 'number' }, { type: 'null' }],
 } as const;
 
 const syncDailyEntryRecord = {
@@ -936,7 +979,10 @@ const syncDailyEntryRecord = {
     somatic_anxiety: { type: ['boolean', 'null'] },
     anhedonia_score: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
     suicidal_ideation: { type: ['integer', 'null'], minimum: 0, maximum: 3 },
-    substance_use: { type: ['string', 'null'], enum: ['none', 'alcohol', 'cannabis', 'other', null] },
+    substance_use: {
+      type: ['string', 'null'],
+      enum: ['none', 'alcohol', 'cannabis', 'other', null],
+    },
     substance_quantity: { type: ['integer', 'null'], minimum: 0, maximum: 99 },
     social_score: { type: ['integer', 'null'], minimum: 1, maximum: 5 },
     social_avoidance: { type: ['boolean', 'null'] },

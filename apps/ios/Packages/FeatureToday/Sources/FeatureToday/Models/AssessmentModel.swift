@@ -26,7 +26,7 @@ public struct AssessmentModel: Sendable, Equatable {
 
 public extension AssessmentModel {
     static let phq9 = AssessmentModel(
-        scaleName: "PHQ-9",
+        scaleName: "Mood check-in",
         introTitle: "A weekly check on your mood",
         introBody: "Dr. Alvarez asked for this so your care can stay tuned to how you're really doing. Nine questions, about five minutes.",
         framingLead: "Over the last 2 weeks,",

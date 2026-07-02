@@ -11,7 +11,7 @@ All URIs are relative to *http://localhost:3000*
 
 <a id="apiV1AssessmentsPendingGet"></a>
 # **apiV1AssessmentsPendingGet**
-> ApiV1PatientsMeGet200Response apiV1AssessmentsPendingGet()
+> ApiV1AssessmentsPendingGet200Response apiV1AssessmentsPendingGet()
 
 List assessment scales due for the authenticated patient
 
@@ -23,7 +23,7 @@ List assessment scales due for the authenticated patient
 
 val apiInstance = AssessmentsApi()
 try {
-    val result : ApiV1PatientsMeGet200Response = apiInstance.apiV1AssessmentsPendingGet()
+    val result : ApiV1AssessmentsPendingGet200Response = apiInstance.apiV1AssessmentsPendingGet()
     println(result)
 } catch (e: ClientException) {
     println("4xx response calling AssessmentsApi#apiV1AssessmentsPendingGet")
@@ -39,7 +39,7 @@ This endpoint does not need any parameter.
 
 ### Return type
 
-[**ApiV1PatientsMeGet200Response**](ApiV1PatientsMeGet200Response.md)
+[**ApiV1AssessmentsPendingGet200Response**](ApiV1AssessmentsPendingGet200Response.md)
 
 ### Authorization
 

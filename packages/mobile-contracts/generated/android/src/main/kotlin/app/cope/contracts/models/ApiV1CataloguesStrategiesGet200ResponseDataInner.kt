@@ -44,7 +44,7 @@ data class ApiV1CataloguesStrategiesGet200ResponseDataInner (
     val strategyId: java.util.UUID,
 
     @Json(name = "name")
-    val name: kotlin.String,
+    val name: kotlin.String?,
 
     @Json(name = "has_quality_rating")
     val hasQualityRating: kotlin.Boolean,

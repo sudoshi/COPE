@@ -48,7 +48,7 @@ data class ApiV1PatientsMeStrategiesGet200ResponseDataInner (
     val strategyId: java.util.UUID,
 
     @Json(name = "name")
-    val name: kotlin.String,
+    val name: kotlin.String?,
 
     @Json(name = "display_order")
     val displayOrder: kotlin.Int?,

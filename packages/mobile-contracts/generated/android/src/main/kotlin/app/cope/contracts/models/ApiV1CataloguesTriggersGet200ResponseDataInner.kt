@@ -43,7 +43,7 @@ data class ApiV1CataloguesTriggersGet200ResponseDataInner (
     val triggerId: java.util.UUID,
 
     @Json(name = "name")
-    val name: kotlin.String,
+    val name: kotlin.String?,
 
     @Json(name = "category")
     val category: kotlin.String? = null,

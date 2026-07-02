@@ -19,7 +19,7 @@ public struct ApiV1AuthRegisterPost201ResponseData: Codable, JSONEncodable, Hash
         case researcher = "researcher"
         case unknownDefaultOpenApi = "unknown_default_open_api"
     }
-    public var accessToken: String
+    public var accessToken: String?
     public var refreshToken: String?
     public var patientId: UUID?
     public var clinicianId: UUID?
@@ -30,7 +30,7 @@ public struct ApiV1AuthRegisterPost201ResponseData: Codable, JSONEncodable, Hash
     public var mustChangePassword: Bool?
     public var user: ApiV1AuthRegisterPost201ResponseDataUser
 
-    public init(accessToken: String, refreshToken: String? = nil, patientId: UUID? = nil, clinicianId: UUID? = nil, orgId: UUID, role: Role, mfaRequired: Bool? = nil, partialToken: String? = nil, mustChangePassword: Bool? = nil, user: ApiV1AuthRegisterPost201ResponseDataUser) {
+    public init(accessToken: String?, refreshToken: String? = nil, patientId: UUID? = nil, clinicianId: UUID? = nil, orgId: UUID, role: Role, mfaRequired: Bool? = nil, partialToken: String? = nil, mustChangePassword: Bool? = nil, user: ApiV1AuthRegisterPost201ResponseDataUser) {
         self.accessToken = accessToken
         self.refreshToken = refreshToken
         self.patientId = patientId
@@ -94,7 +94,7 @@ public struct ApiV1AuthRegisterPost201ResponseData: Codable, JSONEncodable, Hash
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
-        accessToken = try container.decode(String.self, forKey: .accessToken)
+        accessToken = try container.decodeIfPresent(String.self, forKey: .accessToken)
         refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
         patientId = try container.decodeIfPresent(UUID.self, forKey: .patientId)
         clinicianId = try container.decodeIfPresent(UUID.self, forKey: .clinicianId)

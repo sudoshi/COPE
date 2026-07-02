@@ -9,8 +9,8 @@ describe('push payload policy', () => {
   it('builds generic assessment request push payloads', () => {
     const payload = buildAssessmentRequestPushPayload();
 
-    expect(payload.title).toBe('COPE update');
-    expect(payload.body).toBe('Open COPE for an update from your care team.');
+    expect(payload.title).toBe('COPE check-in');
+    expect(payload.body).toBe('Open COPE for a check-in from your care team.');
     expect(payload.data).toEqual({ type: 'assessment_request', screen: '/(tabs)' });
     expect(() => assertPhiSafePushPayload(payload)).not.toThrow();
   });

@@ -14,12 +14,12 @@ public struct ApiV1PatientsMeStrategiesGet200ResponseDataInner: Codable, JSONEnc
 
     public var id: UUID
     public var strategyId: UUID
-    public var name: String
+    public var name: String?
     public var category: String?
     public var displayOrder: Int?
     public var addedAt: Date
 
-    public init(id: UUID, strategyId: UUID, name: String, category: String? = nil, displayOrder: Int?, addedAt: Date) {
+    public init(id: UUID, strategyId: UUID, name: String?, category: String? = nil, displayOrder: Int?, addedAt: Date) {
         self.id = id
         self.strategyId = strategyId
         self.name = name
@@ -73,7 +73,7 @@ public struct ApiV1PatientsMeStrategiesGet200ResponseDataInner: Codable, JSONEnc
 
         id = try container.decode(UUID.self, forKey: .id)
         strategyId = try container.decode(UUID.self, forKey: .strategyId)
-        name = try container.decode(String.self, forKey: .name)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
         category = try container.decodeIfPresent(String.self, forKey: .category)
         displayOrder = try container.decodeIfPresent(Int.self, forKey: .displayOrder)
         addedAt = try container.decode(Date.self, forKey: .addedAt)

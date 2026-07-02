@@ -72,7 +72,7 @@ public extension TodayModel {
         tasks: [
             TodayTask(id: "meds", kind: .medications, title: "Morning medications",
                       subtitle: "Lamotrigine · Sertraline · 1 of 3 taken", badge: "2 due"),
-            TodayTask(id: "phq9", kind: .assessment, title: "Weekly PHQ-9 check",
+            TodayTask(id: "phq9", kind: .assessment, title: "Weekly mood check-in",
                       subtitle: "From Dr. Alvarez · 5 minutes · due today"),
             TodayTask(id: "msg", kind: .message, title: "Dr. Alvarez replied",
                       subtitle: "“So glad the new dose is settling in…”", showsUnread: true),

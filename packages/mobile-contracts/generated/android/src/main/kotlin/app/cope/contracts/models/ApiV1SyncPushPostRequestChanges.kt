@@ -23,8 +23,8 @@
 
 package app.cope.contracts.models
 
-import app.cope.contracts.models.ApiV1SyncPullGet200ResponseDataChangesDailyEntries
 import app.cope.contracts.models.ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers
+import app.cope.contracts.models.ApiV1SyncPushPostRequestChangesDailyEntries
 
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
@@ -43,7 +43,7 @@ import com.squareup.moshi.JsonClass
 data class ApiV1SyncPushPostRequestChanges (
 
     @Json(name = "daily_entries")
-    val dailyEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntries? = null,
+    val dailyEntries: ApiV1SyncPushPostRequestChangesDailyEntries? = null,
 
     @Json(name = "daily_entry_triggers")
     val dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,

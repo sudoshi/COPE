@@ -5,7 +5,7 @@ public struct PreVisitModel: Sendable, Equatable {
     public var clinician: String
     public var appointment: String       // "Thursday, Jun 26 · 2:00 PM · Telehealth"
     public var intro: String
-    public var stats: [PreVisitStat]      // expects 3: mood, sleep, PHQ-9
+    public var stats: [PreVisitStat]      // expects 3: mood, sleep, symptom check-in
     public var flagTitle: String
     public var agenda: [PreVisitItem]
 
@@ -44,7 +44,7 @@ public extension PreVisitModel {
         stats: [
             PreVisitStat(id: "mood", title: "Mood", value: "4.8→6.4", note: "↑ trending up", notePositive: true),
             PreVisitStat(id: "sleep", title: "Sleep", value: "6.8h", note: "steadier than before", notePositive: false),
-            PreVisitStat(id: "phq9", title: "PHQ-9", value: "14→9", note: "↓ improving", notePositive: true)
+            PreVisitStat(id: "phq9", title: "Mood check-in", value: "14→9", note: "↓ improving", notePositive: true)
         ],
         flagTitle: "Anxiety still spikes midweek",
         agenda: [

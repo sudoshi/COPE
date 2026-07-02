@@ -28,16 +28,6 @@ public struct AssessmentView: View {
     }
 
     private var itemCount: Int { model.items.count }
-    private var score: Int { answers.map { max(0, $0) }.reduce(0, +) }
-    private var interpretation: String {
-        switch score {
-        case ..<5: return "Minimal"
-        case ..<10: return "Mild"
-        case ..<15: return "Moderate"
-        case ..<20: return "Moderately severe"
-        default: return "Severe"
-        }
-    }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -120,16 +110,17 @@ public struct AssessmentView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        Text("\(score)").font(CopeFont.numberLarge).foregroundStyle(CopeColor.tealInk)
-                        Text("of \(model.maxScore)").font(CopeFont.figtree(12, .semibold)).foregroundStyle(CopeColor.tealInk)
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 42, weight: .semibold))
+                            .foregroundStyle(CopeColor.tealInk)
                     }
                     .frame(width: 140, height: 140).background(CopeColor.tealSoft).clipShape(Circle())
                     .overlay(Circle().strokeBorder(CopeColor.teal, lineWidth: 2)).padding(.vertical, 18)
-                    Text("\(interpretation) symptoms").font(CopeFont.title).foregroundStyle(CopeColor.ink)
-                    Text("Thank you for taking the time. Your score has been shared securely with \(model.sharedWith), who'll review it before your next visit.")
+                    Text("Thank you for answering").font(CopeFont.title).foregroundStyle(CopeColor.ink)
+                    Text("Your answers have been shared securely with \(model.sharedWith), who'll review them before your next visit.")
                         .font(CopeFont.body).foregroundStyle(CopeColor.ink2).multilineTextAlignment(.center)
                         .padding(.top, 6).padding(.horizontal, 8).fixedSize(horizontal: false, vertical: true)
-                    Label(model.priorComparison, systemImage: "checkmark.circle.fill")
+                    Label("Your care team looks for patterns over time, not a single perfect answer.", systemImage: "checkmark.circle.fill")
                         .font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                         .background(CopeColor.surface).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

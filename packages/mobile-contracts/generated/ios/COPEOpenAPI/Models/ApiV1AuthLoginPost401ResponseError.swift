@@ -12,10 +12,10 @@ import AnyCodable
 
 public struct ApiV1AuthLoginPost401ResponseError: Codable, JSONEncodable, Hashable {
 
-    public var code: String
-    public var message: String
+    public var code: String?
+    public var message: String?
 
-    public init(code: String, message: String) {
+    public init(code: String?, message: String?) {
         self.code = code
         self.message = message
     }
@@ -55,8 +55,8 @@ public struct ApiV1AuthLoginPost401ResponseError: Codable, JSONEncodable, Hashab
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
-        code = try container.decode(String.self, forKey: .code)
-        message = try container.decode(String.self, forKey: .message)
+        code = try container.decodeIfPresent(String.self, forKey: .code)
+        message = try container.decodeIfPresent(String.self, forKey: .message)
         var nonAdditionalPropertyKeys = Set<String>()
         nonAdditionalPropertyKeys.insert("code")
         nonAdditionalPropertyKeys.insert("message")

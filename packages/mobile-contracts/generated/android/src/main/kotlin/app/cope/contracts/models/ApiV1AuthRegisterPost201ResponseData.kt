@@ -47,7 +47,7 @@ import com.squareup.moshi.JsonClass
 data class ApiV1AuthRegisterPost201ResponseData (
 
     @Json(name = "access_token")
-    val accessToken: kotlin.String,
+    val accessToken: kotlin.String?,
 
     @Json(name = "org_id")
     val orgId: java.util.UUID,
