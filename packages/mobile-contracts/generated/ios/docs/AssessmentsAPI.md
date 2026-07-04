@@ -55,7 +55,7 @@ This endpoint does not need any parameter.
 
 # **apiV1AssessmentsPost**
 ```swift
-    open class func apiV1AssessmentsPost(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest, completion: @escaping (_ data: ApiV1PatientsMeGet200Response?, _ error: Error?) -> Void)
+    open class func apiV1AssessmentsPost(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest, completion: @escaping (_ data: ApiV1AssessmentsPost201Response?, _ error: Error?) -> Void)
 ```
 
 Submit a completed validated assessment scale
@@ -88,7 +88,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiV1PatientsMeGet200Response**](ApiV1PatientsMeGet200Response.md)
+[**ApiV1AssessmentsPost201Response**](ApiV1AssessmentsPost201Response.md)
 
 ### Authorization
 
@@ -103,7 +103,7 @@ Name | Type | Description  | Notes
 
 # **apiV1AssessmentsScaleResponsesPost**
 ```swift
-    open class func apiV1AssessmentsScaleResponsesPost(scale: Scale_apiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest, completion: @escaping (_ data: ApiV1PatientsMeGet200Response?, _ error: Error?) -> Void)
+    open class func apiV1AssessmentsScaleResponsesPost(scale: Scale_apiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest, completion: @escaping (_ data: ApiV1AssessmentsPost201Response?, _ error: Error?) -> Void)
 ```
 
 Submit a completed validated assessment scale using the scale path parameter
@@ -138,7 +138,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiV1PatientsMeGet200Response**](ApiV1PatientsMeGet200Response.md)
+[**ApiV1AssessmentsPost201Response**](ApiV1AssessmentsPost201Response.md)
 
 ### Authorization
 

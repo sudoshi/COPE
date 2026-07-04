@@ -14,6 +14,7 @@ import { startReportWorker, reportQueue } from './workers/report-generator.js';
 import { startAiInsightsWorker, aiInsightsQueue } from './workers/ai-insights-worker.js';
 import { startResearchExportWorker, researchQueue } from './routes/research/index.js';
 import { startOmopExportWorker, omopExportQueue } from './workers/omop-export-worker.js';
+import { monitorQueueDlq, type MonitorableQueue } from './workers/queue-factory.js';
 import { closeDb } from '@cope/db';
 import { config } from './config.js';
 
@@ -31,6 +32,24 @@ const aiWorker             = startAiInsightsWorker();
 const researchExportWorker = startResearchExportWorker();
 const omopExportWorker     = startOmopExportWorker();
 
+// DLQ monitoring — alert when a job exhausts its retries (Phase 1.4).
+// Alerts are structured '[dlq] ...' log lines + optional OPS_ALERT_WEBHOOK_URL
+// POST (PHI-free: queue name, job id, error class only).
+const monitoredQueues: MonitorableQueue[] = [
+  rulesQueue,
+  reportQueue,
+  aiInsightsQueue,
+  researchQueue,
+  omopExportQueue,
+];
+const dlqMonitors = monitoredQueues
+  .map((queue) => monitorQueueDlq(queue))
+  .filter((monitor): monitor is NonNullable<typeof monitor> => monitor !== null);
+console.info(
+  `[worker] DLQ monitoring active for queues: ${monitoredQueues.map((q) => q.name).join(', ')}` +
+    ` (webhook: ${process.env['OPS_ALERT_WEBHOOK_URL'] ? 'configured' : 'not configured'})`,
+);
+
 // Graceful shutdown
 const shutdown = async (signal: string): Promise<void> => {
   console.info(`[worker] ${signal} received — shutting down`);
@@ -46,6 +65,7 @@ const shutdown = async (signal: string): Promise<void> => {
     aiInsightsQueue.close(),
     researchQueue.close(),
     omopExportQueue.close(),
+    ...dlqMonitors.map((monitor) => monitor.close()),
   ]);
   await closeDb();
   process.exit(0);

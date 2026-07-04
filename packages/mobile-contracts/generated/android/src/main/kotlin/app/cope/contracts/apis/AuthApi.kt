@@ -31,6 +31,7 @@ import app.cope.contracts.models.ApiV1AuthLoginPost200Response
 import app.cope.contracts.models.ApiV1AuthLoginPost401Response
 import app.cope.contracts.models.ApiV1AuthLoginPostRequest
 import app.cope.contracts.models.ApiV1AuthMfaVerifyPostRequest
+import app.cope.contracts.models.ApiV1AuthRefreshPost200Response
 import app.cope.contracts.models.ApiV1AuthRefreshPostRequest
 import app.cope.contracts.models.ApiV1AuthRegisterPost201Response
 import app.cope.contracts.models.ApiV1AuthRegisterPostRequest
@@ -214,7 +215,7 @@ open class AuthApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      * Rotate a refresh token and issue a new access token
      * 
      * @param apiV1AuthRefreshPostRequest 
-     * @return ApiV1AuthRegisterPost201Response
+     * @return ApiV1AuthRefreshPost200Response
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      * @throws UnsupportedOperationException If the API returns an informational or redirection response
@@ -223,11 +224,11 @@ open class AuthApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    suspend fun apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) : ApiV1AuthRegisterPost201Response = withContext(Dispatchers.IO) {
+    suspend fun apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) : ApiV1AuthRefreshPost200Response = withContext(Dispatchers.IO) {
         val localVarResponse = apiV1AuthRefreshPostWithHttpInfo(apiV1AuthRefreshPostRequest = apiV1AuthRefreshPostRequest)
 
         return@withContext when (localVarResponse.responseType) {
-            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1AuthRegisterPost201Response
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1AuthRefreshPost200Response
             ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
             ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
             ResponseType.ClientError -> {
@@ -246,16 +247,16 @@ open class AuthApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      * Rotate a refresh token and issue a new access token
      * 
      * @param apiV1AuthRefreshPostRequest 
-     * @return ApiResponse<ApiV1AuthRegisterPost201Response?>
+     * @return ApiResponse<ApiV1AuthRefreshPost200Response?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    suspend fun apiV1AuthRefreshPostWithHttpInfo(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) : ApiResponse<ApiV1AuthRegisterPost201Response?> = withContext(Dispatchers.IO) {
+    suspend fun apiV1AuthRefreshPostWithHttpInfo(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) : ApiResponse<ApiV1AuthRefreshPost200Response?> = withContext(Dispatchers.IO) {
         val localVariableConfig = apiV1AuthRefreshPostRequestConfig(apiV1AuthRefreshPostRequest = apiV1AuthRefreshPostRequest)
 
-        return@withContext request<ApiV1AuthRefreshPostRequest, ApiV1AuthRegisterPost201Response>(
+        return@withContext request<ApiV1AuthRefreshPostRequest, ApiV1AuthRefreshPost200Response>(
             localVariableConfig
         )
     }

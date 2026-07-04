@@ -2,6 +2,9 @@ README.md
 build.gradle
 docs/ApiV1AssessmentsPendingGet200Response.md
 docs/ApiV1AssessmentsPendingGet200ResponseDataInner.md
+docs/ApiV1AssessmentsPost201Response.md
+docs/ApiV1AssessmentsPost201ResponseData.md
+docs/ApiV1AssessmentsPost201ResponseDataFlags.md
 docs/ApiV1AssessmentsPostRequest.md
 docs/ApiV1AssessmentsScaleResponsesPostRequest.md
 docs/ApiV1AuthLoginPost200Response.md
@@ -11,6 +14,8 @@ docs/ApiV1AuthLoginPost401Response.md
 docs/ApiV1AuthLoginPost401ResponseError.md
 docs/ApiV1AuthLoginPostRequest.md
 docs/ApiV1AuthMfaVerifyPostRequest.md
+docs/ApiV1AuthRefreshPost200Response.md
+docs/ApiV1AuthRefreshPost200ResponseData.md
 docs/ApiV1AuthRefreshPostRequest.md
 docs/ApiV1AuthRegisterPost201Response.md
 docs/ApiV1AuthRegisterPost201ResponseData.md
@@ -55,6 +60,7 @@ docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntries.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInner.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInnerCreatedAt.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md
+docs/ApiV1SyncPushPost200Response.md
 docs/ApiV1SyncPushPostRequest.md
 docs/ApiV1SyncPushPostRequestChanges.md
 docs/ApiV1SyncPushPostRequestChangesDailyEntries.md
@@ -106,6 +112,9 @@ src/main/kotlin/app/cope/contracts/infrastructure/URIAdapter.kt
 src/main/kotlin/app/cope/contracts/infrastructure/UUIDAdapter.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200Response.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200ResponseDataInner.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPost201Response.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPost201ResponseData.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPost201ResponseDataFlags.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AssessmentsScaleResponsesPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthLoginPost200Response.kt
@@ -115,6 +124,8 @@ src/main/kotlin/app/cope/contracts/models/ApiV1AuthLoginPost401Response.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthLoginPost401ResponseError.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthLoginPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthMfaVerifyPostRequest.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1AuthRefreshPost200Response.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1AuthRefreshPost200ResponseData.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthRefreshPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthRegisterPost201Response.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1AuthRegisterPost201ResponseData.kt
@@ -159,9 +170,13 @@ src/main/kotlin/app/cope/contracts/models/ApiV1SyncPullGet200ResponseDataChanges
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInner.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInnerCreatedAt.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.kt
+src/main/kotlin/app/cope/contracts/models/ApiV1SyncPushPost200Response.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequest.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequestChanges.kt
 src/main/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequestChangesDailyEntries.kt
-src/test/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200ResponseDataInnerTest.kt
-src/test/kotlin/app/cope/contracts/models/ApiV1AssessmentsPendingGet200ResponseTest.kt
-src/test/kotlin/app/cope/contracts/models/ApiV1SyncPushPostRequestChangesDailyEntriesTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1AssessmentsPost201ResponseDataFlagsTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1AssessmentsPost201ResponseDataTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1AssessmentsPost201ResponseTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1AuthRefreshPost200ResponseDataTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1AuthRefreshPost200ResponseTest.kt
+src/test/kotlin/app/cope/contracts/models/ApiV1SyncPushPost200ResponseTest.kt

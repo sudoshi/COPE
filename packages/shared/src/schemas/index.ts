@@ -4,7 +4,12 @@
 // =============================================================================
 
 import { z } from 'zod';
-import { LIMITS } from '../constants/index.js';
+import {
+  LIMITS,
+  MESSAGE_THREAD_STATUSES,
+  MESSAGE_TYPES,
+  MESSAGING,
+} from '../constants/index.js';
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -499,6 +504,50 @@ export const PaginatedResponseSchema = <T extends z.ZodTypeAny>(itemSchema: T) =
     limit: z.number().int(),
     has_next: z.boolean(),
   });
+
+// ---------------------------------------------------------------------------
+// Secure messaging (W1 / Phase 2)
+// ---------------------------------------------------------------------------
+
+export const CreateMessageThreadSchema = z.object({
+  subject: z.string().min(1).max(MESSAGING.THREAD_SUBJECT_MAX_CHARS),
+  /** Clinicians must address the patient whose care team owns the thread. */
+  patient_id: UuidSchema.optional(),
+  body: z.string().min(1).max(MESSAGING.MESSAGE_BODY_MAX_CHARS),
+  message_type: z.enum(MESSAGE_TYPES).default('text'),
+  /** Structured payload for checkin_prompt / checkin_response messages. */
+  structured_data: z.record(z.unknown()).nullable().optional(),
+  /** Client-generated idempotency key (offline sync replays must not duplicate). */
+  client_message_id: UuidSchema.optional(),
+});
+export type CreateMessageThreadInput = z.infer<typeof CreateMessageThreadSchema>;
+
+export const PostMessageSchema = z.object({
+  body: z.string().min(1).max(MESSAGING.MESSAGE_BODY_MAX_CHARS),
+  message_type: z.enum(MESSAGE_TYPES).default('text'),
+  structured_data: z.record(z.unknown()).nullable().optional(),
+  client_message_id: UuidSchema.optional(),
+});
+export type PostMessageInput = z.infer<typeof PostMessageSchema>;
+
+export const MarkThreadReadSchema = z.object({
+  /** Marks this message and everything before it in the thread as read. */
+  last_read_message_id: UuidSchema,
+});
+export type MarkThreadReadInput = z.infer<typeof MarkThreadReadSchema>;
+
+export const ThreadFilterSchema = z.object({
+  status: z.enum(MESSAGE_THREAD_STATUSES).optional(),
+  patient_id: UuidSchema.optional(),
+  unread_only: z.coerce.boolean().default(false),
+  ...PaginationSchema.shape,
+});
+export type ThreadFilterInput = z.infer<typeof ThreadFilterSchema>;
+
+export const UpdateThreadStatusSchema = z.object({
+  status: z.enum(MESSAGE_THREAD_STATUSES),
+});
+export type UpdateThreadStatusInput = z.infer<typeof UpdateThreadStatusSchema>;
 
 // ---------------------------------------------------------------------------
 // OMOP CDM Export

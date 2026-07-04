@@ -28,10 +28,10 @@ import okhttp3.Call
 import okhttp3.HttpUrl
 
 import app.cope.contracts.models.ApiV1AssessmentsPendingGet200Response
+import app.cope.contracts.models.ApiV1AssessmentsPost201Response
 import app.cope.contracts.models.ApiV1AssessmentsPostRequest
 import app.cope.contracts.models.ApiV1AssessmentsScaleResponsesPostRequest
 import app.cope.contracts.models.ApiV1AuthLoginPost401Response
-import app.cope.contracts.models.ApiV1PatientsMeGet200Response
 
 import com.squareup.moshi.Json
 
@@ -134,7 +134,7 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      * Submit a completed validated assessment scale
      * 
      * @param apiV1AssessmentsPostRequest 
-     * @return ApiV1PatientsMeGet200Response
+     * @return ApiV1AssessmentsPost201Response
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      * @throws UnsupportedOperationException If the API returns an informational or redirection response
@@ -143,11 +143,11 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    suspend fun apiV1AssessmentsPost(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) : ApiV1PatientsMeGet200Response = withContext(Dispatchers.IO) {
+    suspend fun apiV1AssessmentsPost(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) : ApiV1AssessmentsPost201Response = withContext(Dispatchers.IO) {
         val localVarResponse = apiV1AssessmentsPostWithHttpInfo(apiV1AssessmentsPostRequest = apiV1AssessmentsPostRequest)
 
         return@withContext when (localVarResponse.responseType) {
-            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1PatientsMeGet200Response
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1AssessmentsPost201Response
             ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
             ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
             ResponseType.ClientError -> {
@@ -166,16 +166,16 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      * Submit a completed validated assessment scale
      * 
      * @param apiV1AssessmentsPostRequest 
-     * @return ApiResponse<ApiV1PatientsMeGet200Response?>
+     * @return ApiResponse<ApiV1AssessmentsPost201Response?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    suspend fun apiV1AssessmentsPostWithHttpInfo(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) : ApiResponse<ApiV1PatientsMeGet200Response?> = withContext(Dispatchers.IO) {
+    suspend fun apiV1AssessmentsPostWithHttpInfo(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) : ApiResponse<ApiV1AssessmentsPost201Response?> = withContext(Dispatchers.IO) {
         val localVariableConfig = apiV1AssessmentsPostRequestConfig(apiV1AssessmentsPostRequest = apiV1AssessmentsPostRequest)
 
-        return@withContext request<ApiV1AssessmentsPostRequest, ApiV1PatientsMeGet200Response>(
+        return@withContext request<ApiV1AssessmentsPostRequest, ApiV1AssessmentsPost201Response>(
             localVariableConfig
         )
     }
@@ -231,7 +231,7 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      * 
      * @param scale 
      * @param apiV1AssessmentsScaleResponsesPostRequest 
-     * @return ApiV1PatientsMeGet200Response
+     * @return ApiV1AssessmentsPost201Response
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      * @throws UnsupportedOperationException If the API returns an informational or redirection response
@@ -240,11 +240,11 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    suspend fun apiV1AssessmentsScaleResponsesPost(scale: ScaleApiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) : ApiV1PatientsMeGet200Response = withContext(Dispatchers.IO) {
+    suspend fun apiV1AssessmentsScaleResponsesPost(scale: ScaleApiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) : ApiV1AssessmentsPost201Response = withContext(Dispatchers.IO) {
         val localVarResponse = apiV1AssessmentsScaleResponsesPostWithHttpInfo(scale = scale, apiV1AssessmentsScaleResponsesPostRequest = apiV1AssessmentsScaleResponsesPostRequest)
 
         return@withContext when (localVarResponse.responseType) {
-            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1PatientsMeGet200Response
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1AssessmentsPost201Response
             ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
             ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
             ResponseType.ClientError -> {
@@ -264,16 +264,16 @@ open class AssessmentsApi(basePath: kotlin.String = defaultBasePath, client: Cal
      * 
      * @param scale 
      * @param apiV1AssessmentsScaleResponsesPostRequest 
-     * @return ApiResponse<ApiV1PatientsMeGet200Response?>
+     * @return ApiResponse<ApiV1AssessmentsPost201Response?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    suspend fun apiV1AssessmentsScaleResponsesPostWithHttpInfo(scale: ScaleApiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) : ApiResponse<ApiV1PatientsMeGet200Response?> = withContext(Dispatchers.IO) {
+    suspend fun apiV1AssessmentsScaleResponsesPostWithHttpInfo(scale: ScaleApiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) : ApiResponse<ApiV1AssessmentsPost201Response?> = withContext(Dispatchers.IO) {
         val localVariableConfig = apiV1AssessmentsScaleResponsesPostRequestConfig(scale = scale, apiV1AssessmentsScaleResponsesPostRequest = apiV1AssessmentsScaleResponsesPostRequest)
 
-        return@withContext request<ApiV1AssessmentsScaleResponsesPostRequest, ApiV1PatientsMeGet200Response>(
+        return@withContext request<ApiV1AssessmentsScaleResponsesPostRequest, ApiV1AssessmentsPost201Response>(
             localVariableConfig
         )
     }

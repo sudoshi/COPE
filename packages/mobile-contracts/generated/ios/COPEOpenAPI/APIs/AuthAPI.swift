@@ -89,10 +89,10 @@ open class AuthAPI {
      Rotate a refresh token and issue a new access token
      
      - parameter apiV1AuthRefreshPostRequest: (body)  
-     - returns: ApiV1AuthRegisterPost201Response
+     - returns: ApiV1AuthRefreshPost200Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) async throws -> ApiV1AuthRegisterPost201Response {
+    open class func apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) async throws -> ApiV1AuthRefreshPost200Response {
         return try await apiV1AuthRefreshPostWithRequestBuilder(apiV1AuthRefreshPostRequest: apiV1AuthRefreshPostRequest).execute().body
     }
 
@@ -100,9 +100,9 @@ open class AuthAPI {
      Rotate a refresh token and issue a new access token
      - POST /api/v1/auth/refresh
      - parameter apiV1AuthRefreshPostRequest: (body)  
-     - returns: RequestBuilder<ApiV1AuthRegisterPost201Response> 
+     - returns: RequestBuilder<ApiV1AuthRefreshPost200Response> 
      */
-    open class func apiV1AuthRefreshPostWithRequestBuilder(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) -> RequestBuilder<ApiV1AuthRegisterPost201Response> {
+    open class func apiV1AuthRefreshPostWithRequestBuilder(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest) -> RequestBuilder<ApiV1AuthRefreshPost200Response> {
         let localVariablePath = "/api/v1/auth/refresh"
         let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
         let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1AuthRefreshPostRequest)
@@ -115,7 +115,7 @@ open class AuthAPI {
 
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
 
-        let localVariableRequestBuilder: RequestBuilder<ApiV1AuthRegisterPost201Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+        let localVariableRequestBuilder: RequestBuilder<ApiV1AuthRefreshPost200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
 
         return localVariableRequestBuilder.init(method: "POST", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: false)
     }

@@ -108,7 +108,7 @@ apiInstance.accessTokenProvider = { "" }
 
 <a id="apiV1AuthRefreshPost"></a>
 # **apiV1AuthRefreshPost**
-> ApiV1AuthRegisterPost201Response apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest)
+> ApiV1AuthRefreshPost200Response apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest)
 
 Rotate a refresh token and issue a new access token
 
@@ -121,7 +121,7 @@ Rotate a refresh token and issue a new access token
 val apiInstance = AuthApi()
 val apiV1AuthRefreshPostRequest : ApiV1AuthRefreshPostRequest =  // ApiV1AuthRefreshPostRequest | 
 try {
-    val result : ApiV1AuthRegisterPost201Response = apiInstance.apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest)
+    val result : ApiV1AuthRefreshPost200Response = apiInstance.apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest)
     println(result)
 } catch (e: ClientException) {
     println("4xx response calling AuthApi#apiV1AuthRefreshPost")
@@ -139,7 +139,7 @@ try {
 
 ### Return type
 
-[**ApiV1AuthRegisterPost201Response**](ApiV1AuthRegisterPost201Response.md)
+[**ApiV1AuthRefreshPost200Response**](ApiV1AuthRefreshPost200Response.md)
 
 ### Authorization
 

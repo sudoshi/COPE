@@ -1,0 +1,68 @@
+{
+  "scale": "ISI",
+  "spec_version": 1,
+  "cases": [
+    {
+      "name": "all_zero_no_clinically_significant_insomnia",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 0, "band": "no_clinically_significant_insomnia", "flags": {} }
+    },
+    {
+      "name": "no_insomnia_upper_bound_total_7",
+      "item_responses": { "q1": 4, "q2": 3, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 7, "band": "no_clinically_significant_insomnia", "flags": {} }
+    },
+    {
+      "name": "subthreshold_lower_bound_total_8",
+      "item_responses": { "q1": 4, "q2": 4, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 8, "band": "subthreshold", "flags": {} }
+    },
+    {
+      "name": "subthreshold_upper_bound_total_14",
+      "item_responses": { "q1": 4, "q2": 4, "q3": 4, "q4": 2, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 14, "band": "subthreshold", "flags": {} }
+    },
+    {
+      "name": "moderate_lower_bound_total_15",
+      "item_responses": { "q1": 4, "q2": 4, "q3": 4, "q4": 3, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 15, "band": "moderate", "flags": {} }
+    },
+    {
+      "name": "moderate_upper_bound_total_21",
+      "item_responses": { "q1": 4, "q2": 4, "q3": 4, "q4": 4, "q5": 4, "q6": 1, "q7": 0 },
+      "expected": { "total": 21, "band": "moderate", "flags": {} }
+    },
+    {
+      "name": "severe_lower_bound_total_22",
+      "item_responses": { "q1": 4, "q2": 4, "q3": 4, "q4": 4, "q5": 4, "q6": 2, "q7": 0 },
+      "expected": { "total": 22, "band": "severe", "flags": {} }
+    },
+    {
+      "name": "all_max_severe_total_28",
+      "item_responses": { "q1": 4, "q2": 4, "q3": 4, "q4": 4, "q5": 4, "q6": 4, "q7": 4 },
+      "expected": { "total": 28, "band": "severe", "flags": {} }
+    }
+  ],
+  "invalid_cases": [
+    {
+      "name": "too_few_items_6",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1 },
+      "error": true
+    },
+    {
+      "name": "too_many_items_8",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1, "q7": 1, "q8": 1 },
+      "error": true
+    },
+    {
+      "name": "item_above_range_q1_5",
+      "item_responses": { "q1": 5, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "error": true
+    },
+    {
+      "name": "item_below_range_q7_negative",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": -1 },
+      "error": true
+    }
+  ]
+}

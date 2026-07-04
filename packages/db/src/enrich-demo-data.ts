@@ -475,7 +475,7 @@ async function enrichDemoData(): Promise<void> {
         await sql`
           INSERT INTO validated_assessments (patient_id, scale, score, item_responses, completed_at, loinc_code)
           VALUES (${patient.id}, 'ISI', ${isi.score}, ${JSON.stringify(isi.itemResponses)},
-                  ${completedAt}::date + TIME '09:30:00', '89794-0')
+                  ${completedAt}::date + TIME '09:30:00', NULL)
           ON CONFLICT DO NOTHING
         `;
         assessmentsAdded++;

@@ -1220,8 +1220,8 @@ const OMOP_CONCEPT_MAPPINGS: OmopConceptEntry[] = [
   // Assessment — validated_assessments.scale
   { source_field: 'PHQ-9', domain: 'Assessment', code: '44249-1', code_system: 'LOINC', concept_id: 40758882, concept_name: 'PHQ-9 total score', unit: '{score}' },
   { source_field: 'GAD-7', domain: 'Assessment', code: '69737-5', code_system: 'LOINC', concept_id: 40766345, concept_name: 'GAD-7 total score', unit: '{score}' },
-  { source_field: 'ISI', domain: 'Assessment', code: '89794-0', code_system: 'LOINC', concept_id: 0, concept_name: 'Insomnia Severity Index total score', unit: '{score}' },
-  { source_field: 'C-SSRS', domain: 'Assessment', code: '89213-1', code_system: 'LOINC', concept_id: 0, concept_name: 'C-SSRS Screener total score', unit: '{score}' },
+  { source_field: 'ISI', domain: 'Assessment', code: '', code_system: '', concept_id: 0, concept_name: 'Insomnia Severity Index total score', unit: '{score}' },
+  { source_field: 'C-SSRS', domain: 'Assessment', code: '93373-9', code_system: 'LOINC', concept_id: 0, concept_name: 'C-SSRS Screener total score', unit: '{score}' },
   { source_field: 'ASRM', domain: 'Assessment', code: '', code_system: '', concept_id: 0, concept_name: 'Altman Self-Rating Mania Scale total score', unit: '{score}' },
   { source_field: 'WHODAS', domain: 'Assessment', code: '', code_system: '', concept_id: 0, concept_name: 'WHODAS 2.0 total score', unit: '{score}' },
   // Observation — categorical fields

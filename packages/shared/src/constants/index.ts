@@ -82,6 +82,13 @@ export const ALERT_THRESHOLDS = {
   /** Trigger severity score (1–10) for N consecutive days → escalation */
   TRIGGER_ESCALATION_SEVERITY: 7,
   TRIGGER_ESCALATION_DAYS: 3,
+  /** Active medication logged as not taken for N days → WARNING (RULE-005) */
+  MED_NONADHERENCE_MISSED_DAYS: 3,
+  /** Sleep below MIN_HOURS for N consecutive days → WARNING (RULE-006) */
+  SLEEP_DISRUPTION_MIN_HOURS: 5,
+  SLEEP_DISRUPTION_DAYS: 5,
+  /** No exercise across N submitted entries → INFO (RULE-007) */
+  EXERCISE_INACTIVITY_DAYS: 7,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -168,6 +175,7 @@ export const WS_EVENTS = {
   ALERT_CREATED: 'alert.created',
   ALERT_UPDATED: 'alert.updated',
   PATIENT_STATUS_CHANGED: 'patient.status_changed',
+  MESSAGE_CREATED: 'message.created',
   PING: 'ping',
   PONG: 'pong',
 } as const;
@@ -215,7 +223,10 @@ export const ASSESSMENT_LOINC_CODES = {
     display: 'Generalized Anxiety Disorder 7 item',
   },
   ISI: {
-    panel: '89794-0',
+    // No LOINC code exists for the ISI (verified at loinc.org 2026-07-03;
+    // '89794-0' previously recorded here is not a valid code — see
+    // docs/compliance/VERIFICATION-LOG.md).
+    panel: null,
     totalScore: null,
     display: 'Insomnia Severity Index',
   },
@@ -329,6 +340,40 @@ export const SCALE_LOINC_MAP: Record<string, string | null> = {
   WHODAS: ASSESSMENT_LOINC_CODES.WHODAS.panel,
   'QIDS-SR': ASSESSMENT_LOINC_CODES['QIDS-SR'].panel,
 };
+
+// ---------------------------------------------------------------------------
+// Secure messaging (W1 / Phase 2)
+// Care-team-scoped threads, matching the OQ-009 journal-sharing model.
+// Messaging is NOT a crisis channel: the response-time expectation is part of
+// the API contract and must be displayed on every thread surface.
+// ---------------------------------------------------------------------------
+
+export const MESSAGE_THREAD_STATUSES = ['active', 'closed', 'archived'] as const;
+export type MessageThreadStatus = (typeof MESSAGE_THREAD_STATUSES)[number];
+
+export const MESSAGE_SENDER_TYPES = ['patient', 'clinician', 'system'] as const;
+export type MessageSenderType = (typeof MESSAGE_SENDER_TYPES)[number];
+
+export const MESSAGE_TYPES = [
+  'text',
+  'checkin_prompt', // structured between-visit check-in sent by a clinician
+  'checkin_response', // patient response to a checkin_prompt (may carry structured data)
+  'system', // state-machine notices, e.g. "your care team has been notified"
+] as const;
+export type MessageType = (typeof MESSAGE_TYPES)[number];
+
+export const MESSAGING = {
+  /** Expected clinician response window, returned by the API on every thread. */
+  RESPONSE_TIME_EXPECTATION_HOURS: 72,
+  /** Patient-facing copy shown with every thread (guardrail: not a crisis channel). */
+  RESPONSE_TIME_EXPECTATION_COPY:
+    'Your care team typically replies within 3 business days. ' +
+    'If you are in crisis, call or text 988 — this inbox is not monitored for emergencies.',
+  MESSAGE_BODY_MAX_CHARS: 5_000,
+  THREAD_SUBJECT_MAX_CHARS: 200,
+  /** Hard page-size cap for thread and message listings. */
+  MAX_PAGE_SIZE: 100,
+} as const;
 
 export const SCALE_TOTAL_SCORE_LOINC_MAP: Record<string, string | null> = {
   'PHQ-9': ASSESSMENT_LOINC_CODES['PHQ-9'].totalScore,

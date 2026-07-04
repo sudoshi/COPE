@@ -1,0 +1,68 @@
+{
+  "scale": "GAD-7",
+  "spec_version": 1,
+  "cases": [
+    {
+      "name": "all_zero_minimal",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 0, "band": "minimal", "flags": {} }
+    },
+    {
+      "name": "minimal_upper_bound_total_4",
+      "item_responses": { "q1": 3, "q2": 1, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 4, "band": "minimal", "flags": {} }
+    },
+    {
+      "name": "mild_lower_bound_total_5",
+      "item_responses": { "q1": 3, "q2": 2, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 5, "band": "mild", "flags": {} }
+    },
+    {
+      "name": "mild_upper_bound_total_9",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 9, "band": "mild", "flags": {} }
+    },
+    {
+      "name": "moderate_lower_bound_total_10",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 1, "q5": 0, "q6": 0, "q7": 0 },
+      "expected": { "total": 10, "band": "moderate", "flags": {} }
+    },
+    {
+      "name": "moderate_upper_bound_total_14",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 2, "q6": 0, "q7": 0 },
+      "expected": { "total": 14, "band": "moderate", "flags": {} }
+    },
+    {
+      "name": "severe_lower_bound_total_15",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 0, "q7": 0 },
+      "expected": { "total": 15, "band": "severe", "flags": {} }
+    },
+    {
+      "name": "all_max_severe_total_21",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 3, "q7": 3 },
+      "expected": { "total": 21, "band": "severe", "flags": {} }
+    }
+  ],
+  "invalid_cases": [
+    {
+      "name": "too_few_items_6",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1 },
+      "error": true
+    },
+    {
+      "name": "too_many_items_8",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1, "q7": 1, "q8": 1 },
+      "error": true
+    },
+    {
+      "name": "item_above_range_q1_4",
+      "item_responses": { "q1": 4, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "error": true
+    },
+    {
+      "name": "item_below_range_q3_negative",
+      "item_responses": { "q1": 0, "q2": 0, "q3": -2, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "error": true
+    }
+  ]
+}

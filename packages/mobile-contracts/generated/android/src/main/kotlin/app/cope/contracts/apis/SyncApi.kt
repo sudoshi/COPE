@@ -28,8 +28,8 @@ import okhttp3.Call
 import okhttp3.HttpUrl
 
 import app.cope.contracts.models.ApiV1AuthLoginPost401Response
-import app.cope.contracts.models.ApiV1PatientsMeGet200Response
 import app.cope.contracts.models.ApiV1SyncPullGet200Response
+import app.cope.contracts.models.ApiV1SyncPushPost200Response
 import app.cope.contracts.models.ApiV1SyncPushPostRequest
 
 import com.squareup.moshi.Json
@@ -63,6 +63,8 @@ open class SyncApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      * Pull WatermelonDB-compatible offline changes
      * 
      * @param lastPulledAt  (optional)
+     * @param schemaVersion  (optional)
+     * @param migration  (optional)
      * @return ApiV1SyncPullGet200Response
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
@@ -72,8 +74,8 @@ open class SyncApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    suspend fun apiV1SyncPullGet(lastPulledAt: kotlin.String? = null) : ApiV1SyncPullGet200Response = withContext(Dispatchers.IO) {
-        val localVarResponse = apiV1SyncPullGetWithHttpInfo(lastPulledAt = lastPulledAt)
+    suspend fun apiV1SyncPullGet(lastPulledAt: kotlin.String? = null, schemaVersion: kotlin.String? = null, migration: kotlin.String? = null) : ApiV1SyncPullGet200Response = withContext(Dispatchers.IO) {
+        val localVarResponse = apiV1SyncPullGetWithHttpInfo(lastPulledAt = lastPulledAt, schemaVersion = schemaVersion, migration = migration)
 
         return@withContext when (localVarResponse.responseType) {
             ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1SyncPullGet200Response
@@ -95,14 +97,16 @@ open class SyncApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      * Pull WatermelonDB-compatible offline changes
      * 
      * @param lastPulledAt  (optional)
+     * @param schemaVersion  (optional)
+     * @param migration  (optional)
      * @return ApiResponse<ApiV1SyncPullGet200Response?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    suspend fun apiV1SyncPullGetWithHttpInfo(lastPulledAt: kotlin.String?) : ApiResponse<ApiV1SyncPullGet200Response?> = withContext(Dispatchers.IO) {
-        val localVariableConfig = apiV1SyncPullGetRequestConfig(lastPulledAt = lastPulledAt)
+    suspend fun apiV1SyncPullGetWithHttpInfo(lastPulledAt: kotlin.String?, schemaVersion: kotlin.String?, migration: kotlin.String?) : ApiResponse<ApiV1SyncPullGet200Response?> = withContext(Dispatchers.IO) {
+        val localVariableConfig = apiV1SyncPullGetRequestConfig(lastPulledAt = lastPulledAt, schemaVersion = schemaVersion, migration = migration)
 
         return@withContext request<Unit, ApiV1SyncPullGet200Response>(
             localVariableConfig
@@ -113,14 +117,22 @@ open class SyncApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      * To obtain the request config of the operation apiV1SyncPullGet
      *
      * @param lastPulledAt  (optional)
+     * @param schemaVersion  (optional)
+     * @param migration  (optional)
      * @return RequestConfig
      */
-    fun apiV1SyncPullGetRequestConfig(lastPulledAt: kotlin.String?) : RequestConfig<Unit> {
+    fun apiV1SyncPullGetRequestConfig(lastPulledAt: kotlin.String?, schemaVersion: kotlin.String?, migration: kotlin.String?) : RequestConfig<Unit> {
         val localVariableBody = null
         val localVariableQuery: MultiValueMap = mutableMapOf<kotlin.String, kotlin.collections.List<kotlin.String>>()
             .apply {
                 if (lastPulledAt != null) {
                     put("last_pulled_at", listOf(lastPulledAt.toString()))
+                }
+                if (schemaVersion != null) {
+                    put("schema_version", listOf(schemaVersion.toString()))
+                }
+                if (migration != null) {
+                    put("migration", listOf(migration.toString()))
                 }
             }
         val localVariableHeaders: MutableMap<String, String> = mutableMapOf()
@@ -141,7 +153,7 @@ open class SyncApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      * Push WatermelonDB-compatible offline changes
      * 
      * @param apiV1SyncPushPostRequest 
-     * @return ApiV1PatientsMeGet200Response
+     * @return ApiV1SyncPushPost200Response
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      * @throws UnsupportedOperationException If the API returns an informational or redirection response
@@ -150,11 +162,11 @@ open class SyncApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class, UnsupportedOperationException::class, ClientException::class, ServerException::class)
-    suspend fun apiV1SyncPushPost(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) : ApiV1PatientsMeGet200Response = withContext(Dispatchers.IO) {
+    suspend fun apiV1SyncPushPost(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) : ApiV1SyncPushPost200Response = withContext(Dispatchers.IO) {
         val localVarResponse = apiV1SyncPushPostWithHttpInfo(apiV1SyncPushPostRequest = apiV1SyncPushPostRequest)
 
         return@withContext when (localVarResponse.responseType) {
-            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1PatientsMeGet200Response
+            ResponseType.Success -> (localVarResponse as Success<*>).data as ApiV1SyncPushPost200Response
             ResponseType.Informational -> throw UnsupportedOperationException("Client does not support Informational responses.")
             ResponseType.Redirection -> throw UnsupportedOperationException("Client does not support Redirection responses.")
             ResponseType.ClientError -> {
@@ -173,16 +185,16 @@ open class SyncApi(basePath: kotlin.String = defaultBasePath, client: Call.Facto
      * Push WatermelonDB-compatible offline changes
      * 
      * @param apiV1SyncPushPostRequest 
-     * @return ApiResponse<ApiV1PatientsMeGet200Response?>
+     * @return ApiResponse<ApiV1SyncPushPost200Response?>
      * @throws IllegalStateException If the request is not correctly configured
      * @throws IOException Rethrows the OkHttp execute method exception
      */
     @Suppress("UNCHECKED_CAST")
     @Throws(IllegalStateException::class, IOException::class)
-    suspend fun apiV1SyncPushPostWithHttpInfo(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) : ApiResponse<ApiV1PatientsMeGet200Response?> = withContext(Dispatchers.IO) {
+    suspend fun apiV1SyncPushPostWithHttpInfo(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) : ApiResponse<ApiV1SyncPushPost200Response?> = withContext(Dispatchers.IO) {
         val localVariableConfig = apiV1SyncPushPostRequestConfig(apiV1SyncPushPostRequest = apiV1SyncPushPostRequest)
 
-        return@withContext request<ApiV1SyncPushPostRequest, ApiV1PatientsMeGet200Response>(
+        return@withContext request<ApiV1SyncPushPostRequest, ApiV1SyncPushPost200Response>(
             localVariableConfig
         )
     }

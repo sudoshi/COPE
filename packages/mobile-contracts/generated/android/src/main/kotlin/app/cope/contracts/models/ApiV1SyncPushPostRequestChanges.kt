@@ -37,6 +37,8 @@ import com.squareup.moshi.JsonClass
  * @param dailyEntrySymptoms 
  * @param dailyEntryStrategies 
  * @param journalEntries 
+ * @param messageThreads 
+ * @param messages 
  */
 
 
@@ -55,7 +57,13 @@ data class ApiV1SyncPushPostRequestChanges (
     val dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
 
     @Json(name = "journal_entries")
-    val journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null
+    val journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
+
+    @Json(name = "message_threads")
+    val messageThreads: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
+
+    @Json(name = "messages")
+    val messages: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null
 
 ) {
 

@@ -23,6 +23,9 @@ COPEOpenAPI/JSONEncodingHelper.swift
 COPEOpenAPI/Models.swift
 COPEOpenAPI/Models/ApiV1AssessmentsPendingGet200Response.swift
 COPEOpenAPI/Models/ApiV1AssessmentsPendingGet200ResponseDataInner.swift
+COPEOpenAPI/Models/ApiV1AssessmentsPost201Response.swift
+COPEOpenAPI/Models/ApiV1AssessmentsPost201ResponseData.swift
+COPEOpenAPI/Models/ApiV1AssessmentsPost201ResponseDataFlags.swift
 COPEOpenAPI/Models/ApiV1AssessmentsPostRequest.swift
 COPEOpenAPI/Models/ApiV1AssessmentsScaleResponsesPostRequest.swift
 COPEOpenAPI/Models/ApiV1AuthLoginPost200Response.swift
@@ -32,6 +35,8 @@ COPEOpenAPI/Models/ApiV1AuthLoginPost401Response.swift
 COPEOpenAPI/Models/ApiV1AuthLoginPost401ResponseError.swift
 COPEOpenAPI/Models/ApiV1AuthLoginPostRequest.swift
 COPEOpenAPI/Models/ApiV1AuthMfaVerifyPostRequest.swift
+COPEOpenAPI/Models/ApiV1AuthRefreshPost200Response.swift
+COPEOpenAPI/Models/ApiV1AuthRefreshPost200ResponseData.swift
 COPEOpenAPI/Models/ApiV1AuthRefreshPostRequest.swift
 COPEOpenAPI/Models/ApiV1AuthRegisterPost201Response.swift
 COPEOpenAPI/Models/ApiV1AuthRegisterPost201ResponseData.swift
@@ -76,6 +81,7 @@ COPEOpenAPI/Models/ApiV1SyncPullGet200ResponseDataChangesDailyEntries.swift
 COPEOpenAPI/Models/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInner.swift
 COPEOpenAPI/Models/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInnerCreatedAt.swift
 COPEOpenAPI/Models/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.swift
+COPEOpenAPI/Models/ApiV1SyncPushPost200Response.swift
 COPEOpenAPI/Models/ApiV1SyncPushPostRequest.swift
 COPEOpenAPI/Models/ApiV1SyncPushPostRequestChanges.swift
 COPEOpenAPI/Models/ApiV1SyncPushPostRequestChangesDailyEntries.swift
@@ -88,6 +94,9 @@ Package.swift
 README.md
 docs/ApiV1AssessmentsPendingGet200Response.md
 docs/ApiV1AssessmentsPendingGet200ResponseDataInner.md
+docs/ApiV1AssessmentsPost201Response.md
+docs/ApiV1AssessmentsPost201ResponseData.md
+docs/ApiV1AssessmentsPost201ResponseDataFlags.md
 docs/ApiV1AssessmentsPostRequest.md
 docs/ApiV1AssessmentsScaleResponsesPostRequest.md
 docs/ApiV1AuthLoginPost200Response.md
@@ -97,6 +106,8 @@ docs/ApiV1AuthLoginPost401Response.md
 docs/ApiV1AuthLoginPost401ResponseError.md
 docs/ApiV1AuthLoginPostRequest.md
 docs/ApiV1AuthMfaVerifyPostRequest.md
+docs/ApiV1AuthRefreshPost200Response.md
+docs/ApiV1AuthRefreshPost200ResponseData.md
 docs/ApiV1AuthRefreshPostRequest.md
 docs/ApiV1AuthRegisterPost201Response.md
 docs/ApiV1AuthRegisterPost201ResponseData.md
@@ -141,6 +152,7 @@ docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntries.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInner.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntriesCreatedInnerCreatedAt.md
 docs/ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md
+docs/ApiV1SyncPushPost200Response.md
 docs/ApiV1SyncPushPostRequest.md
 docs/ApiV1SyncPushPostRequestChanges.md
 docs/ApiV1SyncPushPostRequestChangesDailyEntries.md

@@ -10,7 +10,7 @@ All URIs are relative to *http://localhost:3000*
 
 <a id="apiV1SyncPullGet"></a>
 # **apiV1SyncPullGet**
-> ApiV1SyncPullGet200Response apiV1SyncPullGet(lastPulledAt)
+> ApiV1SyncPullGet200Response apiV1SyncPullGet(lastPulledAt, schemaVersion, migration)
 
 Pull WatermelonDB-compatible offline changes
 
@@ -22,8 +22,10 @@ Pull WatermelonDB-compatible offline changes
 
 val apiInstance = SyncApi()
 val lastPulledAt : kotlin.String = lastPulledAt_example // kotlin.String | 
+val schemaVersion : kotlin.String = schemaVersion_example // kotlin.String | 
+val migration : kotlin.String = migration_example // kotlin.String | 
 try {
-    val result : ApiV1SyncPullGet200Response = apiInstance.apiV1SyncPullGet(lastPulledAt)
+    val result : ApiV1SyncPullGet200Response = apiInstance.apiV1SyncPullGet(lastPulledAt, schemaVersion, migration)
     println(result)
 } catch (e: ClientException) {
     println("4xx response calling SyncApi#apiV1SyncPullGet")
@@ -35,9 +37,11 @@ try {
 ```
 
 ### Parameters
+| **lastPulledAt** | **kotlin.String**|  | [optional] |
+| **schemaVersion** | **kotlin.String**|  | [optional] |
 | Name | Type | Description  | Notes |
 | ------------- | ------------- | ------------- | ------------- |
-| **lastPulledAt** | **kotlin.String**|  | [optional] |
+| **migration** | **kotlin.String**|  | [optional] |
 
 ### Return type
 
@@ -62,7 +66,7 @@ apiInstance.accessTokenProvider = { "" }
 
 <a id="apiV1SyncPushPost"></a>
 # **apiV1SyncPushPost**
-> ApiV1PatientsMeGet200Response apiV1SyncPushPost(apiV1SyncPushPostRequest)
+> ApiV1SyncPushPost200Response apiV1SyncPushPost(apiV1SyncPushPostRequest)
 
 Push WatermelonDB-compatible offline changes
 
@@ -75,7 +79,7 @@ Push WatermelonDB-compatible offline changes
 val apiInstance = SyncApi()
 val apiV1SyncPushPostRequest : ApiV1SyncPushPostRequest =  // ApiV1SyncPushPostRequest | 
 try {
-    val result : ApiV1PatientsMeGet200Response = apiInstance.apiV1SyncPushPost(apiV1SyncPushPostRequest)
+    val result : ApiV1SyncPushPost200Response = apiInstance.apiV1SyncPushPost(apiV1SyncPushPostRequest)
     println(result)
 } catch (e: ClientException) {
     println("4xx response calling SyncApi#apiV1SyncPushPost")
@@ -93,7 +97,7 @@ try {
 
 ### Return type
 
-[**ApiV1PatientsMeGet200Response**](ApiV1PatientsMeGet200Response.md)
+[**ApiV1SyncPushPost200Response**](ApiV1SyncPushPost200Response.md)
 
 ### Authorization
 

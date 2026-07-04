@@ -1,0 +1,567 @@
+// =============================================================================
+// COPE API — Secure messaging route tests
+// Pure-unit: '@cope/db', the field-encryption service, and the WebSocket
+// publishers are mocked — these tests need NO live Postgres or Redis.
+//
+// Covered guardrails:
+//   * patient/clinician visibility scoping (in SQL, not just RLS)
+//   * offline idempotent replay via client_message_id (200, never a duplicate)
+//   * crisis-language routing: PHI-free critical alert + 988 resources in the
+//     response, message still delivered
+//   * closed-thread rejection
+//   * { success, data|error } response envelope shape
+// =============================================================================
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import Fastify from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { JwtPayload } from '../../plugins/auth.js';
+
+// ---------------------------------------------------------------------------
+// Pattern-dispatching @cope/db mock
+// ---------------------------------------------------------------------------
+
+interface SqlCall {
+  text: string;
+  values: unknown[];
+}
+
+const db = vi.hoisted(() => {
+  const handlers: { match: RegExp; result: (values: unknown[]) => unknown[] }[] = [];
+  const calls: SqlCall[] = [];
+
+  const sqlFake = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
+    const text = strings.join('$?').replace(/\s+/g, ' ').trim();
+    calls.push({ text, values });
+    for (const h of handlers) {
+      if (h.match.test(text)) return Promise.resolve(h.result(values));
+    }
+    return Promise.resolve([]);
+  };
+  (sqlFake as unknown as { begin: unknown }).begin = (
+    cb: (tx: typeof sqlFake) => Promise<unknown>,
+  ) => Promise.resolve(cb(sqlFake));
+  (sqlFake as unknown as { json: unknown }).json = (v: unknown) => v;
+
+  return { handlers, calls, sqlFake };
+});
+
+vi.mock('@cope/db', () => ({ sql: db.sqlFake }));
+
+// Reversible fake encryption so route logic (not crypto) is under test.
+vi.mock('../../services/field-encryption.js', () => ({
+  encryptField: vi.fn(
+    async (orgId: string, plaintext: string) => `enc:${orgId}:${plaintext}`,
+  ),
+  decryptField: vi.fn(async (_orgId: string, envelope: string) =>
+    envelope.split(':').slice(2).join(':'),
+  ),
+}));
+
+const ws = vi.hoisted(() => ({
+  publishAlert: vi.fn(() => Promise.resolve()),
+  publishMessageCreated: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('../../plugins/websocket.js', () => ws);
+
+import messageRoutes from './index.js';
+
+// ---------------------------------------------------------------------------
+// Fixtures
+// ---------------------------------------------------------------------------
+
+const ORG_ID = 'f46cc7e7-163a-4291-acc3-148044a5b232';
+const PATIENT_ID = '11111111-1111-4111-8111-111111111111';
+const OTHER_PATIENT_ID = '99999999-9999-4999-8999-999999999999';
+const CLINICIAN_ID = '22222222-2222-4222-8222-222222222222';
+const THREAD_ID = '33333333-3333-4333-8333-333333333333';
+const MESSAGE_ID = '44444444-4444-4444-8444-444444444444';
+const CLIENT_MSG_ID = '55555555-5555-4555-8555-555555555555';
+const ALERT_ID = '66666666-6666-4666-8666-666666666666';
+
+const patientUser: JwtPayload = {
+  sub: PATIENT_ID, email: 'p@example.com', role: 'patient', org_id: ORG_ID,
+};
+const clinicianUser: JwtPayload = {
+  sub: CLINICIAN_ID, email: 'c@example.com', role: 'clinician', org_id: ORG_ID,
+};
+
+function threadRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: THREAD_ID,
+    organisation_id: ORG_ID,
+    patient_id: PATIENT_ID,
+    subject: 'Question about my medication',
+    status: 'active',
+    created_by_type: 'patient',
+    created_by_id: PATIENT_ID,
+    response_expectation_hours: 72,
+    last_message_at: '2026-07-01T12:00:00Z',
+    created_at: '2026-07-01T12:00:00Z',
+    updated_at: '2026-07-01T12:00:00Z',
+    ...overrides,
+  };
+}
+
+/** Builds the RETURNING row for INSERT INTO messages from its bind values. */
+function insertedMessageRow(values: unknown[]) {
+  return {
+    id: MESSAGE_ID,
+    thread_id: values[0],
+    sender_type: values[1],
+    sender_id: values[2],
+    message_type: values[3],
+    body_encrypted: values[4],
+    structured_data: null,
+    client_message_id: values[6],
+    supersedes_message_id: null,
+    crisis_language_detected: values[7],
+    created_at: '2026-07-03T12:00:00Z',
+  };
+}
+
+async function makeApp(user: JwtPayload): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false });
+  app.decorate('authenticate', async (request: FastifyRequest) => {
+    (request as unknown as { user: JwtPayload }).user = user;
+  });
+  app.decorateRequest('auditAccess', async function () {});
+  app.decorateRequest('auditMutation', async function () {});
+  await app.register(messageRoutes, { prefix: '/messages' });
+  await app.ready();
+  return app;
+}
+
+beforeEach(() => {
+  db.handlers.length = 0;
+  db.calls.length = 0;
+  ws.publishAlert.mockClear();
+  ws.publishMessageCreated.mockClear();
+});
+
+// ---------------------------------------------------------------------------
+// Thread listing + visibility scoping
+// ---------------------------------------------------------------------------
+
+describe('GET /messages', () => {
+  it('patient list is scoped to own threads and carries the response-time contract', async () => {
+    db.handlers.push(
+      {
+        match: /CROSS JOIN LATERAL/,
+        result: () => [{ ...threadRow(), message_count: 3, unread_count: 1 }],
+      },
+      {
+        match: /SELECT COUNT\(\*\) AS count FROM message_threads/,
+        result: () => [{ count: '1' }],
+      },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({ method: 'GET', url: '/messages' });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.total).toBe(1);
+    expect(body.data.items[0].unread_count).toBe(1);
+    expect(body.data.items[0].response_expectation_hours).toBe(72);
+    expect(body.data.items[0].response_expectation_copy).toContain('988');
+
+    // Scoping enforced in SQL: patient branch filters on patient_id and never
+    // touches care_team_members.
+    const listCall = db.calls.find((c) => c.text.includes('CROSS JOIN LATERAL'))!;
+    expect(listCall.text).toContain('t.patient_id = $?::UUID');
+    expect(listCall.text).not.toContain('care_team_members');
+    expect(listCall.values).toContain(PATIENT_ID);
+    await app.close();
+  });
+
+  it('non-admin clinician list is care-team-scoped (OQ-009)', async () => {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
+      {
+        match: /CROSS JOIN LATERAL/,
+        result: () => [{ ...threadRow(), message_count: 3, unread_count: 2 }],
+      },
+      { match: /SELECT COUNT\(\*\) AS count FROM message_threads/, result: () => [{ count: '1' }] },
+    );
+
+    const app = await makeApp(clinicianUser);
+    const res = await app.inject({ method: 'GET', url: '/messages' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().success).toBe(true);
+    const listCall = db.calls.find((c) => c.text.includes('CROSS JOIN LATERAL'))!;
+    expect(listCall.text).toContain('JOIN care_team_members');
+    expect(listCall.text).toContain('t.organisation_id = $?::UUID');
+    await app.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Thread detail scoping
+// ---------------------------------------------------------------------------
+
+describe('GET /messages/:threadId', () => {
+  it("404s a patient requesting another patient's thread (scoped query, error envelope)", async () => {
+    // No handler for the scoped fetch → empty result, as the SQL WHERE
+    // patient_id = caller would produce for a foreign thread.
+    const app = await makeApp(patientUser);
+    const res = await app.inject({ method: 'GET', url: `/messages/${THREAD_ID}` });
+
+    expect(res.statusCode).toBe(404);
+    const body = res.json();
+    expect(body.success).toBe(false);
+    expect(body.error.code).toBe('NOT_FOUND');
+    const fetchCall = db.calls.find((c) => c.text.includes('FROM message_threads WHERE id'))!;
+    expect(fetchCall.text).toContain('AND patient_id = $?::UUID');
+    await app.close();
+  });
+
+  it('404s a clinician who is not on the care team', async () => {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychologist' }] },
+      // care-team-joined scoped fetch finds nothing
+    );
+    const app = await makeApp(clinicianUser);
+    const res = await app.inject({ method: 'GET', url: `/messages/${THREAD_ID}` });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json().success).toBe(false);
+    const fetchCall = db.calls.find((c) => c.text.includes('JOIN care_team_members'))!;
+    expect(fetchCall.text).toContain('ctm.unassigned_at IS NULL');
+    await app.close();
+  });
+
+  it('decrypts message bodies at the service boundary and never returns ciphertext', async () => {
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      {
+        match: /FROM messages WHERE thread_id = \$\?::UUID ORDER BY created_at/,
+        result: () => [
+          {
+            id: MESSAGE_ID, thread_id: THREAD_ID, sender_type: 'patient',
+            sender_id: PATIENT_ID, message_type: 'text',
+            body_encrypted: `enc:${ORG_ID}:hello care team`, structured_data: null,
+            client_message_id: null, supersedes_message_id: null,
+            crisis_language_detected: false, created_at: '2026-07-01T12:00:00Z',
+          },
+        ],
+      },
+      { match: /FROM message_read_receipts/, result: () => [] },
+      { match: /SELECT COUNT\(\*\) AS count FROM messages/, result: () => [{ count: '1' }] },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({ method: 'GET', url: `/messages/${THREAD_ID}` });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.data.messages[0].body).toBe('hello care team');
+    expect(body.data.messages[0].body_encrypted).toBeUndefined();
+    expect(body.data.thread.response_expectation_copy).toContain('988');
+    await app.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Posting messages
+// ---------------------------------------------------------------------------
+
+describe('POST /messages/:threadId/messages', () => {
+  it('rejects posts to a closed thread with 409', async () => {
+    db.handlers.push({
+      match: /FROM message_threads WHERE id/,
+      result: () => [threadRow({ status: 'closed' })],
+    });
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages`,
+      payload: { body: 'hello?' },
+    });
+
+    expect(res.statusCode).toBe(409);
+    const body = res.json();
+    expect(body.success).toBe(false);
+    expect(body.error.code).toBe('THREAD_NOT_ACTIVE');
+    expect(db.calls.some((c) => c.text.includes('INSERT INTO messages'))).toBe(false);
+    await app.close();
+  });
+
+  it('returns the existing message with 200 on client_message_id replay (no duplicate)', async () => {
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      {
+        match: /AND client_message_id = \$\?::UUID LIMIT 1/,
+        result: () => [
+          {
+            id: MESSAGE_ID, thread_id: THREAD_ID, sender_type: 'patient',
+            sender_id: PATIENT_ID, message_type: 'text',
+            body_encrypted: `enc:${ORG_ID}:already delivered`, structured_data: null,
+            client_message_id: CLIENT_MSG_ID, supersedes_message_id: null,
+            crisis_language_detected: false, created_at: '2026-07-01T12:00:00Z',
+          },
+        ],
+      },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages`,
+      payload: { body: 'already delivered', client_message_id: CLIENT_MSG_ID },
+    });
+
+    expect(res.statusCode).toBe(200); // not 201
+    const body = res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.idempotent_replay).toBe(true);
+    expect(body.data.message.id).toBe(MESSAGE_ID);
+    expect(body.data.message.body).toBe('already delivered');
+    expect(db.calls.some((c) => c.text.includes('INSERT INTO messages'))).toBe(false);
+    expect(ws.publishMessageCreated).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('routes crisis language: PHI-free critical alert + 988 resources, message still delivered', async () => {
+    const crisisText = 'I have been thinking about ending my life';
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+      { match: /INSERT INTO clinical_alerts/, result: () => [{ id: ALERT_ID }] },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages`,
+      payload: { body: crisisText },
+    });
+
+    // Message is DELIVERED — detection routes, never blocks
+    expect(res.statusCode).toBe(201);
+    const body = res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.message.body).toBe(crisisText);
+    expect(body.data.message.crisis_language_detected).toBe(true);
+
+    // 988 / 741741 resources surface immediately in the response
+    expect(body.data.crisis_resources).toBeDefined();
+    expect(JSON.stringify(body.data.crisis_resources)).toContain('988');
+
+    // Alert row: critical safety_flag, MSG-CRISIS, and NO message content
+    const alertCall = db.calls.find((c) => c.text.includes('INSERT INTO clinical_alerts'))!;
+    expect(alertCall.text).toContain("'safety_flag'");
+    expect(alertCall.text).toContain("'critical'");
+    expect(alertCall.values).toContain('MSG-CRISIS');
+    for (const value of alertCall.values) {
+      if (typeof value === 'string') expect(value).not.toContain('ending my life');
+    }
+
+    // Real-time fan-out: alert + message event (no body in either payload)
+    expect(ws.publishAlert).toHaveBeenCalledTimes(1);
+    expect(ws.publishAlert).toHaveBeenCalledWith(
+      PATIENT_ID, ORG_ID,
+      expect.objectContaining({ severity: 'critical', ruleKey: 'MSG-CRISIS' }),
+    );
+    expect(ws.publishMessageCreated).toHaveBeenCalledTimes(1);
+    const wsPayload = ws.publishMessageCreated.mock.calls[0] as unknown[];
+    expect(JSON.stringify(wsPayload)).not.toContain('ending my life');
+    await app.close();
+  });
+
+  it("stores a patient-spoofed message_type 'system' as 'text' (server-generated only)", async () => {
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages`,
+      payload: { body: 'Your care team has been notified.', message_type: 'system' },
+    });
+
+    // Delivered — but clamped: a patient must not be able to author a message
+    // that renders as a trusted system/clinician notice.
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.message.message_type).toBe('text');
+    const insert = db.calls.find((c) => c.text.includes('INSERT INTO messages'))!;
+    expect(insert.values[1]).toBe('patient'); // sender_type
+    expect(insert.values[3]).toBe('text'); // message_type clamped before the DB
+    expect(insert.values).not.toContain('system');
+    await app.close();
+  });
+
+  it('does not run crisis routing for clinician-authored messages', async () => {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
+      { match: /JOIN care_team_members/, result: () => [threadRow()] },
+      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+    );
+
+    const app = await makeApp(clinicianUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages`,
+      payload: { body: 'If you ever feel like you might hurt yourself, call me immediately.' },
+    });
+
+    expect(res.statusCode).toBe(201);
+    const body = res.json();
+    expect(body.data.crisis_resources).toBeUndefined();
+    expect(body.data.message.crisis_language_detected).toBe(false);
+    expect(db.calls.some((c) => c.text.includes('INSERT INTO clinical_alerts'))).toBe(false);
+    expect(ws.publishAlert).not.toHaveBeenCalled();
+    await app.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Thread creation
+// ---------------------------------------------------------------------------
+
+describe('POST /messages', () => {
+  it('creates thread + first message atomically for a patient, with crisis routing', async () => {
+    db.handlers.push(
+      { match: /FROM patients WHERE id/, result: () => [{ id: PATIENT_ID, organisation_id: ORG_ID }] },
+      { match: /INSERT INTO message_threads/, result: () => [threadRow()] },
+      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+      { match: /INSERT INTO clinical_alerts/, result: () => [{ id: ALERT_ID }] },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/messages',
+      payload: { subject: 'Need help', body: 'I want to hurt myself' },
+    });
+
+    expect(res.statusCode).toBe(201);
+    const body = res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.thread.id).toBe(THREAD_ID);
+    expect(body.data.thread.response_expectation_copy).toContain('988');
+    expect(body.data.message.body).toBe('I want to hurt myself');
+    expect(body.data.crisis_resources).toBeDefined();
+    expect(ws.publishAlert).toHaveBeenCalledTimes(1);
+    expect(ws.publishMessageCreated).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it('requires patient_id from clinicians and 404s patients outside the org', async () => {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
+      {
+        match: /FROM patients WHERE id/,
+        result: () => [{ id: OTHER_PATIENT_ID, organisation_id: 'a0000000-0000-4000-8000-00000000000a' }],
+      },
+    );
+    const app = await makeApp(clinicianUser);
+
+    const missing = await app.inject({
+      method: 'POST',
+      url: '/messages',
+      payload: { subject: 'Check-in', body: 'How are you doing this week?' },
+    });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().error.code).toBe('PATIENT_ID_REQUIRED');
+
+    const foreign = await app.inject({
+      method: 'POST',
+      url: '/messages',
+      payload: {
+        subject: 'Check-in', body: 'How are you doing this week?',
+        patient_id: OTHER_PATIENT_ID,
+      },
+    });
+    expect(foreign.statusCode).toBe(404);
+    expect(foreign.json().error.code).toBe('NOT_FOUND');
+    await app.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Thread status
+// ---------------------------------------------------------------------------
+
+describe('PATCH /messages/:threadId', () => {
+  it('forbids patients from changing thread status', async () => {
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/messages/${THREAD_ID}`,
+      payload: { status: 'closed' },
+    });
+
+    expect(res.statusCode).toBe(403);
+    const body = res.json();
+    expect(body.success).toBe(false);
+    expect(body.error.code).toBe('FORBIDDEN');
+    await app.close();
+  });
+
+  it('lets a care-team clinician close a thread', async () => {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
+      { match: /JOIN care_team_members/, result: () => [threadRow()] },
+      { match: /UPDATE message_threads SET status/, result: () => [threadRow({ status: 'closed' })] },
+    );
+
+    const app = await makeApp(clinicianUser);
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/messages/${THREAD_ID}`,
+      payload: { status: 'closed' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.status).toBe('closed');
+    expect(body.data.response_expectation_copy).toContain('988');
+    await app.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Read receipts
+// ---------------------------------------------------------------------------
+
+describe('POST /messages/:threadId/read', () => {
+  it('upserts a high-water-mark receipt for the caller', async () => {
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      { match: /FROM messages WHERE id = \$\?::UUID AND thread_id/, result: () => [{ id: MESSAGE_ID }] },
+      {
+        match: /INSERT INTO message_read_receipts/,
+        result: (values) => [
+          {
+            thread_id: values[0], reader_type: values[1], reader_id: values[2],
+            last_read_message_id: values[3], read_at: '2026-07-03T12:00:00Z',
+          },
+        ],
+      },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/read`,
+      payload: { last_read_message_id: MESSAGE_ID },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.success).toBe(true);
+    expect(body.data.reader_type).toBe('patient');
+    expect(body.data.last_read_message_id).toBe(MESSAGE_ID);
+    const upsert = db.calls.find((c) => c.text.includes('INSERT INTO message_read_receipts'))!;
+    expect(upsert.text).toContain('ON CONFLICT (thread_id, reader_type, reader_id) DO UPDATE');
+    await app.close();
+  });
+});

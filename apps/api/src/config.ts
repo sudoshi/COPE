@@ -65,6 +65,15 @@ export const config = {
   // Redis
   redisUrl: optional('REDIS_URL', 'redis://localhost:6379'),
 
+  // Field-level encryption (Phase 1.1) — base64-encoded 32-byte master key
+  // wrapping the per-organisation DEKs (see services/field-encryption.ts).
+  // REQUIRED in production (fail fast at startup). In dev/test, the service
+  // derives a deterministic fallback from JWT_SECRET and logs a loud warning.
+  fieldEncryptionMasterKey:
+    process.env['NODE_ENV'] === 'production'
+      ? required('COPE_FIELD_ENCRYPTION_MASTER_KEY')
+      : (process.env['COPE_FIELD_ENCRYPTION_MASTER_KEY'] ?? ''),
+
   // Compliance gates — NEVER enable without BAA in place
   aiInsightsEnabled: optionalBool('AI_INSIGHTS_ENABLED', false),
   anthropicBaaSigned: optionalBool('ANTHROPIC_BAA_SIGNED', false),

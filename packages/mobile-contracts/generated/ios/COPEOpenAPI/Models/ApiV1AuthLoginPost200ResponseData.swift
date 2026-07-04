@@ -19,18 +19,18 @@ public struct ApiV1AuthLoginPost200ResponseData: Codable, JSONEncodable, Hashabl
         case researcher = "researcher"
         case unknownDefaultOpenApi = "unknown_default_open_api"
     }
-    public var accessToken: String
+    public var accessToken: String?
     public var refreshToken: String?
     public var patientId: UUID?
     public var clinicianId: UUID?
-    public var orgId: UUID
-    public var role: Role
+    public var orgId: UUID?
+    public var role: Role?
     public var mfaRequired: Bool?
     public var partialToken: String?
     public var mustChangePassword: Bool?
-    public var user: ApiV1AuthLoginPost200ResponseDataUser
+    public var user: ApiV1AuthLoginPost200ResponseDataUser?
 
-    public init(accessToken: String, refreshToken: String? = nil, patientId: UUID? = nil, clinicianId: UUID? = nil, orgId: UUID, role: Role, mfaRequired: Bool? = nil, partialToken: String? = nil, mustChangePassword: Bool? = nil, user: ApiV1AuthLoginPost200ResponseDataUser) {
+    public init(accessToken: String? = nil, refreshToken: String? = nil, patientId: UUID? = nil, clinicianId: UUID? = nil, orgId: UUID? = nil, role: Role? = nil, mfaRequired: Bool? = nil, partialToken: String? = nil, mustChangePassword: Bool? = nil, user: ApiV1AuthLoginPost200ResponseDataUser? = nil) {
         self.accessToken = accessToken
         self.refreshToken = refreshToken
         self.patientId = patientId
@@ -75,16 +75,16 @@ public struct ApiV1AuthLoginPost200ResponseData: Codable, JSONEncodable, Hashabl
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(accessToken, forKey: .accessToken)
+        try container.encodeIfPresent(accessToken, forKey: .accessToken)
         try container.encodeIfPresent(refreshToken, forKey: .refreshToken)
         try container.encodeIfPresent(patientId, forKey: .patientId)
         try container.encodeIfPresent(clinicianId, forKey: .clinicianId)
-        try container.encode(orgId, forKey: .orgId)
-        try container.encode(role, forKey: .role)
+        try container.encodeIfPresent(orgId, forKey: .orgId)
+        try container.encodeIfPresent(role, forKey: .role)
         try container.encodeIfPresent(mfaRequired, forKey: .mfaRequired)
         try container.encodeIfPresent(partialToken, forKey: .partialToken)
         try container.encodeIfPresent(mustChangePassword, forKey: .mustChangePassword)
-        try container.encode(user, forKey: .user)
+        try container.encodeIfPresent(user, forKey: .user)
         var additionalPropertiesContainer = encoder.container(keyedBy: String.self)
         try additionalPropertiesContainer.encodeMap(additionalProperties)
     }
@@ -94,16 +94,16 @@ public struct ApiV1AuthLoginPost200ResponseData: Codable, JSONEncodable, Hashabl
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
-        accessToken = try container.decode(String.self, forKey: .accessToken)
+        accessToken = try container.decodeIfPresent(String.self, forKey: .accessToken)
         refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
         patientId = try container.decodeIfPresent(UUID.self, forKey: .patientId)
         clinicianId = try container.decodeIfPresent(UUID.self, forKey: .clinicianId)
-        orgId = try container.decode(UUID.self, forKey: .orgId)
-        role = try container.decode(Role.self, forKey: .role)
+        orgId = try container.decodeIfPresent(UUID.self, forKey: .orgId)
+        role = try container.decodeIfPresent(Role.self, forKey: .role)
         mfaRequired = try container.decodeIfPresent(Bool.self, forKey: .mfaRequired)
         partialToken = try container.decodeIfPresent(String.self, forKey: .partialToken)
         mustChangePassword = try container.decodeIfPresent(Bool.self, forKey: .mustChangePassword)
-        user = try container.decode(ApiV1AuthLoginPost200ResponseDataUser.self, forKey: .user)
+        user = try container.decodeIfPresent(ApiV1AuthLoginPost200ResponseDataUser.self, forKey: .user)
         var nonAdditionalPropertyKeys = Set<String>()
         nonAdditionalPropertyKeys.insert("access_token")
         nonAdditionalPropertyKeys.insert("refresh_token")

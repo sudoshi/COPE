@@ -17,19 +17,23 @@ public struct ApiV1SyncPullGet200ResponseDataChanges: Codable, JSONEncodable, Ha
     public var dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
-    public var triggerCatalogue: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
-    public var symptomCatalogue: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
+    public var triggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
+    public var symptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var wellnessStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
+    public var messageThreads: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
+    public var messages: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
 
-    public init(dailyEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntries? = nil, dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, triggerCatalogue: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, symptomCatalogue: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, wellnessStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil) {
+    public init(dailyEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntries? = nil, dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, triggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, symptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, wellnessStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, messageThreads: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, messages: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil) {
         self.dailyEntries = dailyEntries
         self.dailyEntryTriggers = dailyEntryTriggers
         self.dailyEntrySymptoms = dailyEntrySymptoms
         self.dailyEntryStrategies = dailyEntryStrategies
         self.journalEntries = journalEntries
-        self.triggerCatalogue = triggerCatalogue
-        self.symptomCatalogue = symptomCatalogue
+        self.triggers = triggers
+        self.symptoms = symptoms
         self.wellnessStrategies = wellnessStrategies
+        self.messageThreads = messageThreads
+        self.messages = messages
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -38,9 +42,11 @@ public struct ApiV1SyncPullGet200ResponseDataChanges: Codable, JSONEncodable, Ha
         case dailyEntrySymptoms = "daily_entry_symptoms"
         case dailyEntryStrategies = "daily_entry_strategies"
         case journalEntries = "journal_entries"
-        case triggerCatalogue = "trigger_catalogue"
-        case symptomCatalogue = "symptom_catalogue"
+        case triggers
+        case symptoms
         case wellnessStrategies = "wellness_strategies"
+        case messageThreads = "message_threads"
+        case messages
     }
 
     // Encodable protocol methods
@@ -52,9 +58,11 @@ public struct ApiV1SyncPullGet200ResponseDataChanges: Codable, JSONEncodable, Ha
         try container.encodeIfPresent(dailyEntrySymptoms, forKey: .dailyEntrySymptoms)
         try container.encodeIfPresent(dailyEntryStrategies, forKey: .dailyEntryStrategies)
         try container.encodeIfPresent(journalEntries, forKey: .journalEntries)
-        try container.encodeIfPresent(triggerCatalogue, forKey: .triggerCatalogue)
-        try container.encodeIfPresent(symptomCatalogue, forKey: .symptomCatalogue)
+        try container.encodeIfPresent(triggers, forKey: .triggers)
+        try container.encodeIfPresent(symptoms, forKey: .symptoms)
         try container.encodeIfPresent(wellnessStrategies, forKey: .wellnessStrategies)
+        try container.encodeIfPresent(messageThreads, forKey: .messageThreads)
+        try container.encodeIfPresent(messages, forKey: .messages)
     }
 }
 

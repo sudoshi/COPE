@@ -1,0 +1,108 @@
+{
+  "scale": "QIDS-SR",
+  "spec_version": 1,
+  "cases": [
+    {
+      "name": "all_zero_none",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 0, "band": "none", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "sleep_domain_single_item_q1_3_contributes_exactly_3",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 3, "band": "none", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "sleep_domain_takes_max_not_sum",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 3, "band": "none", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "appetite_domain_takes_max_of_q6_q9",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 1, "q7": 2, "q8": 0, "q9": 3, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 3, "band": "none", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "psychomotor_domain_takes_max_of_q15_q16",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 2, "q16": 3 },
+      "expected": { "total": 3, "band": "none", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "none_upper_bound_total_5",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 2, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 5, "band": "none", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "mild_lower_bound_total_6",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 3, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 6, "band": "mild", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "mild_upper_bound_total_10",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 3, "q6": 3, "q7": 0, "q8": 0, "q9": 0, "q10": 1, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 10, "band": "mild", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "moderate_lower_bound_total_11",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 3, "q6": 3, "q7": 0, "q8": 0, "q9": 0, "q10": 2, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 11, "band": "moderate", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "moderate_upper_bound_total_15",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 3, "q6": 3, "q7": 0, "q8": 0, "q9": 0, "q10": 3, "q11": 3, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 15, "band": "moderate", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "severe_lower_bound_total_16_si_flag_on",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 3, "q6": 3, "q7": 0, "q8": 0, "q9": 0, "q10": 3, "q11": 3, "q12": 1, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 16, "band": "severe", "flags": { "suicidal_ideation_item_positive": true } }
+    },
+    {
+      "name": "severe_upper_bound_total_20",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 3, "q6": 3, "q7": 0, "q8": 0, "q9": 0, "q10": 3, "q11": 3, "q12": 3, "q13": 2, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 20, "band": "severe", "flags": { "suicidal_ideation_item_positive": true } }
+    },
+    {
+      "name": "very_severe_lower_bound_total_21",
+      "item_responses": { "q1": 3, "q2": 0, "q3": 0, "q4": 0, "q5": 3, "q6": 3, "q7": 0, "q8": 0, "q9": 0, "q10": 3, "q11": 3, "q12": 3, "q13": 3, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 21, "band": "very_severe", "flags": { "suicidal_ideation_item_positive": true } }
+    },
+    {
+      "name": "all_max_very_severe_total_27",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 3, "q7": 3, "q8": 3, "q9": 3, "q10": 3, "q11": 3, "q12": 3, "q13": 3, "q14": 3, "q15": 3, "q16": 3 },
+      "expected": { "total": 27, "band": "very_severe", "flags": { "suicidal_ideation_item_positive": true } }
+    },
+    {
+      "name": "si_item_positive_with_minimal_total",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 1, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "expected": { "total": 1, "band": "none", "flags": { "suicidal_ideation_item_positive": true } }
+    }
+  ],
+  "invalid_cases": [
+    {
+      "name": "too_few_items_15",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1, "q7": 1, "q8": 1, "q9": 1, "q10": 1, "q11": 1, "q12": 1, "q13": 1, "q14": 1, "q15": 1 },
+      "error": true
+    },
+    {
+      "name": "too_many_items_17",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1, "q7": 1, "q8": 1, "q9": 1, "q10": 1, "q11": 1, "q12": 1, "q13": 1, "q14": 1, "q15": 1, "q16": 1, "q17": 1 },
+      "error": true
+    },
+    {
+      "name": "item_above_range_q1_4",
+      "item_responses": { "q1": 4, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "error": true
+    },
+    {
+      "name": "item_below_range_q16_negative",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": -1 },
+      "error": true
+    },
+    {
+      "name": "non_integer_value_q5",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 2.5, "q6": 0, "q7": 0, "q8": 0, "q9": 0, "q10": 0, "q11": 0, "q12": 0, "q13": 0, "q14": 0, "q15": 0, "q16": 0 },
+      "error": true
+    }
+  ]
+}

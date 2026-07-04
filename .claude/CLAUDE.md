@@ -8,7 +8,7 @@ COPE is a mental wellness tracking platform with:
 - **Patient mobile app** (React Native + Expo SDK 52)
 - **Clinician web dashboard** (React 19 + Vite)
 - **Backend API** (Node.js 22 + Fastify 5)
-- **PostgreSQL database** with Supabase + Row-Level Security
+- **PostgreSQL database** (self-hosted, PostgreSQL 17) with Row-Level Security — Supabase retired in migration 019; auth is first-party
 
 TypeScript monorepo using npm workspaces and Turbo for orchestration.
 
@@ -89,7 +89,7 @@ import { Patient, LoginSchema, MOOD_COLORS, ALERT_THRESHOLDS } from '@cope/share
 ### Database (`@cope/db`)
 - **postgres.js** client (raw SQL templates, no ORM)
 - **RLS enforcement**: Each request sets `app.current_user_id` and `app.current_user_role`
-- **Migrations**: Numbered SQL files in `packages/db/migrations/` (001-008)
+- **Migrations**: Numbered SQL files in `packages/db/migrations/` (001-023)
 - **RLS context setter**: `setRlsContext(userId, role)` must be called before queries
 
 ### API Routes
@@ -100,6 +100,7 @@ All other routes under `/api/v1/`:
 - `/patients`, `/patients/me` - Patient CRUD
 - `/daily-entries` - Mood/sleep/exercise check-ins
 - `/journal` - Journal entries + sharing
+- `/messages` - Secure clinician↔patient messaging (care-team-scoped threads, encrypted bodies)
 - `/alerts` - Alert feed + acknowledgment
 - `/assessments` - PHQ-9, GAD-7, ISI, C-SSRS, ASRM, WHODAS
 - `/medications` - Medication tracking
@@ -153,4 +154,4 @@ Falls back to rule-based heuristics otherwise.
 - **Alert thresholds**: Provisional, require clinical sign-off before pilot
 - **Crisis contacts**: 988 Suicide & Crisis Lifeline, Crisis Text Line (741741)
 
-See `DECISIONS.md` for architectural decisions (OQ-001 through OQ-010).
+See `docs/artifacts/DECISIONS.md` for architectural decisions (OQ-001 through OQ-011).

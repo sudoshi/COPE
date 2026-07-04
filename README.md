@@ -2,79 +2,78 @@
 
 A mental wellness tracking platform for patients with depression, anxiety, and bipolar disorder. Patients track daily mood, sleep, exercise, medication adherence, triggers, and symptoms via a mobile app. Clinicians monitor patient cohorts, receive real-time alerts, and generate clinical reports through a web dashboard.
 
-**Version:** 0.4a (February 2026)
-**Target Market:** United States (FDA/HIPAA compliance)
+**Version:** 1.1a (July 2026) — versioning follows `docs/DEVLOG.md`; workspace `package.json` versions are not synchronized with it (e.g. `apps/api` reports 0.96.1)
+**Target market:** United States (FDA/HIPAA posture — see [Compliance & Verification Status](#compliance--verification-status))
 
 ---
 
-## Features
+## Platform Surfaces
 
-### Patient Mobile App (Expo/React Native)
-- Daily multi-domain check-ins (mood 1–10, sleep, exercise, coping strategies)
-- Trigger and symptom tracking with severity ratings
-- Journaling with optional care team sharing
-- Medication tracking and adherence reminders
-- Personal trend visualization
-- Offline-first sync (WatermelonDB)
-- Biometric authentication (Face ID / fingerprint)
-- Push notifications for daily reminders
+| Surface | Stack | Status (measured, 2026-07-03) |
+|---|---|---|
+| Backend API (`apps/api`) | Node.js 22, Fastify 5, TypeScript, BullMQ | Production-deployed; 28 route modules; 21 DB migrations (messaging + audit hash chain land as 022/023 in the current change set) |
+| Clinician web dashboard (`apps/web`) | React 19, Vite, TanStack Query v5, Recharts | Production-deployed; 9 pages incl. cohort builder v2, admin panel |
+| Patient mobile app (`apps/mobile`) | Expo SDK 52, React Native, WatermelonDB sync | Functional; being superseded by the native apps below (strategy risk R8) |
+| **Native iOS** (`apps/ios`) | Swift/SwiftUI, SPM packages (`DesignSystem`, `FeatureToday`) | **In progress** — ~106 Swift files; shell, auth, Today/Journal/Medications wired to the real API; offline store, remaining assessments, and HealthKit still to build |
+| **Native Android** (`apps/android`) | Kotlin, Compose (planned) | **Skeleton only** — ~5 Kotlin files (activity, app class, API client, theme); full build is plan Phase 4 |
 
-### Clinician Web Dashboard (React)
-- Population-level KPIs (mood averages, active alerts, adherence rates)
-- Real-time alert feed via WebSocket
-- Patient timeline with mood trends and clinical notes
-- Standardized assessments (PHQ-9, GAD-7, ISI, C-SSRS, ASRM, WHODAS)
-- PDF report generation
-- MFA authentication (TOTP)
+TypeScript monorepo using npm workspaces and Turbo. Strategy and sequencing: `docs/strategy/07-COMPREHENSIVE-DEVELOPMENT-PLAN.md`.
 
-### Backend API (Fastify)
-- RESTful API with Zod validation
-- WebSocket for real-time clinician alerts
-- BullMQ job queue for background processing
-- Row-Level Security (RLS) via PostgreSQL
-- AI-powered insights (Anthropic Claude, BAA-gated)
+## Clinical Scope
 
----
+- **Daily check-ins across 21 clinical domains** — mood (1–10), sleep, exercise, medication adherence, triggers with severity, symptoms including the bipolar mania pole, substance use, coping strategies, and free-text notes
+- **Seven validated instruments**: PHQ-9, GAD-7, ISI, C-SSRS, ASRM, WHODAS 2.0, QIDS-SR — all seven scored server-side in `packages/shared/src/scoring/` against a cross-platform conformance fixture corpus (`packages/shared/fixtures/scoring/`); C-SSRS escalation additionally runs via a DB trigger. C-SSRS and WHODAS severity bands are provisional pending clinical sign-off (see `docs/clinical/THRESHOLD-DOSSIER.md`)
+- **Safety architecture**: DB-level safety-symptom trigger → CRITICAL alert in real time; Stanley-Brown safety plan (versioned, signable); crisis resources (988, Crisis Text Line 741741) surfaced in-app
+- **Rules engine** (RULE-001…008): mood decline vs. baseline, missed check-ins, trigger escalation, safety symptoms, medication adherence, sleep disruption, exercise decline, AI-assisted journal sentiment — every threshold is **provisional pending clinical sign-off** (see below)
+- **Interoperability**: FHIR R4 read endpoints, OMOP CDM export, C-CDA generation, SNOMED CT / RxNorm / LOINC / ICD-10 code catalogues (LOINC codes for assessment instruments are individually verified — see `docs/compliance/VERIFICATION-LOG.md`)
+- **AI insights**: Anthropic Claude or local inference (Ollama/MedGemma), hard-gated behind `AI_INSIGHTS_ENABLED` + `ANTHROPIC_BAA_SIGNED`; rule-based heuristics otherwise
+- **Evidence-based composite risk score** (0–100, four bands) — weights provisional pending clinical sign-off
 
 ## Architecture
 
 ```
-┌─────────────────┐    ┌──────────────────┐    ┌───────────────────┐
-│  Patient Mobile │    │ Clinician Web    │    │ Background Worker │
-│  (Expo SDK 52)  │    │ (React 19)       │    │ (BullMQ + Redis)  │
-└────────┬────────┘    └────────┬─────────┘    └─────────┬─────────┘
-         │                      │                        │
-         └──────────────────────┼────────────────────────┘
-                                │ HTTP / WebSocket
-                   ┌────────────▼────────────┐
-                   │     Fastify API         │
-                   │     (Node 22 LTS)       │
-                   └─────┬──────────┬────────┘
-                         │          │
-              ┌──────────▼──┐  ┌────▼─────┐
-              │ PostgreSQL  │  │  Redis   │
-              │ (Supabase)  │  │          │
-              └─────────────┘  └──────────┘
+┌─────────────────────────────┐   ┌──────────────────┐   ┌───────────────────┐
+│  Patient apps               │   │ Clinician Web    │   │ Background Worker │
+│  Expo · native iOS (WIP)    │   │ (React 19)       │   │ (BullMQ + Redis)  │
+│  native Android (skeleton)  │   │                  │   │                   │
+└──────────────┬──────────────┘   └────────┬─────────┘   └─────────┬─────────┘
+               │                           │                       │
+               └───────────────────────────┼───────────────────────┘
+                                           │ HTTP / WebSocket
+                              ┌────────────▼────────────┐
+                              │     Fastify API         │
+                              │     (Node 22 LTS)       │
+                              └─────┬──────────┬────────┘
+                                    │          │
+                         ┌──────────▼──┐  ┌────▼─────┐
+                         │ PostgreSQL  │  │  Redis   │
+                         │ (RLS)       │  │          │
+                         └─────────────┘  └──────────┘
 ```
 
-### Monorepo Structure
+### Monorepo structure
 
 ```
 COPE/
 ├── apps/
-│   ├── api/           # Fastify REST API + WebSocket
+│   ├── api/           # Fastify REST API + WebSocket + workers
 │   ├── web/           # React + Vite clinician dashboard
-│   └── mobile/        # Expo patient app
+│   ├── mobile/        # Expo patient app (being superseded)
+│   ├── ios/           # Native Swift app (in progress)
+│   └── android/       # Native Kotlin app (skeleton)
 ├── packages/
-│   ├── db/            # PostgreSQL migrations + seed scripts
-│   └── shared/        # Types, Zod schemas, constants
-├── COPEApp-Prototype/ # Design wireframes (open HTML files in browser)
-├── DECISIONS.md       # Architectural decisions (OQ-001 through OQ-010)
-├── DEMO.md            # 5-minute setup guide
-└── MOBILE_PLAN.md     # 8-phase mobile development roadmap
+│   ├── db/            # PostgreSQL migrations (21) + postgres.js client
+│   └── shared/        # Types, Zod schemas, constants, scoring modules
+├── COPEApp-Prototype/ # Design wireframes (authoritative UX reference)
+└── docs/              # DEVLOG, strategy series, clinical/compliance/quality records
 ```
 
----
+### Key patterns
+
+- **Row-Level Security**: every request sets `app.current_user_id` / `app.current_user_role` before queries (`setRlsContext`)
+- **Shared contracts**: `@cope/shared` is the single source of truth for types, Zod schemas, and constants across all surfaces
+- **Auth**: first-party — bcrypt (12 rounds) against `password_hash`, TOTP MFA (otplib), opaque rotating refresh tokens with reuse detection; optional Authentik OIDC. The auth system is protected — additions only (`.claude/rules/auth-system.md`)
+- **Real-time**: WebSocket at `/api/v1/ws` + Redis pub/sub for alert fan-out
 
 ## Quick Start
 
@@ -82,164 +81,98 @@ COPE/
 
 - Node.js 20+ (tested with 22 LTS)
 - Docker Desktop
-- Supabase account (free tier)
 - Expo Go app (for mobile testing)
 
-### Setup
+### Setup and run
 
 ```bash
-# Clone and install
-git clone <repo>
-cd COPE
+git clone <repo> && cd COPE
 npm install
 
-# Configure environment
-cp .env.demo .env
-# Edit .env: set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, JWT_SECRET
-
-# Start local infrastructure (PostgreSQL, Redis, MailHog)
-npm run demo:infra
-
-# Build shared packages
-npx turbo run build --filter=@cope/shared --filter=@cope/db
-
-# Run migrations and seed demo data
-npm run demo:setup
+npm run demo:infra       # Start Docker (PostgreSQL, Redis, MailHog)
+npm run demo:setup       # Run migrations + seed demo data
+npm run demo:api         # Start API at http://localhost:3000
+npm run demo:web         # Start web at http://localhost:5173
+cd apps/mobile && npx expo start   # Mobile dev server
 ```
 
-### Run
-
-```bash
-# Terminal 1 — API server
-npm run demo:api        # http://localhost:3000
-
-# Terminal 2 — Web dashboard
-npm run demo:web        # http://localhost:5173
-
-# Terminal 3 — Mobile app
-cd apps/mobile && npx expo start
-```
-
-### Demo Credentials
-
-**Clinician Dashboard:**
-| Email | Password |
-|-------|----------|
-| `dr.kim@copedemo.com` | `Demo@Clinic1!` |
-
-**Patient Mobile App:**
-| Email | Password | Story |
-|-------|----------|-------|
-| `alice@copedemo.com` | `Demo@Patient1!` | Recovering — improving mood |
-| `bob@copedemo.com` | `Demo@Patient1!` | Volatile — mood swings, active alerts |
-| `david@copedemo.com` | `Demo@Patient1!` | Crisis — declining, critical alerts |
-
-See [DEMO.md](DEMO.md) for the full demo guide with 7 clinicians and 146 patients.
-
----
-
-## Design Wireframes
-
-Interactive HTML wireframes are in `COPEApp-Prototype/`. Open in a browser to explore:
-
-| File | Description |
-|------|-------------|
-| `cope-wireframes.html` | Patient mobile app flow |
-| `cope-ux-flow.html` | Patient UX journey |
-| `cope-clinician.html` | Clinician dashboard |
-| `cope-v2-interactive.html` | Extended interactive prototype |
-| `MobileAppCoreDesignPrinciples.md` | Clinical design rationale |
-
-### Design System
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| Primary | `#2a9d8f` | Teal accent |
-| Danger | `#d62828` | Alerts, critical |
-| Display Font | Fraunces | Headers |
-| Body Font | Figtree | Text |
-| Mood Scale | 1–10 | Red → Yellow → Teal → Blue |
-
----
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Patient App | Expo SDK 52, React Native, WatermelonDB |
-| Clinician Dashboard | React 19, Vite 6, TanStack Query, Recharts |
-| API | Node.js 22, Fastify 5, TypeScript |
-| Database | PostgreSQL 15 (Supabase) |
-| Auth | Supabase Auth (JWT + TOTP MFA) |
-| Real-time | WebSocket + Redis pub/sub |
-| Jobs | BullMQ |
-| Validation | Zod |
-| Email | Resend |
-| Push | Expo Push Service |
-| AI | Anthropic Claude (BAA-gated) |
-| Monorepo | Turborepo |
-
----
-
-## Development
-
-### Commands
+### Development commands
 
 ```bash
 # Root (via Turbo)
-npm run dev          # Watch mode all workspaces
-npm run build        # Compile all
-npm run test         # Run all tests
-npm run lint         # ESLint
-npm run typecheck    # TypeScript check
-npm run format       # Prettier
+npm run dev              # Watch mode for all workspaces
+npm run build            # Compile all workspaces
+npm run test             # Run all test suites
+npm run lint             # ESLint all source
+npm run typecheck        # tsc strict mode check
+npm run format           # Prettier all code
 
 # Database
-npm run db:migrate   # Apply migrations
-npm run db:seed      # Seed production data
-npm run db:seed-demo # Seed demo data (146 patients, 60 days)
+npm run db:migrate       # Apply pending migrations
+npm run db:seed          # Seed production data
+npm run db:seed-demo     # Seed demo data (7 clinicians, 146 patients, 60d history)
 
-# Demo Data Enrichment
-npm run db:enrich-demo     # Add clinical data (diagnoses, assessments, notes)
-npm run db:enrich-low-risk # Establish mood patterns for low-risk patients
-npm run db:simulate        # Run live simulation (or schedule via cron)
+# API (apps/api)
+npm run dev              # tsx --watch (auto-reload)
+npm run dev:worker       # BullMQ job processor
 
-# Individual apps
-cd apps/api && npm run dev
-cd apps/web && npm run dev
-cd apps/mobile && npm run start
+# Web (apps/web)
+npm run test:e2e         # Playwright E2E tests
+
+# Mobile (apps/mobile)
+npm run android          # Build + run on Android emulator
+npm run ios              # Build + run on iOS simulator
 ```
 
-### Project Status
+### Demo credentials
 
-**Phase 0 (Complete):**
-- ✅ Architecture decisions finalized
-- ✅ API implemented (18 route modules)
-- ✅ Web dashboard implemented (7 pages)
-- ✅ Database schema (8 migrations, RLS policies)
-- ✅ Demo seed scripts
+| Role | Email | Password |
+|---|---|---|
+| Clinician | `dr.kim@copedemo.com` | `Demo@Clinic1!` |
+| Patient (recovering) | `alice@copedemo.com` | `Demo@Patient1!` |
+| Patient (volatile) | `bob@copedemo.com` | `Demo@Patient1!` |
+| Patient (crisis) | `david@copedemo.com` | `Demo@Patient1!` |
 
-**In Progress:**
-- Mobile app core UI
-- Patient onboarding flow
-- Offline sync
+Full demo guide: [docs/artifacts/DEMO.md](docs/artifacts/DEMO.md).
 
-**Planned:**
-- Validated assessments
-- Health data integration (HealthKit, Google Health Connect)
-- Clinical pilot
+## Compliance & Verification Status
 
----
+This section states what is **measured or documented** as of 2026-07-03 — not
+what is aspired to.
 
-## Compliance
+**COPE is not a cleared or approved medical device.** It likely constitutes
+Software as a Medical Device (SaMD), probably FDA Class II, because it
+captures suicidal ideation and generates alerts influencing clinical
+decisions. A formal SaMD classification memo (plan Phase 8) has **not** been
+completed. No clinical pilot may launch before it, and before the items below.
 
-- **Market:** United States
-- **Regulatory:** SaMD, likely FDA Class II (formal assessment required)
-- **Privacy:** HIPAA (BAAs required with all PHI vendors)
-- **Patient age:** 18+ only (v1.0)
-- **AI insights:** Gated behind `ANTHROPIC_BAA_SIGNED=true`
+- **Clinical thresholds are provisional.** Every alert-rule threshold,
+  assessment cutoff, and risk-score weight is an engineering starting point
+  that has **not** been reviewed by a licensed clinician. Sign-off is a hard
+  pilot gate (DECISIONS.md OQ-004, risk R2, decision gate DG-2). The review
+  instrument is `docs/clinical/THRESHOLD-DOSSIER.md`.
+- **Test coverage is measured, not assumed.** Earlier documentation claimed
+  "80%+ coverage"; measured reality at 2026-07-03 was 4 API test files, 1 web,
+  1 mobile. That discrepancy is corrected in `docs/DEVLOG.md` (2026-07-03
+  entry). Suites for the rules engine, auth, sync, de-identification, scoring
+  conformance, messaging, and prompt security land in the July 2026 change
+  set, alongside a measured-coverage CI gate that starts at an honest floor
+  and ratchets upward.
+- **Compliance scaffolding in place**: append-only audit log (tamper-evident
+  hash chain lands as migration 023), row-level security on PHI tables,
+  immutable consent records, AI hard-gated behind BAA/env flags, PHI-free push
+  payloads (tested).
+- **Not yet done**: HIPAA Security Risk Assessment (scoped in
+  `docs/compliance/EXTERNAL-ENGAGEMENTS.md`; the Dec 2024 Security Rule NPRM
+  it anticipates was still not finalized as of 2026-07-03), SOC 2 Type II
+  (auditor engagement is a Phase 0 action), field-level encryption of journal
+  bodies (plan Phase 1.1), clinical advisor sign-off.
+- **Traceability**: requirements ↔ tests ↔ risks matrix at
+  `docs/quality/TRACEABILITY.md`, updated every release.
+- **Patient age**: 18+ only (v1.0). **HIPAA**: BAAs required with every
+  PHI-touching vendor before production PHI flows through them.
 
-### Crisis Resources (US)
+### Crisis resources (US)
 
 | Service | Contact |
 |---------|---------|
@@ -247,17 +180,16 @@ cd apps/mobile && npm run start
 | Crisis Text Line | Text **HOME** to **741741** |
 | Veterans Crisis Line | Call **988**, Press 1 |
 
----
-
 ## Documentation
 
-- [DEMO.md](DEMO.md) — Full demo setup guide
-- [DECISIONS.md](DECISIONS.md) — Architectural decisions
-- [MOBILE_PLAN.md](MOBILE_PLAN.md) — Mobile development roadmap
-- [docs/live-simulation.md](docs/live-simulation.md) — Live data simulation system
-- [.env.example](.env.example) — Environment variables (85 documented)
-
----
+- [docs/DEVLOG.md](docs/DEVLOG.md) — comprehensive development log (v0.1a → v1.1a + reconciliations)
+- [docs/strategy/](docs/strategy/) — strategy series (00–07), incl. the comprehensive development plan
+- [docs/artifacts/DECISIONS.md](docs/artifacts/DECISIONS.md) — architectural decisions (OQ-001 through OQ-011)
+- [docs/clinical/THRESHOLD-DOSSIER.md](docs/clinical/THRESHOLD-DOSSIER.md) — clinical threshold sign-off dossier (all values provisional)
+- [docs/compliance/](docs/compliance/) — external engagements checklist, verification log
+- [docs/quality/TRACEABILITY.md](docs/quality/TRACEABILITY.md) — requirements ↔ tests ↔ risks matrix
+- [docs/artifacts/DEMO.md](docs/artifacts/DEMO.md) — demo environment guide
+- [docs/USER_MANUAL_AND_ADMIN_GUIDE.md](docs/USER_MANUAL_AND_ADMIN_GUIDE.md) — end-user documentation
 
 ## License
 

@@ -6,6 +6,11 @@
 // MedicationFrequency is defined in schemas/index.ts (Zod-derived).
 // Import it here so the Medication interface below can reference it.
 import type { MedicationFrequency } from '../schemas/index.js';
+import type {
+  MessageSenderType,
+  MessageThreadStatus,
+  MessageType,
+} from '../constants/index.js';
 export type { MedicationFrequency };
 
 // ---------------------------------------------------------------------------
@@ -351,6 +356,51 @@ export interface AuditLog {
   user_agent: string | null;
   metadata: Record<string, unknown>;
   created_at: Date;
+}
+
+// ---------------------------------------------------------------------------
+// Secure messaging (W1 / Phase 2)
+// ---------------------------------------------------------------------------
+
+export interface MessageThread {
+  id: string;
+  organisation_id: string;
+  patient_id: string;
+  subject: string;
+  status: MessageThreadStatus;
+  created_by_type: MessageSenderType;
+  created_by_id: string;
+  last_message_at: Date;
+  /** Hours the care team commits to respond within (returned on every thread). */
+  response_expectation_hours: number;
+  message_count: number;
+  unread_count: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface Message {
+  id: string;
+  thread_id: string;
+  sender_type: MessageSenderType;
+  sender_id: string | null; // NULL for system messages
+  message_type: MessageType;
+  body: string; // decrypted at the service boundary; stored encrypted
+  structured_data: Record<string, unknown> | null;
+  /** Client idempotency key echoed back so offline clients can reconcile. */
+  client_message_id: string | null;
+  /** Bodies are append-only; edits create a new version pointing at the original. */
+  supersedes_message_id: string | null;
+  crisis_language_detected: boolean;
+  created_at: Date;
+}
+
+export interface MessageReadReceipt {
+  thread_id: string;
+  reader_type: MessageSenderType;
+  reader_id: string;
+  last_read_message_id: string;
+  read_at: Date;
 }
 
 // ---------------------------------------------------------------------------

@@ -166,7 +166,9 @@ const DAILY_ENTRY_LOINC: Record<string, { code: string; display: string; unit: s
 };
 
 // LOINC codes for validated assessments
-const ASSESSMENT_LOINC: Record<string, { code: string; display: string }> = {
+// code: null = instrument has no LOINC code (see docs/compliance/VERIFICATION-LOG.md);
+// those scales fall back to urn:cope:assessment:* identifiers.
+const ASSESSMENT_LOINC: Record<string, { code: string | null; display: string }> = {
   'PHQ-9':  { code: ASSESSMENT_LOINC_CODES['PHQ-9'].panel, display: 'PHQ-9 quick depression assessment panel' },
   'PHQ-2':  { code: '55757-9', display: 'PHQ-2 depression screening' },
   'GAD-7':  { code: ASSESSMENT_LOINC_CODES['GAD-7'].panel, display: 'GAD-7 anxiety severity scale' },
@@ -439,7 +441,7 @@ export function mapQuestionnaireResponse(row: AssessmentRow, baseUrl: string): o
   return {
     resourceType: 'QuestionnaireResponse',
     id: row.id,
-    questionnaire: loinc
+    questionnaire: loinc?.code
       ? `http://loinc.org/q/${loinc.code}`
       : `urn:cope:assessment:${row.scale_code.toLowerCase()}`,
     status: 'completed',
@@ -467,7 +469,7 @@ export function mapQuestionnaireResponse(row: AssessmentRow, baseUrl: string): o
         url: 'urn:cope:scale-code',
         valueCode: row.scale_code,
       },
-      ...(loinc ? [{
+      ...(loinc?.code ? [{
         url: 'urn:cope:loinc-code',
         valueCode: loinc.code,
       }] : []),

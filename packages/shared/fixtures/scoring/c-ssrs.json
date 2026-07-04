@@ -1,0 +1,123 @@
+{
+  "scale": "C-SSRS",
+  "spec_version": 1,
+  "cases": [
+    {
+      "name": "all_negative_none",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0 },
+      "expected": { "total": 0, "band": "none", "flags": { "positive_screen": false } }
+    },
+    {
+      "name": "wish_dead_only_low",
+      "item_responses": { "q1": 1, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0 },
+      "expected": { "total": 1, "band": "low", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "nonspecific_active_si_only_low",
+      "item_responses": { "q1": 0, "q2": 1, "q3": 0, "q4": 0, "q5": 0, "q6": 0 },
+      "expected": { "total": 1, "band": "low", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "q1_and_q2_low",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 0, "q4": 0, "q5": 0, "q6": 0 },
+      "expected": { "total": 2, "band": "low", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "method_only_moderate",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 1, "q4": 0, "q5": 0, "q6": 0 },
+      "expected": { "total": 1, "band": "moderate", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "method_with_ideation_moderate",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 0, "q5": 0, "q6": 0 },
+      "expected": { "total": 3, "band": "moderate", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "intent_only_high",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 1, "q5": 0, "q6": 0 },
+      "expected": { "total": 1, "band": "high", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "plan_and_intent_only_high",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 1, "q6": 0 },
+      "expected": { "total": 1, "band": "high", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "behavior_only_high",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 1 },
+      "expected": { "total": 1, "band": "high", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "method_plus_behavior_high",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 1, "q4": 0, "q5": 0, "q6": 1 },
+      "expected": { "total": 2, "band": "high", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "all_positive_high_total_6",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1 },
+      "expected": { "total": 6, "band": "high", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "screener_4item_all_negative_none",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0 },
+      "expected": { "total": 0, "band": "none", "flags": { "positive_screen": false } }
+    },
+    {
+      "name": "screener_4item_wish_dead_only_low",
+      "item_responses": { "q1": 1, "q2": 0, "q3": 0, "q4": 0 },
+      "expected": { "total": 1, "band": "low", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "screener_4item_nonspecific_active_si_low",
+      "item_responses": { "q1": 0, "q2": 1, "q3": 0, "q4": 0 },
+      "expected": { "total": 1, "band": "low", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "screener_4item_method_moderate",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 0 },
+      "expected": { "total": 3, "band": "moderate", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "screener_4item_intent_only_high",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 1 },
+      "expected": { "total": 1, "band": "high", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "screener_4item_all_positive_high_total_4",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1 },
+      "expected": { "total": 4, "band": "high", "flags": { "positive_screen": true } }
+    }
+  ],
+  "invalid_cases": [
+    {
+      "name": "non_binary_value_q1_2",
+      "item_responses": { "q1": 2, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0 },
+      "error": true
+    },
+    {
+      "name": "invalid_item_count_3",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0 },
+      "error": true
+    },
+    {
+      "name": "invalid_item_count_5_between_variants",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0 },
+      "error": true
+    },
+    {
+      "name": "too_many_items_7",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0 },
+      "error": true
+    },
+    {
+      "name": "item_below_range_q6_negative",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": -1 },
+      "error": true
+    },
+    {
+      "name": "screener_4item_non_binary_value_q4_2",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 2 },
+      "error": true
+    }
+  ]
+}

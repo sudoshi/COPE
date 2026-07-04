@@ -52,10 +52,10 @@ open class AssessmentsAPI {
      Submit a completed validated assessment scale
      
      - parameter apiV1AssessmentsPostRequest: (body)  
-     - returns: ApiV1PatientsMeGet200Response
+     - returns: ApiV1AssessmentsPost201Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1AssessmentsPost(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) async throws -> ApiV1PatientsMeGet200Response {
+    open class func apiV1AssessmentsPost(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) async throws -> ApiV1AssessmentsPost201Response {
         return try await apiV1AssessmentsPostWithRequestBuilder(apiV1AssessmentsPostRequest: apiV1AssessmentsPostRequest).execute().body
     }
 
@@ -66,9 +66,9 @@ open class AssessmentsAPI {
        - type: http
        - name: bearerAuth
      - parameter apiV1AssessmentsPostRequest: (body)  
-     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     - returns: RequestBuilder<ApiV1AssessmentsPost201Response> 
      */
-    open class func apiV1AssessmentsPostWithRequestBuilder(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+    open class func apiV1AssessmentsPostWithRequestBuilder(apiV1AssessmentsPostRequest: ApiV1AssessmentsPostRequest) -> RequestBuilder<ApiV1AssessmentsPost201Response> {
         let localVariablePath = "/api/v1/assessments/"
         let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
         let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1AssessmentsPostRequest)
@@ -81,7 +81,7 @@ open class AssessmentsAPI {
 
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
 
-        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+        let localVariableRequestBuilder: RequestBuilder<ApiV1AssessmentsPost201Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
 
         return localVariableRequestBuilder.init(method: "POST", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
     }
@@ -104,10 +104,10 @@ open class AssessmentsAPI {
      
      - parameter scale: (path)  
      - parameter apiV1AssessmentsScaleResponsesPostRequest: (body)  
-     - returns: ApiV1PatientsMeGet200Response
+     - returns: ApiV1AssessmentsPost201Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1AssessmentsScaleResponsesPost(scale: Scale_apiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) async throws -> ApiV1PatientsMeGet200Response {
+    open class func apiV1AssessmentsScaleResponsesPost(scale: Scale_apiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) async throws -> ApiV1AssessmentsPost201Response {
         return try await apiV1AssessmentsScaleResponsesPostWithRequestBuilder(scale: scale, apiV1AssessmentsScaleResponsesPostRequest: apiV1AssessmentsScaleResponsesPostRequest).execute().body
     }
 
@@ -119,9 +119,9 @@ open class AssessmentsAPI {
        - name: bearerAuth
      - parameter scale: (path)  
      - parameter apiV1AssessmentsScaleResponsesPostRequest: (body)  
-     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     - returns: RequestBuilder<ApiV1AssessmentsPost201Response> 
      */
-    open class func apiV1AssessmentsScaleResponsesPostWithRequestBuilder(scale: Scale_apiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+    open class func apiV1AssessmentsScaleResponsesPostWithRequestBuilder(scale: Scale_apiV1AssessmentsScaleResponsesPost, apiV1AssessmentsScaleResponsesPostRequest: ApiV1AssessmentsScaleResponsesPostRequest) -> RequestBuilder<ApiV1AssessmentsPost201Response> {
         var localVariablePath = "/api/v1/assessments/{scale}/responses"
         let scalePreEscape = "\(scale.rawValue)"
         let scalePostEscape = scalePreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
@@ -137,7 +137,7 @@ open class AssessmentsAPI {
 
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
 
-        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+        let localVariableRequestBuilder: RequestBuilder<ApiV1AssessmentsPost201Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
 
         return localVariableRequestBuilder.init(method: "POST", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
     }

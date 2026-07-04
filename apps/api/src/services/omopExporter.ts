@@ -7,8 +7,14 @@
 // Output: Tab-separated values (TSV) suitable for bulk-loading into any
 // OMOP CDM v5.4 instance via PostgreSQL \COPY, White Rabbit, or ATLAS.
 //
-// De-identification: person_source_value uses FNV-1a pseudonymisation.
-// No PHI fields (name, email, phone, address) appear in any output.
+// De-identification (HIPAA Safe Harbor, 45 CFR 164.514(b)(2)):
+//   - person_source_value uses FNV-1a pseudonymisation
+//   - no direct identifiers (name, email, phone, address) in any output
+//   - birth date reduced to year only; ages > 89 aggregated to a 90+ band
+//   - journal free text is withheld (NOTE rows carry metadata only)
+// KNOWN LIMITATION: clinical service dates are retained at day precision, so
+// this export is a LIMITED DATA SET (requires a DUA) until date-shifting
+// lands — tracked in docs/quality/TRACEABILITY.md.
 // =============================================================================
 
 import {
@@ -127,9 +133,9 @@ export interface OmopPerson {
   person_id: number;
   gender_concept_id: number;
   year_of_birth: number;
-  month_of_birth: number;
-  day_of_birth: number;
-  birth_datetime: string;
+  month_of_birth: number | null; // always null — Safe Harbor permits year only
+  day_of_birth: number | null; // always null — Safe Harbor permits year only
+  birth_datetime: string; // always '' (NULL in TSV) — Safe Harbor permits year only
   race_concept_id: number;
   ethnicity_concept_id: number;
   location_id: string;
@@ -351,15 +357,30 @@ function toDateTimeStr(d: string | Date): string {
 // Mapper: patients → PERSON
 // ---------------------------------------------------------------------------
 
+/**
+ * Extracts the birth year without timezone drift: `new Date('YYYY-MM-DD')`
+ * parses as UTC midnight, so local-time getters shift Jan 1 birthdays into the
+ * previous year west of UTC.
+ */
+function birthYearOf(dateOfBirth: string): number {
+  const m = /^(\d{4})/.exec(dateOfBirth);
+  if (m) return Number(m[1]);
+  return new Date(dateOfBirth).getUTCFullYear();
+}
+
 export function mapPerson(patient: PatientRow): OmopPerson {
-  const dob = new Date(patient.date_of_birth);
+  // Safe Harbor: only the birth YEAR may leave, and ages over 89 must be
+  // aggregated into a single 90+ category (45 CFR 164.514(b)(2)(i)(C)).
+  const birthYear = birthYearOf(patient.date_of_birth);
+  const currentYear = new Date().getUTCFullYear();
+  const safeYear = currentYear - birthYear > 89 ? currentYear - 90 : birthYear;
   return {
     person_id:                    patient.omop_person_id,
     gender_concept_id:            GENDER_CONCEPT[patient.gender ?? 'other'] ?? 0,
-    year_of_birth:                dob.getFullYear(),
-    month_of_birth:               dob.getMonth() + 1,
-    day_of_birth:                 dob.getDate(),
-    birth_datetime:               toDateTimeStr(patient.date_of_birth),
+    year_of_birth:                safeYear,
+    month_of_birth:               null,
+    day_of_birth:                 null,
+    birth_datetime:               '',
     race_concept_id:              0,
     ethnicity_concept_id:         0,
     location_id:                  '',
@@ -750,8 +771,12 @@ export function mapJournalNote(
     note_datetime:               toDateTimeStr(journal.created_at),
     note_type_concept_id:        TYPE_CONCEPTS.note_from_ehr,
     note_class_concept_id:       0,
-    note_title:                  journal.title ?? '',
-    note_text:                   journal.content,
+    // Safe Harbor: patient-authored free text routinely contains names, phone
+    // numbers, and other identifiers — it never leaves in a de-identified
+    // export. The NOTE row is retained (dates/type/language metadata only) so
+    // journaling frequency remains analyzable.
+    note_title:                  '',
+    note_text:                   '[free-text withheld from de-identified export]',
     encoding_concept_id:         0,
     language_concept_id:         4180186,   // English
     provider_id:                 '',

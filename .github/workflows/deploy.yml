@@ -57,6 +57,33 @@ jobs:
         run: |
           ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
 
+      # config.ts hard-requires COPE_FIELD_ENCRYPTION_MASTER_KEY in production;
+      # deploying against a server .env that lacks it would crash-loop PM2.
+      # Fail the deploy BEFORE anything is pulled or restarted.
+      - name: Verify server .env has COPE_FIELD_ENCRYPTION_MASTER_KEY
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_DIR:  ${{ secrets.DEPLOY_DIR }}
+        run: |
+          ssh $DEPLOY_USER@$DEPLOY_HOST << 'ENDSSH'
+            set -e
+            cd "$DEPLOY_DIR"
+
+            echo "==> Checking required production env vars"
+            if ! grep -qE '^[[:space:]]*COPE_FIELD_ENCRYPTION_MASTER_KEY=.+' .env.production 2>/dev/null \
+               && ! grep -qE '^[[:space:]]*COPE_FIELD_ENCRYPTION_MASTER_KEY=.+' .env 2>/dev/null \
+               && ! grep -qE '^[[:space:]]*COPE_FIELD_ENCRYPTION_MASTER_KEY=.+' apps/api/.env 2>/dev/null; then
+              echo "ERROR: COPE_FIELD_ENCRYPTION_MASTER_KEY is missing from the server .env."
+              echo "The API now fails fast at startup without it (config.ts), so deploying"
+              echo "would crash-loop PM2. Generate a key with:  openssl rand -base64 32"
+              echo "and add it to $DEPLOY_DIR/.env before re-running the deploy."
+              echo "See docs/security/FIELD-ENCRYPTION.md for key generation and rotation."
+              exit 1
+            fi
+            echo "==> Required env vars present"
+          ENDSSH
+
       - name: Deploy via SSH
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}

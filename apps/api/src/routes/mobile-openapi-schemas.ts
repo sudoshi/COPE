@@ -40,7 +40,53 @@ const successResponse = {
   },
 } as const;
 
+// Property map shared by every auth session response variant below.
+const authSessionDataProperties = {
+  access_token: { type: 'string' },
+  refresh_token: { type: 'string' },
+  patient_id: uuid,
+  clinician_id: uuid,
+  org_id: uuid,
+  role: { type: 'string', enum: ['patient', 'clinician', 'admin', 'researcher'] },
+  mfa_required: { type: 'boolean' },
+  partial_token: { type: 'string' },
+  must_change_password: { type: 'boolean' },
+  user: {
+    type: 'object',
+    required: ['id', 'email', 'role', 'org_id'],
+    additionalProperties: true,
+    properties: {
+      id: uuid,
+      email: { type: 'string', format: 'email' },
+      role: { type: 'string' },
+      org_id: uuid,
+    },
+  },
+} as const;
+
+// LOGIN 200 only. Deliberately permissive: login legitimately serves two
+// shapes — the full session {access_token, role, org_id, user} and the MFA
+// challenge {mfa_required, partial_token}. Requiring session fields made the
+// serializer throw (500) on the MFA challenge path, so `data` has no
+// `required` list here. Register / MFA-verify / refresh use the stricter
+// schemas below.
 const authSessionResponse = {
+  type: 'object',
+  required: ['success', 'data'],
+  additionalProperties: true,
+  properties: {
+    success: { type: 'boolean' },
+    data: {
+      type: 'object',
+      additionalProperties: true,
+      properties: authSessionDataProperties,
+    },
+  },
+} as const;
+
+// REGISTER 201 and MFA VERIFY 200: both handlers always return the full
+// session, so the contract requires it.
+const authFullSessionResponse = {
   type: 'object',
   required: ['success', 'data'],
   additionalProperties: true,
@@ -50,28 +96,23 @@ const authSessionResponse = {
       type: 'object',
       required: ['access_token', 'role', 'org_id', 'user'],
       additionalProperties: true,
-      properties: {
-        access_token: { type: 'string' },
-        refresh_token: { type: 'string' },
-        patient_id: uuid,
-        clinician_id: uuid,
-        org_id: uuid,
-        role: { type: 'string', enum: ['patient', 'clinician', 'admin', 'researcher'] },
-        mfa_required: { type: 'boolean' },
-        partial_token: { type: 'string' },
-        must_change_password: { type: 'boolean' },
-        user: {
-          type: 'object',
-          required: ['id', 'email', 'role', 'org_id'],
-          additionalProperties: true,
-          properties: {
-            id: uuid,
-            email: { type: 'string', format: 'email' },
-            role: { type: 'string' },
-            org_id: uuid,
-          },
-        },
-      },
+      properties: authSessionDataProperties,
+    },
+  },
+} as const;
+
+// REFRESH 200: the rotation handler returns exactly the new token pair.
+const authTokenPairResponse = {
+  type: 'object',
+  required: ['success', 'data'],
+  additionalProperties: true,
+  properties: {
+    success: { type: 'boolean' },
+    data: {
+      type: 'object',
+      required: ['access_token', 'refresh_token'],
+      additionalProperties: true,
+      properties: authSessionDataProperties,
     },
   },
 } as const;
@@ -118,7 +159,7 @@ export const registerRouteSchema = {
     },
   },
   response: {
-    201: authSessionResponse,
+    201: authFullSessionResponse,
     400: errorResponse,
     409: errorResponse,
     500: errorResponse,
@@ -138,7 +179,7 @@ export const mfaVerifyRouteSchema = {
     },
   },
   response: {
-    200: authSessionResponse,
+    200: authFullSessionResponse,
     400: errorResponse,
     401: errorResponse,
   },
@@ -156,7 +197,7 @@ export const refreshRouteSchema = {
     },
   },
   response: {
-    200: authSessionResponse,
+    200: authTokenPairResponse,
     401: errorResponse,
   },
 } as const;
@@ -872,6 +913,42 @@ export const listMedicationLogsRouteSchema = {
   },
 } as const;
 
+// Assessment submissions echo the stored record plus server-side scoring
+// verification fields (Phase 0.2 / DG-1). Fastify serializes responses per
+// this schema, so the new fields MUST be declared here or they get stripped.
+const submitAssessmentSuccessResponse = {
+  type: 'object',
+  required: ['success', 'data'],
+  additionalProperties: true,
+  properties: {
+    success: { type: 'boolean' },
+    data: {
+      type: 'object',
+      additionalProperties: true,
+      properties: {
+        id: uuid,
+        scale: { type: 'string', enum: assessmentScaleEnum },
+        score: { type: 'integer', minimum: 0, maximum: 100 },
+        completed_at: isoDateTime,
+        loinc_code: { type: ['string', 'null'] },
+        /** True when the server recomputed the score from item_responses. */
+        score_verified: { type: 'boolean' },
+        /** Server-computed severity band; null when unverified. */
+        severity_band: { type: ['string', 'null'] },
+        /** Server-computed clinical flags; null when unverified. */
+        flags: {
+          type: ['object', 'null'],
+          additionalProperties: true,
+          properties: {
+            suicidal_ideation_item_positive: { type: 'boolean' },
+            positive_screen: { type: 'boolean' },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
 export const submitAssessmentRouteSchema = {
   tags: ['assessments'],
   summary: 'Submit a completed validated assessment scale',
@@ -891,9 +968,10 @@ export const submitAssessmentRouteSchema = {
     },
   },
   response: {
-    201: successResponse,
+    201: submitAssessmentSuccessResponse,
     400: errorResponse,
     403: errorResponse,
+    422: errorResponse,
   },
 } as const;
 
@@ -923,9 +1001,10 @@ export const submitAssessmentByScaleRouteSchema = {
     },
   },
   response: {
-    201: successResponse,
+    201: submitAssessmentSuccessResponse,
     400: errorResponse,
     403: errorResponse,
+    422: errorResponse,
   },
 } as const;
 
@@ -1018,9 +1097,16 @@ const syncChanges = {
     daily_entry_symptoms: syncCollectionChanges,
     daily_entry_strategies: syncCollectionChanges,
     journal_entries: syncCollectionChanges,
-    trigger_catalogue: syncCollectionChanges,
-    symptom_catalogue: syncCollectionChanges,
+    // Catalogue keys must match the WatermelonDB table names the mobile client
+    // declares (apps/mobile/db/sync.ts): triggers / symptoms /
+    // wellness_strategies. The previous trigger_catalogue / symptom_catalogue
+    // keys made the serializer silently strip both catalogues from every pull.
+    triggers: syncCollectionChanges,
+    symptoms: syncCollectionChanges,
     wellness_strategies: syncCollectionChanges,
+    // Secure messaging (schema_version >= 2 clients only)
+    message_threads: syncCollectionChanges,
+    messages: syncCollectionChanges,
   },
 } as const;
 
@@ -1033,6 +1119,11 @@ export const syncPullRouteSchema = {
     additionalProperties: false,
     properties: {
       last_pulled_at: { type: 'string', pattern: '^\\d+$' },
+      // WatermelonDB synchronize() always sends these; omitting them here made
+      // AJV (removeAdditional) strip schema_version before the handler could
+      // negotiate on it.
+      schema_version: { type: 'string', pattern: '^\\d+$' },
+      migration: { type: 'string' },
     },
   },
   response: {
@@ -1075,13 +1166,25 @@ export const syncPushRouteSchema = {
           daily_entry_symptoms: syncCollectionChanges,
           daily_entry_strategies: syncCollectionChanges,
           journal_entries: syncCollectionChanges,
+          // Secure messaging (schema_version >= 2 clients only)
+          message_threads: syncCollectionChanges,
+          messages: syncCollectionChanges,
         },
       },
       last_pulled_at: { type: 'number' },
     },
   },
   response: {
-    200: successResponse,
+    // The push handler replies { success: true } with no data payload;
+    // successResponse's required `data` made the serializer 500 on every push.
+    200: {
+      type: 'object',
+      required: ['success'],
+      additionalProperties: true,
+      properties: {
+        success: { type: 'boolean' },
+      },
+    },
     400: errorResponse,
     403: errorResponse,
   },

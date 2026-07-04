@@ -4,9 +4,16 @@
 // Dispatches to Anthropic (cloud) or Ollama (local) based on AI_PROVIDER env.
 // Ollama uses the OpenAI-compatible API at /v1, enabling local models like
 // MedGemma for demo environments with zero cloud cost and no BAA requirement.
+//
+// Hardening (Phase 1.3 / R5): every outbound prompt and chat message is passed
+// through stripControlAndZeroWidth so unicode-smuggled instructions (zero-width
+// characters, bidi overrides) never reach a model even if a call site forgot to
+// sanitize. Call sites remain responsible for wrapping untrusted free text via
+// prompt-security's wrapUntrusted + validating output via validateLlmJson.
 // =============================================================================
 
 import { config } from '../config.js';
+import { stripControlAndZeroWidth } from './prompt-security.js';
 
 export interface LlmResult {
   text:         string;
@@ -36,10 +43,13 @@ export async function generateCompletion(
 ): Promise<LlmResult> {
   const { maxTokens = 1024, temperature = 0.3, jsonMode = false } = options;
 
+  // Defense-in-depth: strip invisible/control characters; visible text unchanged.
+  const cleanPrompt = stripControlAndZeroWidth(prompt);
+
   if (config.aiProvider === 'ollama') {
-    return runOllama(prompt, maxTokens, temperature, jsonMode);
+    return runOllama(cleanPrompt, maxTokens, temperature, jsonMode);
   }
-  return runAnthropic(prompt, maxTokens, temperature);
+  return runAnthropic(cleanPrompt, maxTokens, temperature);
 }
 
 /**
@@ -53,10 +63,18 @@ export async function generateChat(
 ): Promise<LlmResult> {
   const { maxTokens = 1024, temperature = 0.3 } = options;
 
+  // Defense-in-depth: strip invisible/control characters from the system
+  // prompt and every message (clinician-typed text reaches this path raw).
+  const cleanSystem = stripControlAndZeroWidth(systemPrompt);
+  const cleanMessages = messages.map((m) => ({
+    ...m,
+    content: stripControlAndZeroWidth(m.content),
+  }));
+
   if (config.aiProvider === 'ollama') {
-    return runOllamaChat(systemPrompt, messages, maxTokens, temperature);
+    return runOllamaChat(cleanSystem, cleanMessages, maxTokens, temperature);
   }
-  return runAnthropicChat(systemPrompt, messages, maxTokens, temperature);
+  return runAnthropicChat(cleanSystem, cleanMessages, maxTokens, temperature);
 }
 
 /**

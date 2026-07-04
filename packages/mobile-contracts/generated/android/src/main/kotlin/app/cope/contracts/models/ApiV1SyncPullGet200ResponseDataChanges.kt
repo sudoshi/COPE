@@ -37,9 +37,11 @@ import com.squareup.moshi.JsonClass
  * @param dailyEntrySymptoms 
  * @param dailyEntryStrategies 
  * @param journalEntries 
- * @param triggerCatalogue 
- * @param symptomCatalogue 
+ * @param triggers 
+ * @param symptoms 
  * @param wellnessStrategies 
+ * @param messageThreads 
+ * @param messages 
  */
 
 
@@ -60,14 +62,20 @@ data class ApiV1SyncPullGet200ResponseDataChanges (
     @Json(name = "journal_entries")
     val journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
 
-    @Json(name = "trigger_catalogue")
-    val triggerCatalogue: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
+    @Json(name = "triggers")
+    val triggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
 
-    @Json(name = "symptom_catalogue")
-    val symptomCatalogue: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
+    @Json(name = "symptoms")
+    val symptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
 
     @Json(name = "wellness_strategies")
-    val wellnessStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null
+    val wellnessStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
+
+    @Json(name = "message_threads")
+    val messageThreads: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null,
+
+    @Json(name = "messages")
+    val messages: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = null
 
 ) {
 

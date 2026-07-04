@@ -1,0 +1,98 @@
+{
+  "scale": "PHQ-9",
+  "spec_version": 1,
+  "cases": [
+    {
+      "name": "all_zero_minimal",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "expected": { "total": 0, "band": "minimal", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "minimal_upper_bound_total_4",
+      "item_responses": { "q1": 3, "q2": 1, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "expected": { "total": 4, "band": "minimal", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "mild_lower_bound_total_5",
+      "item_responses": { "q1": 3, "q2": 2, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "expected": { "total": 5, "band": "mild", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "mild_upper_bound_total_9",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "expected": { "total": 9, "band": "mild", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "moderate_lower_bound_total_10",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 1, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "expected": { "total": 10, "band": "moderate", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "moderate_upper_bound_total_14",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 2, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "expected": { "total": 14, "band": "moderate", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "moderately_severe_lower_bound_total_15",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "expected": { "total": 15, "band": "moderately_severe", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "moderately_severe_upper_bound_total_19",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 3, "q7": 1, "q8": 0, "q9": 0 },
+      "expected": { "total": 19, "band": "moderately_severe", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "severe_lower_bound_total_20",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 3, "q7": 2, "q8": 0, "q9": 0 },
+      "expected": { "total": 20, "band": "severe", "flags": { "suicidal_ideation_item_positive": false } }
+    },
+    {
+      "name": "all_max_severe_total_27_si_flag_on",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 3, "q7": 3, "q8": 3, "q9": 3 },
+      "expected": { "total": 27, "band": "severe", "flags": { "suicidal_ideation_item_positive": true } }
+    },
+    {
+      "name": "si_item_positive_with_minimal_total",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 1 },
+      "expected": { "total": 1, "band": "minimal", "flags": { "suicidal_ideation_item_positive": true } }
+    },
+    {
+      "name": "si_item_zero_with_high_total",
+      "item_responses": { "q1": 3, "q2": 3, "q3": 3, "q4": 3, "q5": 3, "q6": 3, "q7": 3, "q8": 3, "q9": 0 },
+      "expected": { "total": 24, "band": "severe", "flags": { "suicidal_ideation_item_positive": false } }
+    }
+  ],
+  "invalid_cases": [
+    {
+      "name": "too_few_items_8",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1, "q7": 1, "q8": 1 },
+      "error": true
+    },
+    {
+      "name": "too_many_items_10",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1, "q7": 1, "q8": 1, "q9": 1, "q10": 1 },
+      "error": true
+    },
+    {
+      "name": "item_above_range_q1_4",
+      "item_responses": { "q1": 4, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "error": true
+    },
+    {
+      "name": "item_below_range_q1_negative",
+      "item_responses": { "q1": -1, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "error": true
+    },
+    {
+      "name": "wrong_key_name",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "x9": 0 },
+      "error": true
+    },
+    {
+      "name": "non_integer_value",
+      "item_responses": { "q1": 1.5, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 0 },
+      "error": true
+    }
+  ]
+}

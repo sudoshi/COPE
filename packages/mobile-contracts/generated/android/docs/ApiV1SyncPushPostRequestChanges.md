@@ -9,6 +9,8 @@
 | **dailyEntrySymptoms** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |
 | **dailyEntryStrategies** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |
 | **journalEntries** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |
+| **messageThreads** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |
+| **messages** | [**ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers**](ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers.md) |  |  [optional] |
 
 
 

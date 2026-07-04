@@ -16,11 +16,13 @@ open class SyncAPI {
      Pull WatermelonDB-compatible offline changes
      
      - parameter lastPulledAt: (query)  (optional)
+     - parameter schemaVersion: (query)  (optional)
+     - parameter migration: (query)  (optional)
      - returns: ApiV1SyncPullGet200Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1SyncPullGet(lastPulledAt: String? = nil) async throws -> ApiV1SyncPullGet200Response {
-        return try await apiV1SyncPullGetWithRequestBuilder(lastPulledAt: lastPulledAt).execute().body
+    open class func apiV1SyncPullGet(lastPulledAt: String? = nil, schemaVersion: String? = nil, migration: String? = nil) async throws -> ApiV1SyncPullGet200Response {
+        return try await apiV1SyncPullGetWithRequestBuilder(lastPulledAt: lastPulledAt, schemaVersion: schemaVersion, migration: migration).execute().body
     }
 
     /**
@@ -30,9 +32,11 @@ open class SyncAPI {
        - type: http
        - name: bearerAuth
      - parameter lastPulledAt: (query)  (optional)
+     - parameter schemaVersion: (query)  (optional)
+     - parameter migration: (query)  (optional)
      - returns: RequestBuilder<ApiV1SyncPullGet200Response> 
      */
-    open class func apiV1SyncPullGetWithRequestBuilder(lastPulledAt: String? = nil) -> RequestBuilder<ApiV1SyncPullGet200Response> {
+    open class func apiV1SyncPullGetWithRequestBuilder(lastPulledAt: String? = nil, schemaVersion: String? = nil, migration: String? = nil) -> RequestBuilder<ApiV1SyncPullGet200Response> {
         let localVariablePath = "/api/v1/sync/pull"
         let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
         let localVariableParameters: [String: Any]? = nil
@@ -40,6 +44,8 @@ open class SyncAPI {
         var localVariableUrlComponents = URLComponents(string: localVariableURLString)
         localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
             "last_pulled_at": (wrappedValue: lastPulledAt?.encodeToJSON(), isExplode: true),
+            "schema_version": (wrappedValue: schemaVersion?.encodeToJSON(), isExplode: true),
+            "migration": (wrappedValue: migration?.encodeToJSON(), isExplode: true),
         ])
 
         let localVariableNillableHeaders: [String: Any?] = [
@@ -57,10 +63,10 @@ open class SyncAPI {
      Push WatermelonDB-compatible offline changes
      
      - parameter apiV1SyncPushPostRequest: (body)  
-     - returns: ApiV1PatientsMeGet200Response
+     - returns: ApiV1SyncPushPost200Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1SyncPushPost(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) async throws -> ApiV1PatientsMeGet200Response {
+    open class func apiV1SyncPushPost(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) async throws -> ApiV1SyncPushPost200Response {
         return try await apiV1SyncPushPostWithRequestBuilder(apiV1SyncPushPostRequest: apiV1SyncPushPostRequest).execute().body
     }
 
@@ -71,9 +77,9 @@ open class SyncAPI {
        - type: http
        - name: bearerAuth
      - parameter apiV1SyncPushPostRequest: (body)  
-     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     - returns: RequestBuilder<ApiV1SyncPushPost200Response> 
      */
-    open class func apiV1SyncPushPostWithRequestBuilder(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+    open class func apiV1SyncPushPostWithRequestBuilder(apiV1SyncPushPostRequest: ApiV1SyncPushPostRequest) -> RequestBuilder<ApiV1SyncPushPost200Response> {
         let localVariablePath = "/api/v1/sync/push"
         let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
         let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1SyncPushPostRequest)
@@ -86,7 +92,7 @@ open class SyncAPI {
 
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
 
-        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+        let localVariableRequestBuilder: RequestBuilder<ApiV1SyncPushPost200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
 
         return localVariableRequestBuilder.init(method: "POST", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
     }

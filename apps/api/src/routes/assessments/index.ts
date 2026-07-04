@@ -1,19 +1,24 @@
 // =============================================================================
 // COPE API — Validated assessment routes
 // POST /api/v1/assessments              — submit a completed scale (PHQ-9, GAD-7 …)
+//                                         (score recomputed server-side; 422
+//                                          SCORE_MISMATCH on divergence — DG-1)
 // GET  /api/v1/assessments              — patient's history (latest per scale)
 // GET  /api/v1/assessments/pending      — which scales are due for this patient
 // GET  /api/v1/assessments/:id/fhir     — FHIR R4 QuestionnaireResponse export
 // =============================================================================
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
 import {
   ASSESSMENT_DISPLAY_COPY,
   ASSESSMENT_SCALE_VALUES,
   SCALE_LOINC_MAP,
+  ScoringError,
+  scoreAssessment,
   type AssessmentScale,
+  type ScoreResult,
 } from '@cope/shared';
 import {
   getPendingAssessmentsRouteSchema,
@@ -67,9 +72,13 @@ function toFhirQuestionnaireResponse(assessment: {
     resourceType: 'QuestionnaireResponse',
     id: assessment.id,
     status: 'completed',
+    // Questionnaire URI forms must match services/fhir/mappers.ts
+    // (mapQuestionnaireResponse) — the canonical mapping. Emitting a second
+    // identifier form for the same resource breaks EHR consumers that dedupe
+    // on the questionnaire URI.
     questionnaire: loincCode
-      ? `http://loinc.org/vs/${loincCode}`
-      : `urn:cope:scale:${assessment.scale}`,
+      ? `http://loinc.org/q/${loincCode}`
+      : `urn:cope:assessment:${assessment.scale.toLowerCase()}`,
     authored: assessment.completed_at,
     extension: [
       {
@@ -84,7 +93,70 @@ function toFhirQuestionnaireResponse(assessment: {
   };
 }
 
-async function createValidatedAssessment(patientId: string, body: SubmitAssessment) {
+// ---------------------------------------------------------------------------
+// Server-side score verification (plan Phase 0.2 / DG-1)
+// The API must never trust a client-computed score blindly: a cross-platform
+// scoring divergence is a patient-safety defect. When item_responses are
+// well-formed for the scale we recompute server-side and reject on mismatch;
+// legacy/partial payloads are accepted as-is with a structured warning so
+// existing mobile clients keep working.
+// ---------------------------------------------------------------------------
+
+type ScoreVerification =
+  | { status: 'verified'; scoring: ScoreResult }
+  | { status: 'unverified' }
+  | { status: 'mismatch'; server_total: number };
+
+function verifyClientScore(body: SubmitAssessment, log: FastifyBaseLogger): ScoreVerification {
+  let scoring: ScoreResult;
+  try {
+    scoring = scoreAssessment(body.scale, body.item_responses);
+  } catch (err) {
+    if (err instanceof ScoringError) {
+      // Legacy/partial payload — accept the client score, but leave a trail.
+      // Log ONLY the typed error code: ScoringError messages embed raw item
+      // values (clinical answers — for C-SSRS, suicidal-ideation responses),
+      // which must never reach server logs (no PHI in logs).
+      log.warn(
+        { scale: body.scale, scoring_error: err.code },
+        'assessment item_responses are not conformant for scale; accepting client score unverified',
+      );
+      return { status: 'unverified' };
+    }
+    throw err;
+  }
+
+  if (scoring.total !== body.score) {
+    // Scale + code only — score totals are clinical data keyed to the patient
+    // and must not be logged. The 422 response body (to the authenticated
+    // patient) carries the detail instead.
+    log.warn(
+      { scale: body.scale, code: 'SCORE_MISMATCH' },
+      'SCORE_MISMATCH: client-computed score diverges from server recompute (DG-1 patient-safety defect)',
+    );
+    return { status: 'mismatch', server_total: scoring.total };
+  }
+
+  return { status: 'verified', scoring };
+}
+
+function scoreMismatchResponse(body: SubmitAssessment, serverTotal: number) {
+  return {
+    success: false,
+    error: {
+      code: 'SCORE_MISMATCH',
+      message:
+        `Client-computed ${body.scale} score ${body.score} does not match ` +
+        `the server-computed total ${serverTotal}; submission rejected`,
+    },
+  };
+}
+
+async function createValidatedAssessment(
+  patientId: string,
+  body: SubmitAssessment,
+  verification: ScoreVerification,
+) {
   const loincCode = SCALE_LOINC_MAP[body.scale] ?? null;
 
   const [row] = await sql<{ id: string; completed_at: string }[]>`
@@ -96,12 +168,16 @@ async function createValidatedAssessment(patientId: string, body: SubmitAssessme
     RETURNING id, completed_at
   `;
 
+  const verified = verification.status === 'verified';
   return {
     id: row!.id,
     scale: body.scale,
     score: body.score,
     completed_at: row!.completed_at,
     loinc_code: loincCode,
+    score_verified: verified,
+    severity_band: verified ? verification.scoring.band : null,
+    flags: verified ? verification.scoring.flags : null,
   };
 }
 
@@ -122,7 +198,13 @@ export default async function assessmentRoutes(fastify: FastifyInstance): Promis
 
     const body = SubmitAssessmentSchema.parse(request.body);
     const patientId = request.user.sub;
-    const assessment = await createValidatedAssessment(patientId, body);
+
+    const verification = verifyClientScore(body, request.log);
+    if (verification.status === 'mismatch') {
+      return reply.status(422).send(scoreMismatchResponse(body, verification.server_total));
+    }
+
+    const assessment = await createValidatedAssessment(patientId, body, verification);
 
     return reply.status(201).send({
       success: true,
@@ -144,7 +226,14 @@ export default async function assessmentRoutes(fastify: FastifyInstance): Promis
       const { scale } = ScaleParamSchema.parse(request.params);
       const body = SubmitAssessmentByScaleSchema.parse(request.body);
       const patientId = request.user.sub;
-      const assessment = await createValidatedAssessment(patientId, { ...body, scale });
+      const submission: SubmitAssessment = { ...body, scale };
+
+      const verification = verifyClientScore(submission, request.log);
+      if (verification.status === 'mismatch') {
+        return reply.status(422).send(scoreMismatchResponse(submission, verification.server_total));
+      }
+
+      const assessment = await createValidatedAssessment(patientId, submission, verification);
 
       return reply.status(201).send({
         success: true,

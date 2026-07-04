@@ -34,9 +34,18 @@ import {
   updatePatientMeRouteSchema,
 } from '../mobile-openapi-schemas.js';
 
+// Valid IANA timezone identifiers (Node 22: Intl.supportedValuesOf). Junk
+// values stored here later throw inside SQL `AT TIME ZONE` expressions, so
+// they must be rejected at the door. Computed once at module scope.
+const SUPPORTED_TIMEZONES = new Set(Intl.supportedValuesOf('timeZone'));
+
 const PatchMeSchema = z.object({
   preferred_name: z.string().max(100).optional(),
-  timezone: z.string().max(60).optional(),
+  timezone: z.string().max(60)
+    .refine((tz) => SUPPORTED_TIMEZONES.has(tz), {
+      message: 'timezone must be a valid IANA timezone identifier (e.g. "America/New_York")',
+    })
+    .optional(),
 }).strict();
 
 const AddItemSchema = z.object({

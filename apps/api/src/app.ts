@@ -10,6 +10,7 @@ import fastifyRateLimit from '@fastify/rate-limit';
 import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
 import { config } from './config.js';
+import { resolveRequestId, correlationStorage } from './plugins/request-id.js';
 import authPlugin from './plugins/auth.js';
 import auditPlugin from './plugins/audit.js';
 import errorHandlerPlugin from './plugins/error-handler.js';
@@ -19,6 +20,8 @@ import { registerRoutes } from './routes/index.js';
 
 export async function buildApp() {
   const fastify = Fastify({
+    // Correlation IDs — honour a well-formed incoming x-request-id, else UUID
+    genReqId: (req) => resolveRequestId(req.headers['x-request-id']),
     logger: {
       level: config.isDev ? 'debug' : 'info',
       // Pino pretty-print in development
@@ -46,6 +49,19 @@ export async function buildApp() {
     },
     // Trust X-Forwarded-For in production (behind load balancer)
     trustProxy: config.isProd,
+  });
+
+  // ------------------------------------------------------------------
+  // Correlation IDs — expose the request id to background job enqueues
+  // (queue-factory stamps it onto job data) and echo it to the client.
+  // ------------------------------------------------------------------
+  fastify.addHook('onRequest', (request, _reply, done) => {
+    correlationStorage.enterWith(request.id);
+    done();
+  });
+  fastify.addHook('onSend', (request, reply, _payload, done) => {
+    reply.header('x-request-id', request.id);
+    done();
   });
 
   // ------------------------------------------------------------------

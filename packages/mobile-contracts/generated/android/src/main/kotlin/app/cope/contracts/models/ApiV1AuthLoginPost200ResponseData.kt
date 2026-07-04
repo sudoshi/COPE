@@ -32,31 +32,22 @@ import com.squareup.moshi.JsonClass
  * 
  *
  * @param accessToken 
- * @param orgId 
- * @param role 
- * @param user 
  * @param refreshToken 
  * @param patientId 
  * @param clinicianId 
+ * @param orgId 
+ * @param role 
  * @param mfaRequired 
  * @param partialToken 
  * @param mustChangePassword 
+ * @param user 
  */
 
 
 data class ApiV1AuthLoginPost200ResponseData (
 
     @Json(name = "access_token")
-    val accessToken: kotlin.String,
-
-    @Json(name = "org_id")
-    val orgId: java.util.UUID,
-
-    @Json(name = "role")
-    val role: ApiV1AuthLoginPost200ResponseData.Role,
-
-    @Json(name = "user")
-    val user: ApiV1AuthLoginPost200ResponseDataUser,
+    val accessToken: kotlin.String? = null,
 
     @Json(name = "refresh_token")
     val refreshToken: kotlin.String? = null,
@@ -67,6 +58,12 @@ data class ApiV1AuthLoginPost200ResponseData (
     @Json(name = "clinician_id")
     val clinicianId: java.util.UUID? = null,
 
+    @Json(name = "org_id")
+    val orgId: java.util.UUID? = null,
+
+    @Json(name = "role")
+    val role: ApiV1AuthLoginPost200ResponseData.Role? = null,
+
     @Json(name = "mfa_required")
     val mfaRequired: kotlin.Boolean? = null,
 
@@ -74,7 +71,10 @@ data class ApiV1AuthLoginPost200ResponseData (
     val partialToken: kotlin.String? = null,
 
     @Json(name = "must_change_password")
-    val mustChangePassword: kotlin.Boolean? = null
+    val mustChangePassword: kotlin.Boolean? = null,
+
+    @Json(name = "user")
+    val user: ApiV1AuthLoginPost200ResponseDataUser? = null
 
 ) : kotlin.collections.HashMap<String, kotlin.Any>() {
 

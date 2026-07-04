@@ -35,6 +35,7 @@
 - [17a. Nightly Batch Bug Fixes & First Successful Population Run](#17a-nightly-batch-bug-fixes--first-successful-population-run)
 - [18a. Security Hardening — Care Team Access Control](#18a-security-hardening--care-team-access-control-2026-02-24)
 - [19a. Schema Contract Remediation — Sync, FHIR, CDA, Research, OMOP](#19a-schema-contract-remediation--sync-fhir-cda-research-omop-2026-06-13)
+- [20a. Documentation Truth Reconciliation & Phase 0 Credibility Work](#20a-documentation-truth-reconciliation--phase-0-credibility-work-2026-07-03)
 20. [Appendix: Complete File Inventory](#20-appendix-complete-file-inventory)
 
 ---
@@ -1751,4 +1752,167 @@ A deep codebase assessment found that several runtime SQL paths had drifted from
 
 ---
 
-*Last updated 2026-06-13. This document consolidates learnings from 17 versions (+ post-release patches), 19 migrations, and 14 existing documentation files into a single development reference.*
+## 20a. Documentation Truth Reconciliation & Phase 0 Credibility Work (2026-07-03)
+
+Executed under Phase 0.3 of `docs/strategy/07-COMPREHENSIVE-DEVELOPMENT-PLAN.md`
+("documentation truth reconciliation"). COPE carries an FDA SaMD posture:
+quality records cannot overstate. The strategy review (docs/strategy/00–01)
+found material gaps between what the documentation claimed and what the
+repository measurably contains. This entry records the corrections —
+**the past overstatements are corrected here, not erased**: earlier DEVLOG
+sections and `docs/artifacts/V1.1_DEVELOPMENT_PLAN.md` remain as written, and
+this entry is the authoritative correction of record.
+
+### What the docs claimed vs. measured reality
+
+| Claim (where) | Measured reality (2026-07-03) | Correction |
+|---|---|---|
+| "80%+ test coverage" as a v1.1 outcome (`V1.1_DEVELOPMENT_PLAN.md` §Phase 6; echoed by this DEVLOG's "all 6 phases complete" framing) | **4** test files in `apps/api/src` (`audit.test.ts`, `error-handler.test.ts`, `medical-codes.test.ts`, `pushPayloadPolicy.test.ts`), **1** in web, **1** in mobile. Coverage was never measured. | Coverage claims retracted. A measured-coverage CI gate (honest starting floor, ratcheting upward) lands in this change set. Docs may state only measured numbers from now on (Track T2). |
+| Root `README.md` stuck at **v0.4a (February 2026)**, "Phase 0 complete, 8 migrations", mobile core UI "in progress" | Code is at the **v1.1a** scope this DEVLOG documents: 21 migrations, 28 API route modules, cohort v2, AI insights, risk scoring, FHIR/OMOP/CDA export, native iOS in progress (~106 Swift files), native Android skeleton (~5 Kotlin files) | README rewritten to measured reality, including an explicit "Compliance & Verification Status" section stating what is *not* done (no SaMD memo, no HIPAA SRA, no clinical sign-off, no SOC 2) |
+| This DEVLOG's closing line: "19 migrations" | **21** migrations (`001`–`021`; `020_authentik_oidc`, `021_daily_entries_notes` post-date the line) | Closing line corrected below |
+| README linked `DECISIONS.md`, `DEMO.md`, `MOBILE_PLAN.md` at repo root | Those files live under `docs/artifacts/` | Links corrected |
+| README tech-stack table: "Auth: Supabase Auth (JWT + TOTP MFA)", "PostgreSQL 15 (Supabase)" | Supabase auth was retired in migration 019 (see `.claude/rules/auth-system.md`); auth is first-party bcrypt + otplib TOTP + rotating refresh tokens | README corrected |
+| `packages/shared` constants recorded ISI LOINC panel **89794-0** | **The code does not exist in LOINC** (verified at loinc.org 2026-07-03; `docs/compliance/VERIFICATION-LOG.md`) | Constants fix assigned to the integration work; exports must tolerate a null ISI code |
+
+### Phase 0/1/2 work landing in this change set (swarm workstreams)
+
+Recorded so later readers can date the shift from claimed to verified. These
+land **in this change set** — they were not pre-existing:
+
+- **Tests (Phase 0.2, risk R1):** rules-engine suite (RULE-001…008 branch
+  coverage), auth integration tests (additive — the auth system itself is
+  protected), sync protocol tests, OMOP de-identification (Safe Harbor)
+  tests, assessment-scoring conformance tests, messaging tests, and a
+  prompt-security red-team corpus; plus the measured-coverage CI gate.
+- **Scoring conformance fixtures (DG-1):** single JSON fixture corpus under
+  `packages/shared/fixtures/scoring/` intended to be run by vitest (TS),
+  XCTest (Swift), and JUnit (Kotlin) — divergence is a patient-safety defect.
+- **Messaging backend (Phase 2, W1/R3):** migration 022 — care-team-scoped
+  `message_threads`/`messages` with RLS, encrypted bodies, WS
+  `message.created`, sync extension.
+- **Audit immutability (Phase 1.2, R9):** migration 023 — append-only
+  enforcement + hash chain on the audit log.
+- **External-engagement artifacts (Phase 0.1):**
+  `docs/clinical/THRESHOLD-DOSSIER.md` (advisor sign-off instrument — every
+  provisional value with literature rationale or the honest absence of one),
+  `docs/compliance/EXTERNAL-ENGAGEMENTS.md` (clinical advisor SOW skeleton,
+  SOC 2 → HITRUST ladder, HIPAA SRA scope).
+- **Quality-record seed (Phase 0.3):** `docs/quality/TRACEABILITY.md` —
+  requirements ↔ tests ↔ risks matrix with a per-release maintenance policy.
+- **Verification log (Phase 0.4):** `docs/compliance/VERIFICATION-LOG.md` —
+  LOINC verification (PHQ-9/GAD-7/C-SSRS codes confirmed; **ISI 89794-0
+  refuted**; no LOINC codes found for ASRM/WHODAS/QIDS-SR) and HIPAA Security
+  Rule NPRM status (**not finalized** as of 2026-07-03).
+- **Decision gate DG-1 resolved:** recorded as OQ-011 in
+  `docs/artifacts/DECISIONS.md` (fully-native scoring per platform + shared
+  conformance fixtures + OpenAPI DTO codegen; KMP only on a defined drift
+  trigger).
+
+### Defects surfaced by the new test suites — found and fixed same day (2026-07-03)
+
+Writing honest tests immediately paid for itself. All of the following were
+discovered by the Phase 0.2 suites, verified empirically, fixed, and re-tested
+within the same change set:
+
+1. **MFA login was unusable end-to-end** — the `{mfa_required, partial_token}`
+   challenge violated the shared `authSessionResponse` schema's `required`
+   list, so serialization threw and clients got a 500 instead of the partial
+   token. Fixed by removing the one-shape-fits-all `required` list (the schema
+   serves three response shapes).
+2. **`POST /auth/refresh` 500'd on its success path** — after rotation had
+   already committed, so every refresh destroyed the session line (old token
+   revoked, replacement never delivered). Same schema fix; the test now proves
+   HTTP-level delivery of the rotated pair.
+3. **`POST /sync/push` always returned 500** — the handler replies
+   `{ success: true }` but the response schema required `data`. WatermelonDB
+   clients would retry indefinitely. Push now has its own 200 schema.
+4. **Sync 403s surfaced as 500s** — `error.code` was missing from the sync
+   "Patients only" bodies; the errorResponse schema requires it.
+5. **Trigger/symptom catalogues were silently stripped from every sync pull**
+   — handler emitted `changes.triggers`/`changes.symptoms`, schema whitelisted
+   `trigger_catalogue`/`symptom_catalogue`. The schema now matches the
+   WatermelonDB table names the mobile client declares; `schema_version` (and
+   `migration`) are now declared in the pull querystring schema so version
+   negotiation for the messaging tables actually receives the param.
+6. **OMOP export was not Safe Harbor** — full DOB (month/day/datetime, with a
+   timezone off-by-one on top) and verbatim journal free text left in the
+   "de-identified" export. DOB is now year-only with 90+ age aggregation;
+   journal text/title are withheld. Service dates remain day-precision, so the
+   export is honestly relabeled a **Limited Data Set** until date-shifting
+   lands (header + traceability updated).
+7. **Crisis-language detection missed iOS smart quotes** — U+2019 in "don’t"
+   defeated the ASCII patterns; normalization now happens inside
+   `detectCrisisLanguage` itself, covering every call site.
+8. **RULE-004 hardcoded `America/New_York`** for its created-today day
+   boundary — now uses the patient's own `timezone` column.
+9. **RULE-005/006/007 thresholds were invisible to clinical review** — local
+   constants promoted into `ALERT_THRESHOLDS` (values unchanged).
+10. **Invalid ISI LOINC code (89794-0) removed** from constants, the web
+    admin concept map, and the demo seeder; the C-SSRS concept-map row was
+    aligned to the verified screener code 93373-9.
+
+### Adversarial review round two — 8-angle swarm over the full change set (2026-07-03)
+
+After the first defect wave, an 8-angle review swarm (line-by-line, removed-
+behavior, cross-file, reuse, simplification, efficiency, altitude,
+conventions) produced ~40 candidates; the confirmed set was fixed the same
+evening and the full suite re-verified (482 tests green). Highlights:
+
+1. **Sync messaging gate was wrong (critical)** — the shipped Expo client is
+   already at WatermelonDB schema v2, so gating messaging at `>= 2` would
+   have pushed decrypted message bodies into clients with no messaging
+   tables. Gate moved to `>= 3`; v3 clients must use UUID record ids.
+2. **RULE-008 truncation regression (patient-safety)** — the new prompt
+   sanitizer's 8,000-char default silently cut journal text before BOTH the
+   deterministic crisis screen and the LLM; crisis language past the cutoff
+   was invisible. Explicit 32,000-char ceiling restored full coverage.
+3. **LLM-flagged crises could be discarded** — the strict journal-sentiment
+   schema rejected off-enum responses even when `crisis_indicators=true`.
+   Schema loosened (crisis flag stays strict); sentiment normalized after
+   validation; brace-salvage added to `validateLlmJson`.
+4. **One junk timezone could kill ALL alerting for a patient** — the RULE-004
+   per-patient timezone lookup threw on non-IANA values and aborted the whole
+   rules job. Fixed at three layers: `pg_timezone_names` guard in SQL,
+   try/catch isolation in `evaluateAllRules`, IANA validation on
+   PATCH /patients/me.
+5. **Audit hash chain forked under concurrency** — BIGSERIAL ids are assigned
+   before the advisory lock, so `ORDER BY id DESC` picked wrong chain heads
+   and the tamper-evidence check would flag false forks forever. Rewritten
+   around a single-row `audit_log_chain_head` table; concurrency-stress
+   verified on Postgres 16 (old design forked 7×, new design 0×).
+6. **Patients could spoof `system`/`checkin_prompt` messages** — REST message
+   types are now clamped per sender role; `system` is server-only.
+7. **PHI in logs** — DLQ logs carried raw failure reasons; assessment
+   verification logs carried raw item values (incl. C-SSRS answers) and score
+   totals. Both now log typed error classes only.
+8. **C-SSRS server scorer rejected the shipped 4-item mobile screener**, so
+   score verification never applied to the suicide instrument. Scorer now
+   accepts the 4-item and 6-item variants (bands still provisional, OQ-004).
+9. Contract/infra: refresh + register + MFA-verify response schemas restored
+   to strict per-shape contracts (login stays two-shape by design); FHIR
+   QuestionnaireResponse URIs harmonized between the route and mapper;
+   messaging audit rows no longer record a clinician UUID as the patient;
+   `unread_only` pagination counts fixed; DEK reads coalesced under
+   concurrency; deploy workflow now fails before restart if the new
+   `COPE_FIELD_ENCRYPTION_MASTER_KEY` is missing on the server; migration 024
+   backfills the invalid stored ISI LOINC codes; mobile OpenAPI contract and
+   generated Swift/Kotlin clients regenerated.
+
+Deferred with intent (recorded here so they are not lost): extracting a shared
+`deliverPatientMessage`/crisis-escalation service used by both the REST and
+sync paths (their constants are currently duplicated by design); consolidating
+the triplicated thread-list queries; batching the sync-push message loop;
+unifying the PHQ-9 band labels used by `riskScoring.ts` with
+`@cope/shared/scoring`; correlation-id coverage for `addBulk`; date-shifting
+to take the OMOP export from Limited Data Set to full Safe Harbor.
+
+### Standing rule going forward (Track T2)
+
+DEVLOG entries state measured reality. Any forward-looking statement must be
+labeled as planned. Coverage numbers come from the CI gate, never estimates.
+Clinical thresholds remain provisional until the advisor dispositions in
+`docs/clinical/THRESHOLD-DOSSIER.md` say otherwise.
+
+---
+
+*Last updated 2026-07-03. This document consolidates learnings from 17 versions (+ post-release patches and reconciliations) and 21 migrations into a single development reference. The "19 migrations" count stated here prior to 2026-07-03 was stale — corrected per section 20a.*

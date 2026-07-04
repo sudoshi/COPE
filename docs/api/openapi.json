@@ -75,12 +75,6 @@
                     },
                     "data": {
                       "type": "object",
-                      "required": [
-                        "access_token",
-                        "role",
-                        "org_id",
-                        "user"
-                      ],
                       "additionalProperties": true,
                       "properties": {
                         "access_token": {
@@ -742,9 +736,7 @@
                       "type": "object",
                       "required": [
                         "access_token",
-                        "role",
-                        "org_id",
-                        "user"
+                        "refresh_token"
                       ],
                       "additionalProperties": true,
                       "properties": {
@@ -3703,6 +3695,96 @@
         }
       }
     },
+    "/api/v1/messages/": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{threadId}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "threadId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "patch": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "threadId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{threadId}/messages": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "threadId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{threadId}/read": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "threadId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v1/alerts/": {
       "get": {
         "responses": {
@@ -3946,6 +4028,23 @@
             },
             "in": "query",
             "name": "last_pulled_at",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "in": "query",
+            "name": "schema_version",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "migration",
             "required": false
           }
         ],
@@ -4605,7 +4704,7 @@
                                 }
                               }
                             },
-                            "trigger_catalogue": {
+                            "triggers": {
                               "type": "object",
                               "additionalProperties": false,
                               "properties": {
@@ -4634,7 +4733,7 @@
                                 }
                               }
                             },
-                            "symptom_catalogue": {
+                            "symptoms": {
                               "type": "object",
                               "additionalProperties": false,
                               "properties": {
@@ -4664,6 +4763,64 @@
                               }
                             },
                             "wellness_strategies": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "created": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                  },
+                                  "default": []
+                                },
+                                "updated": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                  },
+                                  "default": []
+                                },
+                                "deleted": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "default": []
+                                }
+                              }
+                            },
+                            "message_threads": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "created": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                  },
+                                  "default": []
+                                },
+                                "updated": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": true
+                                  },
+                                  "default": []
+                                },
+                                "deleted": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "default": []
+                                }
+                              }
+                            },
+                            "messages": {
                               "type": "object",
                               "additionalProperties": false,
                               "properties": {
@@ -5386,6 +5543,64 @@
                             "default": []
                           }
                         }
+                      },
+                      "message_threads": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "created": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            "default": []
+                          },
+                          "updated": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            "default": []
+                          },
+                          "deleted": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "default": []
+                          }
+                        }
+                      },
+                      "messages": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "created": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            "default": []
+                          },
+                          "updated": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            "default": []
+                          },
+                          "deleted": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "default": []
+                          }
+                        }
                       }
                     }
                   },
@@ -5410,17 +5625,12 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "success",
-                    "data"
+                    "success"
                   ],
                   "additionalProperties": true,
                   "properties": {
                     "success": {
                       "type": "boolean"
-                    },
-                    "data": {
-                      "type": "object",
-                      "additionalProperties": true
                     }
                   }
                 }
@@ -7850,7 +8060,64 @@
                     },
                     "data": {
                       "type": "object",
-                      "additionalProperties": true
+                      "additionalProperties": true,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "scale": {
+                          "type": "string",
+                          "enum": [
+                            "PHQ-9",
+                            "GAD-7",
+                            "ASRM",
+                            "ISI",
+                            "C-SSRS",
+                            "WHODAS",
+                            "QIDS-SR"
+                          ]
+                        },
+                        "score": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "completed_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "loinc_code": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
+                        },
+                        "score_verified": {
+                          "type": "boolean"
+                        },
+                        "severity_band": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
+                        },
+                        "flags": {
+                          "type": [
+                            "null",
+                            "object"
+                          ],
+                          "additionalProperties": true,
+                          "properties": {
+                            "suicidal_ideation_item_positive": {
+                              "type": "boolean"
+                            },
+                            "positive_screen": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -7894,6 +8161,42 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -8021,7 +8324,64 @@
                     },
                     "data": {
                       "type": "object",
-                      "additionalProperties": true
+                      "additionalProperties": true,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "scale": {
+                          "type": "string",
+                          "enum": [
+                            "PHQ-9",
+                            "GAD-7",
+                            "ASRM",
+                            "ISI",
+                            "C-SSRS",
+                            "WHODAS",
+                            "QIDS-SR"
+                          ]
+                        },
+                        "score": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "completed_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "loinc_code": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
+                        },
+                        "score_verified": {
+                          "type": "boolean"
+                        },
+                        "severity_band": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
+                        },
+                        "flags": {
+                          "type": [
+                            "null",
+                            "object"
+                          ],
+                          "additionalProperties": true,
+                          "properties": {
+                            "suicidal_ideation_item_positive": {
+                              "type": "boolean"
+                            },
+                            "positive_screen": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -8065,6 +8425,42 @@
             }
           },
           "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "error"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Default Response",
             "content": {
               "application/json": {

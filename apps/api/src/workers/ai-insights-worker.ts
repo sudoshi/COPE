@@ -25,11 +25,17 @@
 // =============================================================================
 
 import { Worker } from 'bullmq';
+import { z } from 'zod';
 import { sql } from '@cope/db';
 import { config } from '../config.js';
 import { connection } from './rules-engine.js';
 import { computeRiskScore, persistRiskScore } from '../services/riskScoring.js';
 import { generateCompletion, computeCostCents } from '../services/llmClient.js';
+import {
+  INSTRUCTION_HIERARCHY_PREAMBLE,
+  sanitizeUntrustedText,
+  validateLlmJson,
+} from '../services/prompt-security.js';
 import { createQueue } from './queue-factory.js';
 
 // ---------------------------------------------------------------------------
@@ -727,17 +733,41 @@ interface InferenceResult {
   clinical_trajectory?: string;
 }
 
+/**
+ * Snapshot fields that can carry patient-authored text (custom trigger/symptom/
+ * strategy catalogue names, prior AI output) are sanitized before any prompt
+ * interpolation — prompt-injection hardening (Phase 1.3, R5).
+ */
+function sanitizeSnapshotFreeText<T extends ClinicalSnapshot>(snapshot: T): T {
+  const clean = (s: string) => sanitizeUntrustedText(s, { maxLength: 200 });
+  const priorSummary = (snapshot as Partial<EnrichedClinicalSnapshot>).prior_insight_summary;
+  return {
+    ...snapshot,
+    top_triggers: snapshot.top_triggers.map(clean),
+    top_symptoms: snapshot.top_symptoms.map(clean),
+    top_strategies: snapshot.top_strategies.map(clean),
+    ...(priorSummary
+      ? { prior_insight_summary: sanitizeUntrustedText(priorSummary, { maxLength: 2000 }) }
+      : {}),
+  };
+}
+
+/** Permissive envelope — per-job zod schemas narrow further below. */
+const LlmObjectSchema = z.record(z.unknown());
+
 async function runInference(
   jobType:  string,  // accepts both verb-form (scheduler) and DB-form (route trigger)
-  snapshot: ClinicalSnapshot | EnrichedClinicalSnapshot,
+  rawSnapshot: ClinicalSnapshot | EnrichedClinicalSnapshot,
 ): Promise<InferenceResult> {
+  const snapshot = sanitizeSnapshotFreeText(rawSnapshot);
   const isDeep = jobType === 'nightly_deep_analysis';
   const isAnomaly = jobType === 'detect_anomaly' || jobType === 'anomaly_detection';
-  const prompt = isDeep
+  const body = isDeep
     ? buildDeepAnalysisPrompt(snapshot as EnrichedClinicalSnapshot)
     : isAnomaly
       ? buildAnomalyDetectionPrompt(snapshot)
       : buildWeeklySummaryPrompt(snapshot);
+  const prompt = `${INSTRUCTION_HIERARCHY_PREAMBLE}\n\n${body}`;
 
   const result = await generateCompletion(prompt, {
     maxTokens:   isDeep ? 2048 : 1024,
@@ -745,7 +775,12 @@ async function runInference(
     jsonMode:    true,
   });
 
-  const parsed = JSON.parse(result.text) as Record<string, unknown>;
+  // Tolerates markdown fences, rejects non-object payloads; a null here means
+  // the model went off-contract — fail the job so BullMQ retries.
+  const parsed = validateLlmJson(result.text, LlmObjectSchema);
+  if (!parsed) {
+    throw new Error(`[ai-insights] LLM returned non-conforming JSON for jobType=${jobType}`);
+  }
 
   if (isDeep) {
     // Deep analysis: structured response

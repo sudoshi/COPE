@@ -17,13 +17,17 @@ public struct ApiV1SyncPushPostRequestChanges: Codable, JSONEncodable, Hashable 
     public var dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
     public var journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
+    public var messageThreads: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
+    public var messages: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers?
 
-    public init(dailyEntries: ApiV1SyncPushPostRequestChangesDailyEntries? = nil, dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil) {
+    public init(dailyEntries: ApiV1SyncPushPostRequestChangesDailyEntries? = nil, dailyEntryTriggers: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntrySymptoms: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, dailyEntryStrategies: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, journalEntries: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, messageThreads: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil, messages: ApiV1SyncPullGet200ResponseDataChangesDailyEntryTriggers? = nil) {
         self.dailyEntries = dailyEntries
         self.dailyEntryTriggers = dailyEntryTriggers
         self.dailyEntrySymptoms = dailyEntrySymptoms
         self.dailyEntryStrategies = dailyEntryStrategies
         self.journalEntries = journalEntries
+        self.messageThreads = messageThreads
+        self.messages = messages
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -32,6 +36,8 @@ public struct ApiV1SyncPushPostRequestChanges: Codable, JSONEncodable, Hashable 
         case dailyEntrySymptoms = "daily_entry_symptoms"
         case dailyEntryStrategies = "daily_entry_strategies"
         case journalEntries = "journal_entries"
+        case messageThreads = "message_threads"
+        case messages
     }
 
     // Encodable protocol methods
@@ -43,6 +49,8 @@ public struct ApiV1SyncPushPostRequestChanges: Codable, JSONEncodable, Hashable 
         try container.encodeIfPresent(dailyEntrySymptoms, forKey: .dailyEntrySymptoms)
         try container.encodeIfPresent(dailyEntryStrategies, forKey: .dailyEntryStrategies)
         try container.encodeIfPresent(journalEntries, forKey: .journalEntries)
+        try container.encodeIfPresent(messageThreads, forKey: .messageThreads)
+        try container.encodeIfPresent(messages, forKey: .messages)
     }
 }
 

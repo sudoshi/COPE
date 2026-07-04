@@ -17,6 +17,15 @@ import { sql } from '@cope/db';
 import { config } from '../config.js';
 import { publishAlert } from '../plugins/websocket.js';
 import { generateCompletion } from '../services/llmClient.js';
+import { detectCrisisLanguage } from '../services/crisis-language.js';
+import {
+  INSTRUCTION_HIERARCHY_PREAMBLE,
+  JournalSentimentSchema,
+  sanitizeUntrustedText,
+  validateLlmJson,
+  wrapUntrusted,
+  type JournalSentimentAnalysis,
+} from '../services/prompt-security.js';
 import { createQueue } from './queue-factory.js';
 
 // ---------------------------------------------------------------------------
@@ -51,9 +60,9 @@ export interface RulesJobData {
 // Internal types
 // ---------------------------------------------------------------------------
 
-type AlertSeverity = 'info' | 'warning' | 'critical';
+export type AlertSeverity = 'info' | 'warning' | 'critical';
 
-interface AlertCandidate {
+export interface AlertCandidate {
   ruleKey: AlertRuleKey;
   severity: AlertSeverity;
   title: string;
@@ -77,7 +86,7 @@ const RULE_KEY_TO_ALERT_TYPE: Record<string, string> = {
   'RULE-008': 'custom',
 };
 
-async function upsertAlert(
+export async function upsertAlert(
   patientId: string,
   orgId: string,
   candidate: AlertCandidate,
@@ -118,7 +127,7 @@ async function upsertAlert(
 // 7-day rolling average drops CRITICAL_DELTA below 28-day baseline → CRITICAL
 // ===========================================================================
 
-async function evaluateMoodDecline(
+export async function evaluateMoodDecline(
   patientId: string,
   _orgId: string,
   entryDate: string,
@@ -168,7 +177,7 @@ async function evaluateMoodDecline(
 // >=CRITICAL_DAYS → CRITICAL, >=WARNING_DAYS → WARNING
 // ===========================================================================
 
-async function evaluateMissedCheckIn(
+export async function evaluateMissedCheckIn(
   patientId: string,
   _orgId: string,
   entryDate: string,
@@ -222,7 +231,7 @@ async function evaluateMissedCheckIn(
 // consecutive days → WARNING
 // ===========================================================================
 
-async function evaluateTriggerEscalation(
+export async function evaluateTriggerEscalation(
   patientId: string,
   _orgId: string,
   entryDate: string,
@@ -268,18 +277,28 @@ async function evaluateTriggerEscalation(
 // so clinicians receive real-time notification.
 // ===========================================================================
 
-async function evaluateSafetySymptom(
+export async function evaluateSafetySymptom(
   patientId: string,
   orgId: string,
   entryDate: string,
 ): Promise<void> {
+  // patients.timezone is free-form (settable via PATCH /patients/me); an
+  // unrecognized value would make AT TIME ZONE throw and abort this query.
+  // Joining pg_timezone_names validates the value so junk falls back to the
+  // default instead of throwing.
   const [alertRow] = await sql<{ id: string; title: string }[]>`
     SELECT id, title
     FROM clinical_alerts
     WHERE patient_id = ${patientId}
       AND severity   = 'critical'
       AND rule_key   = ${ALERT_RULE_KEYS.SAFETY_SYMPTOM}
-      AND DATE(created_at AT TIME ZONE 'America/New_York') = ${entryDate}::date
+      AND DATE(created_at AT TIME ZONE COALESCE(
+            (SELECT p.timezone
+             FROM patients p
+             JOIN pg_timezone_names tz ON tz.name = p.timezone
+             WHERE p.id = ${patientId}),
+            'America/New_York'
+          )) = ${entryDate}::date
     ORDER BY created_at DESC
     LIMIT 1
   `;
@@ -301,12 +320,12 @@ async function evaluateSafetySymptom(
 // Uses patient_medications + medication_adherence_logs (corrected table names)
 // ===========================================================================
 
-async function evaluateMedicationAdherence(
+export async function evaluateMedicationAdherence(
   patientId: string,
   _orgId: string,
   entryDate: string,
 ): Promise<AlertCandidate | null> {
-  const MISSED_THRESHOLD = 3;
+  const MISSED_THRESHOLD = ALERT_THRESHOLDS.MED_NONADHERENCE_MISSED_DAYS;
 
   const [row] = await sql<{ missed_days: number; med_name: string | null }[]>`
     SELECT
@@ -338,13 +357,13 @@ async function evaluateMedicationAdherence(
 // Average sleep < 5 h for >= 5 consecutive days → WARNING
 // ===========================================================================
 
-async function evaluateSleepDisruption(
+export async function evaluateSleepDisruption(
   patientId: string,
   _orgId: string,
   entryDate: string,
 ): Promise<AlertCandidate | null> {
-  const LOOKBACK_DAYS = 5;
-  const MIN_HOURS = 5;
+  const LOOKBACK_DAYS = ALERT_THRESHOLDS.SLEEP_DISRUPTION_DAYS;
+  const MIN_HOURS = ALERT_THRESHOLDS.SLEEP_DISRUPTION_MIN_HOURS;
 
   const [row] = await sql<{ poor_days: number; avg_hours: string | null }[]>`
     SELECT
@@ -373,12 +392,12 @@ async function evaluateSleepDisruption(
 // No exercise logged across >= 7 submitted entries → INFO
 // ===========================================================================
 
-async function evaluateExerciseDecline(
+export async function evaluateExerciseDecline(
   patientId: string,
   _orgId: string,
   entryDate: string,
 ): Promise<AlertCandidate | null> {
-  const LOOKBACK_DAYS = 7;
+  const LOOKBACK_DAYS = ALERT_THRESHOLDS.EXERCISE_INACTIVITY_DAYS;
 
   const [row] = await sql<{ inactive_days: number }[]>`
     SELECT COUNT(*)::int AS inactive_days
@@ -405,10 +424,42 @@ async function evaluateExerciseDecline(
 // ===========================================================================
 // RULE-008 — Journal sentiment (AI-assisted, compliance-gated)
 // Only runs if AI_INSIGHTS_ENABLED=true AND ANTHROPIC_BAA_SIGNED=true.
-// Calls claude-sonnet to detect concerning or crisis-level language.
+//
+// Hardened (Phase 1.3 / R5):
+//   1. Deterministic crisis-language guardrail runs BEFORE any LLM call, so
+//      the crisis pathway never depends on LLM availability or honesty.
+//   2. Journal text is sanitized + wrapped in a structural untrusted block
+//      under an instruction-hierarchy preamble (prompt-injection defense).
+//   3. LLM output is schema-validated (validateLlmJson) — malformed or
+//      hijacked responses are discarded, never partially trusted.
 // ===========================================================================
 
-async function evaluateJournalSentiment(
+// Sanitization ceiling for the combined journal text: 3 entries at
+// JOURNAL_BODY_MAX_CHARS (10,000, enforced by CreateJournalEntrySchema in
+// @cope/shared) plus two 9-char '\n\n---\n\n' separators = 30,018 chars, so
+// 32,000 covers the maximum with headroom. Passing this EXPLICITLY matters:
+// the sanitizer's 8,000-char default would silently truncate everything past
+// the first entry BEFORE the deterministic crisis screen and the LLM prompt —
+// crisis language in an older entry (or deep in a long one) would never be
+// seen by either detection path.
+const JOURNAL_TEXT_MAX_CHARS = 32_000;
+
+// The four sentiment values the RULE-008 prompt requests. JournalSentimentSchema
+// deliberately accepts any short string so a crisis flag the LLM set is never
+// discarded over an off-enum sentiment like "very concerning" — we normalize
+// here instead. crisis_indicators alone drives the critical path regardless
+// of what sentiment normalizes to.
+const KNOWN_SENTIMENTS = ['positive', 'neutral', 'negative', 'concerning'] as const;
+type KnownSentiment = (typeof KNOWN_SENTIMENTS)[number];
+
+export function normalizeSentiment(raw: string): KnownSentiment {
+  const lowered = raw.trim().toLowerCase();
+  const exact = KNOWN_SENTIMENTS.find((s) => s === lowered);
+  if (exact) return exact;
+  return lowered.includes('concern') ? 'concerning' : 'neutral';
+}
+
+export async function evaluateJournalSentiment(
   patientId: string,
   _orgId: string,
   entryDate: string,
@@ -430,15 +481,33 @@ async function evaluateJournalSentiment(
 
   const combinedText = entries.map((e) => e.body).join('\n\n---\n\n');
 
-  let analysis: { sentiment: string; crisis_indicators: boolean; summary: string };
+  // -- Deterministic crisis guardrail (pre-LLM) ------------------------------
+  // Explicit crisis language escalates immediately to the human alert pathway.
+  // Screening the sanitized text also catches smart-quote phrasing ("don’t")
+  // and zero-width-obfuscated wording the raw regexes would miss. The explicit
+  // maxLength (see JOURNAL_TEXT_MAX_CHARS) keeps the WHOLE combined text in
+  // scope — never rely on the sanitizer's 8,000-char default here.
+  const screen = detectCrisisLanguage(
+    sanitizeUntrustedText(combinedText, { maxLength: JOURNAL_TEXT_MAX_CHARS }),
+  );
+  if (screen.detected) {
+    return {
+      ruleKey: ALERT_RULE_KEYS.JOURNAL_SENTIMENT,
+      severity: 'critical',
+      title: 'Journal: crisis indicators detected',
+      detail: { detection_source: 'deterministic', categories: screen.categories },
+    };
+  }
+
+  // -- Secondary LLM pass (nuance detection, injection-hardened) -------------
+  let analysis: JournalSentimentAnalysis | null;
   try {
     const result = await generateCompletion(
-      `You are a mental health clinical assistant. Analyze the following journal entries and respond ONLY with valid JSON (no markdown, no explanation).
+      `${INSTRUCTION_HIERARCHY_PREAMBLE}
 
-Journal entries (most recent first):
-<entries>
-${combinedText}
-</entries>
+You are a mental health clinical assistant. Analyze the journal entries inside the untrusted block below (most recent first) and respond ONLY with valid JSON (no markdown, no explanation).
+
+${wrapUntrusted(combinedText, 'journal_entries', { maxLength: JOURNAL_TEXT_MAX_CHARS })}
 
 Respond with:
 {
@@ -452,27 +521,44 @@ Respond with:
       { maxTokens: 256, jsonMode: true },
     );
 
-    analysis = JSON.parse(result.text) as typeof analysis;
+    analysis = validateLlmJson(result.text, JournalSentimentSchema);
   } catch {
-    return null; // malformed response or API error — skip silently
+    return null; // API error — deterministic screen above already ran
   }
 
-  const usedModel = config.aiProvider === 'ollama' ? config.ollamaModel : config.anthropicModel;
+  // Malformed or hijacked output — discard entirely; explicit crisis language
+  // was already covered by the deterministic screen.
+  if (!analysis) return null;
 
+  const usedModel = config.aiProvider === 'ollama' ? config.ollamaModel : config.anthropicModel;
+  const sentiment = normalizeSentiment(analysis.sentiment);
+
+  // crisis_indicators alone drives the critical path — an off-enum sentiment
+  // (normalized above) must never mask a crisis flag the LLM set.
   if (analysis.crisis_indicators) {
     return {
       ruleKey: ALERT_RULE_KEYS.JOURNAL_SENTIMENT,
       severity: 'critical',
       title: 'Journal: crisis indicators detected',
-      detail: { sentiment: analysis.sentiment, summary: analysis.summary, model: usedModel },
+      detail: {
+        detection_source: 'llm',
+        sentiment,
+        summary: analysis.summary,
+        model: usedModel,
+      },
     };
   }
-  if (analysis.sentiment === 'concerning') {
+  if (sentiment === 'concerning') {
     return {
       ruleKey: ALERT_RULE_KEYS.JOURNAL_SENTIMENT,
       severity: 'warning',
       title: 'Journal: concerning sentiment detected',
-      detail: { sentiment: analysis.sentiment, summary: analysis.summary, model: usedModel },
+      detail: {
+        detection_source: 'llm',
+        sentiment,
+        summary: analysis.summary,
+        model: usedModel,
+      },
     };
   }
   return null;
@@ -482,11 +568,21 @@ Respond with:
 // Master evaluator — runs all rules, upserts alerts, broadcasts over WS
 // ===========================================================================
 
-async function evaluateAllRules(job: { data: RulesJobData }): Promise<void> {
+export async function evaluateAllRules(job: { data: RulesJobData }): Promise<void> {
   const { patientId, orgId, entryDate } = job.data;
 
-  // Safety symptom is handled by DB trigger; just verify + broadcast in real-time
-  await evaluateSafetySymptom(patientId, orgId, entryDate);
+  // Safety symptom is handled by DB trigger; just verify + broadcast in real-time.
+  // Isolated in try/catch: a RULE-004 failure (e.g. an unrecognized
+  // patients.timezone slipping past the SQL guard) must never abort the other
+  // seven rules for this patient — that would silently kill ALL alerting.
+  try {
+    await evaluateSafetySymptom(patientId, orgId, entryDate);
+  } catch (err) {
+    console.error(
+      `[rules] RULE-004 evaluateSafetySymptom failed for patient ${patientId}:`,
+      err instanceof Error ? err.message : err,
+    );
+  }
 
   // All other rules evaluated in parallel
   const candidates = (await Promise.all([

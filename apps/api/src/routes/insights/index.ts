@@ -15,6 +15,10 @@ import {
   type AiInsightJobType,
 } from '../../workers/ai-insights-worker.js';
 import { generateChat, computeCostCents, type ChatMessage } from '../../services/llmClient.js';
+import {
+  INSTRUCTION_HIERARCHY_PREAMBLE,
+  sanitizeUntrustedText,
+} from '../../services/prompt-security.js';
 
 const InsightsQuerySchema = z.object({
   days: z.coerce.number().int().min(7).max(90).default(30),
@@ -603,9 +607,13 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       ORDER BY created_at ASC
     `;
 
-    // Build clinical context
+    // Build clinical context. Catalogue names can be patient-authored (custom
+    // triggers/symptoms/strategies) — sanitize before prompt interpolation (R5).
     const snapshot = await buildClinicalSnapshot(patientId, 30);
-    const systemPrompt = `${HIPAA_PREAMBLE}
+    const clean = (s: string) => sanitizeUntrustedText(s, { maxLength: 200 });
+    const systemPrompt = `${INSTRUCTION_HIERARCHY_PREAMBLE}
+
+${HIPAA_PREAMBLE}
 
 PATIENT CLINICAL CONTEXT (de-identified, ${snapshot.period_days}-day window):
 - Check-ins: ${snapshot.check_in_days}/${snapshot.period_days} days
@@ -614,9 +622,9 @@ PATIENT CLINICAL CONTEXT (de-identified, ${snapshot.period_days}-day window):
 - Sleep: avg ${snapshot.avg_sleep_hours ?? 'N/A'} hours/night
 - Medication adherence: ${snapshot.med_adherence_pct != null ? `${snapshot.med_adherence_pct}%` : 'N/A'}
 - Composite risk score: ${snapshot.risk_score ?? 'not computed'}/100
-- Top triggers: ${snapshot.top_triggers.join(', ') || 'none recorded'}
-- Top symptoms: ${snapshot.top_symptoms.join(', ') || 'none recorded'}
-- Helpful strategies: ${snapshot.top_strategies.join(', ') || 'none recorded'}
+- Top triggers: ${snapshot.top_triggers.map(clean).join(', ') || 'none recorded'}
+- Top symptoms: ${snapshot.top_symptoms.map(clean).join(', ') || 'none recorded'}
+- Helpful strategies: ${snapshot.top_strategies.map(clean).join(', ') || 'none recorded'}
 ${snapshot.recent_assessments.length > 0
   ? `- Recent assessments:\n${snapshot.recent_assessments.map((a) => `  • ${a.scale}: ${a.score} (${a.date})`).join('\n')}`
   : ''}

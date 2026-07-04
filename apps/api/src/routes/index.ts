@@ -10,6 +10,7 @@ import authOidcRoutes from './auth-oidc.js';
 import patientRoutes from './patients/index.js';
 import dailyEntryRoutes from './daily-entries/index.js';
 import journalRoutes from './journal/index.js';
+import messageRoutes from './messages/index.js';
 import alertRoutes from './alerts/index.js';
 import clinicianRoutes from './clinicians/index.js';
 import reportRoutes from './reports/index.js';
@@ -43,6 +44,8 @@ export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
       await api.register(patientRoutes, { prefix: '/patients' });
       await api.register(dailyEntryRoutes, { prefix: '/daily-entries' });
       await api.register(journalRoutes, { prefix: '/journal' });
+      // Phase 2 — Secure clinician↔patient messaging
+      await api.register(messageRoutes, { prefix: '/messages' });
       await api.register(alertRoutes, { prefix: '/alerts' });
       await api.register(clinicianRoutes, { prefix: '/clinicians' });
       await api.register(reportRoutes, { prefix: '/reports' });

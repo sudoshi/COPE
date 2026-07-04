@@ -6,13 +6,128 @@
 // =============================================================================
 
 import { Worker, Queue } from 'bullmq';
+import { readdir, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { sql } from '@cope/db';
 import { connection, rulesQueue, type RulesJobData } from './rules-engine.js';
 import { aiInsightsQueue, type AiInsightJobData } from './ai-insights-worker.js';
 import { omopExportQueue, type OmopExportJobData } from './omop-export-worker.js';
+import { objectExists, resolveObjectPath } from '../services/storage.js';
 import { config } from '../config.js';
 
 const SCHEDULER_QUEUE_NAME = 'cope-nightly';
+
+// ---------------------------------------------------------------------------
+// Report TTL cleanup (Phase 1.4)
+// ---------------------------------------------------------------------------
+
+const REPORTS_BUCKET = 'reports'; // report-generator.ts is this bucket's only writer
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Don't sweep files younger than this — a report may be mid-generation
+// (file written, DB row not yet marked ready).
+const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
+
+function reportTtlDays(): number {
+  const parsed = Number(process.env['REPORT_TTL_DAYS'] ?? '90');
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 90;
+}
+
+/** Derive the storage object path from a signed file_url (…/files/reports/<path>?…). */
+function objectPathFromFileUrl(fileUrl: string): string | null {
+  const match = /\/api\/v1\/files\/reports\/([^?]+)/.exec(fileUrl);
+  if (!match?.[1]) return null;
+  try {
+    return match[1].split('/').map(decodeURIComponent).join('/');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Delete clinical_reports rows older than REPORT_TTL_DAYS (default 90) that
+ * have a stored file — removing the underlying file from local storage first,
+ * so a file-removal failure leaves the row in place for a retry tomorrow.
+ * PHI-safe logging: ids and counts only.
+ */
+async function cleanupExpiredReports(): Promise<void> {
+  const ttlDays = reportTtlDays();
+  const stale = await sql<{ id: string; organisation_id: string; file_url: string | null }[]>`
+    SELECT id, organisation_id, file_url
+    FROM clinical_reports
+    WHERE file_url IS NOT NULL
+      AND created_at < NOW() - make_interval(days => ${ttlDays})
+  `;
+
+  let deletedRows = 0;
+  let deletedFiles = 0;
+  for (const report of stale) {
+    try {
+      // The object path is embedded in the signed URL; fall back to the
+      // conventional <orgId>/<reportId>.<ext> layout used by report-generator.
+      const candidates = new Set<string>();
+      const fromUrl = report.file_url ? objectPathFromFileUrl(report.file_url) : null;
+      if (fromUrl) candidates.add(fromUrl);
+      candidates.add(`${report.organisation_id}/${report.id}.pdf`);
+      candidates.add(`${report.organisation_id}/${report.id}.xml`);
+
+      for (const objectPath of candidates) {
+        if (!objectExists(REPORTS_BUCKET, objectPath)) continue;
+        await rm(resolveObjectPath(REPORTS_BUCKET, objectPath), { force: true });
+        deletedFiles++;
+      }
+
+      await sql`DELETE FROM clinical_reports WHERE id = ${report.id}`;
+      deletedRows++;
+    } catch (err) {
+      console.error(`[nightly] Report TTL cleanup failed for report ${report.id}:`, err);
+    }
+  }
+
+  console.info(
+    `[nightly] Report TTL cleanup (>${ttlDays}d): removed ${deletedRows}/${stale.length} ` +
+      `report row(s), ${deletedFiles} file(s)`,
+  );
+}
+
+/**
+ * Sweep report files that have no clinical_reports row (e.g. the row was
+ * deleted but the file removal failed, or a crashed generation left a file
+ * behind). Only touches UUID-named .pdf/.xml files inside the reports bucket
+ * that are older than the grace window.
+ */
+async function sweepOrphanedReportFiles(): Promise<void> {
+  let entries;
+  try {
+    const bucketRoot = resolveObjectPath(REPORTS_BUCKET, '');
+    entries = (await readdir(bucketRoot, { recursive: true, withFileTypes: true })).filter((e) =>
+      e.isFile(),
+    );
+  } catch {
+    return; // bucket directory does not exist yet — nothing to sweep
+  }
+
+  let removed = 0;
+  for (const entry of entries) {
+    const reportId = entry.name.replace(/\.(pdf|xml)$/i, '');
+    if (reportId === entry.name || !UUID_RE.test(reportId)) continue; // unknown layout — leave it
+
+    const fullPath = join(entry.parentPath, entry.name);
+    const fileStat = await stat(fullPath).catch(() => null);
+    if (!fileStat || Date.now() - fileStat.mtimeMs < ORPHAN_GRACE_MS) continue;
+
+    const rows = await sql<{ id: string }[]>`
+      SELECT id FROM clinical_reports WHERE id = ${reportId}
+    `;
+    if (rows.length === 0) {
+      await rm(fullPath, { force: true });
+      removed++;
+    }
+  }
+
+  if (removed > 0) {
+    console.info(`[nightly] Orphaned report sweep removed ${removed} file(s)`);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Snapshot generation
@@ -307,6 +422,19 @@ export function startNightlyScheduler(): Worker {
       } catch (err) {
         // Non-fatal — OMOP export failure doesn't block other nightly steps
         console.error('[nightly] OMOP export enqueue failed:', err);
+      }
+
+      // -----------------------------------------------------------------------
+      // Step 7: Report TTL cleanup + orphaned file sweep (Phase 1.4)
+      // Deletes clinical_reports rows (and their stored files) older than
+      // REPORT_TTL_DAYS (default 90), then sweeps report files with no DB row.
+      // -----------------------------------------------------------------------
+      try {
+        await cleanupExpiredReports();
+        await sweepOrphanedReportFiles();
+      } catch (err) {
+        // Non-fatal — retried on the next nightly tick
+        console.error('[nightly] Report TTL cleanup step failed:', err);
       }
     },
     { connection, concurrency: 1 },

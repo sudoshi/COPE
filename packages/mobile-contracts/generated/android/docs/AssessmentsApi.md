@@ -60,7 +60,7 @@ apiInstance.accessTokenProvider = { "" }
 
 <a id="apiV1AssessmentsPost"></a>
 # **apiV1AssessmentsPost**
-> ApiV1PatientsMeGet200Response apiV1AssessmentsPost(apiV1AssessmentsPostRequest)
+> ApiV1AssessmentsPost201Response apiV1AssessmentsPost(apiV1AssessmentsPostRequest)
 
 Submit a completed validated assessment scale
 
@@ -73,7 +73,7 @@ Submit a completed validated assessment scale
 val apiInstance = AssessmentsApi()
 val apiV1AssessmentsPostRequest : ApiV1AssessmentsPostRequest =  // ApiV1AssessmentsPostRequest | 
 try {
-    val result : ApiV1PatientsMeGet200Response = apiInstance.apiV1AssessmentsPost(apiV1AssessmentsPostRequest)
+    val result : ApiV1AssessmentsPost201Response = apiInstance.apiV1AssessmentsPost(apiV1AssessmentsPostRequest)
     println(result)
 } catch (e: ClientException) {
     println("4xx response calling AssessmentsApi#apiV1AssessmentsPost")
@@ -91,7 +91,7 @@ try {
 
 ### Return type
 
-[**ApiV1PatientsMeGet200Response**](ApiV1PatientsMeGet200Response.md)
+[**ApiV1AssessmentsPost201Response**](ApiV1AssessmentsPost201Response.md)
 
 ### Authorization
 
@@ -112,7 +112,7 @@ apiInstance.accessTokenProvider = { "" }
 
 <a id="apiV1AssessmentsScaleResponsesPost"></a>
 # **apiV1AssessmentsScaleResponsesPost**
-> ApiV1PatientsMeGet200Response apiV1AssessmentsScaleResponsesPost(scale, apiV1AssessmentsScaleResponsesPostRequest)
+> ApiV1AssessmentsPost201Response apiV1AssessmentsScaleResponsesPost(scale, apiV1AssessmentsScaleResponsesPostRequest)
 
 Submit a completed validated assessment scale using the scale path parameter
 
@@ -126,7 +126,7 @@ val apiInstance = AssessmentsApi()
 val scale : kotlin.String = scale_example // kotlin.String | 
 val apiV1AssessmentsScaleResponsesPostRequest : ApiV1AssessmentsScaleResponsesPostRequest =  // ApiV1AssessmentsScaleResponsesPostRequest | 
 try {
-    val result : ApiV1PatientsMeGet200Response = apiInstance.apiV1AssessmentsScaleResponsesPost(scale, apiV1AssessmentsScaleResponsesPostRequest)
+    val result : ApiV1AssessmentsPost201Response = apiInstance.apiV1AssessmentsScaleResponsesPost(scale, apiV1AssessmentsScaleResponsesPostRequest)
     println(result)
 } catch (e: ClientException) {
     println("4xx response calling AssessmentsApi#apiV1AssessmentsScaleResponsesPost")
@@ -145,7 +145,7 @@ try {
 
 ### Return type
 
-[**ApiV1PatientsMeGet200Response**](ApiV1PatientsMeGet200Response.md)
+[**ApiV1AssessmentsPost201Response**](ApiV1AssessmentsPost201Response.md)
 
 ### Authorization
 

@@ -81,6 +81,33 @@ export async function publishPatientStatusChange(
 }
 
 // ---------------------------------------------------------------------------
+// Secure-messaging fan-out (Phase 2)
+// ---------------------------------------------------------------------------
+
+/**
+ * Published on the org channel when a message is created.
+ * STRICTLY identifiers + timestamps — never body, subject, or any other PHI
+ * (plan guardrail 7: WebSocket frames must be safe to log and to fan out to
+ * every clinician connection in the org).
+ */
+export interface MessageCreatedEvent {
+  threadId: string;
+  messageId: string;
+  patientId: string;
+  senderType: string;
+  createdAt: string;
+}
+
+export async function publishMessageCreated(
+  orgId: string,
+  event: MessageCreatedEvent,
+): Promise<void> {
+  const pub = getPublisher();
+  const payload = JSON.stringify({ type: WS_EVENTS.MESSAGE_CREATED, data: event });
+  await pub.publish(`cope:alerts:${orgId}`, payload);
+}
+
+// ---------------------------------------------------------------------------
 // In-process connection registry
 // Maps orgId → Set of active WebSocket connections
 // ---------------------------------------------------------------------------

@@ -108,7 +108,7 @@ Name | Type | Description  | Notes
 
 # **apiV1AuthRefreshPost**
 ```swift
-    open class func apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest, completion: @escaping (_ data: ApiV1AuthRegisterPost201Response?, _ error: Error?) -> Void)
+    open class func apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: ApiV1AuthRefreshPostRequest, completion: @escaping (_ data: ApiV1AuthRefreshPost200Response?, _ error: Error?) -> Void)
 ```
 
 Rotate a refresh token and issue a new access token
@@ -141,7 +141,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**ApiV1AuthRegisterPost201Response**](ApiV1AuthRegisterPost201Response.md)
+[**ApiV1AuthRefreshPost200Response**](ApiV1AuthRefreshPost200Response.md)
 
 ### Authorization
 

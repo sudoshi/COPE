@@ -1,0 +1,53 @@
+{
+  "scale": "ASRM",
+  "spec_version": 1,
+  "cases": [
+    {
+      "name": "all_zero_low_probability",
+      "item_responses": { "q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0 },
+      "expected": { "total": 0, "band": "low_probability", "flags": { "positive_screen": false } }
+    },
+    {
+      "name": "mid_low_total_3",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 0, "q5": 0 },
+      "expected": { "total": 3, "band": "low_probability", "flags": { "positive_screen": false } }
+    },
+    {
+      "name": "low_probability_upper_bound_total_5",
+      "item_responses": { "q1": 4, "q2": 1, "q3": 0, "q4": 0, "q5": 0 },
+      "expected": { "total": 5, "band": "low_probability", "flags": { "positive_screen": false } }
+    },
+    {
+      "name": "high_probability_lower_bound_total_6_positive_screen",
+      "item_responses": { "q1": 4, "q2": 2, "q3": 0, "q4": 0, "q5": 0 },
+      "expected": { "total": 6, "band": "high_probability", "flags": { "positive_screen": true } }
+    },
+    {
+      "name": "all_max_high_probability_total_20",
+      "item_responses": { "q1": 4, "q2": 4, "q3": 4, "q4": 4, "q5": 4 },
+      "expected": { "total": 20, "band": "high_probability", "flags": { "positive_screen": true } }
+    }
+  ],
+  "invalid_cases": [
+    {
+      "name": "too_few_items_4",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1 },
+      "error": true
+    },
+    {
+      "name": "too_many_items_6",
+      "item_responses": { "q1": 1, "q2": 1, "q3": 1, "q4": 1, "q5": 1, "q6": 1 },
+      "error": true
+    },
+    {
+      "name": "item_above_range_q1_5",
+      "item_responses": { "q1": 5, "q2": 0, "q3": 0, "q4": 0, "q5": 0 },
+      "error": true
+    },
+    {
+      "name": "item_below_range_q2_negative",
+      "item_responses": { "q1": 0, "q2": -1, "q3": 0, "q4": 0, "q5": 0 },
+      "error": true
+    }
+  ]
+}
