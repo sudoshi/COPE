@@ -228,7 +228,10 @@ async function processOmopExport(job: Job<OmopExportJobData>): Promise<void> {
       const personId = personIdMap.get(dr.patient_id);
       if (!personId) continue;
       tsv.append('observation_period',
-        mapObservationPeriod(personId, dr.min_date, dr.max_date, 0) as unknown as Record<string, unknown>
+        // dr.patient_id drives the per-person date-shift offset (Safe Harbor)
+        mapObservationPeriod(
+          personId, dr.min_date, dr.max_date, 0, dr.patient_id,
+        ) as unknown as Record<string, unknown>
       );
     }
 

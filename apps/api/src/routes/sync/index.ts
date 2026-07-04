@@ -14,9 +14,8 @@ import { sql } from '@cope/db';
 import { MESSAGING } from '@cope/shared';
 import { auditLog } from '../../middleware/audit.js';
 import type { JwtPayload } from '../../plugins/auth.js';
-import { detectCrisisLanguage } from '../../services/crisis-language.js';
-import { encryptField, decryptField } from '../../services/field-encryption.js';
-import { publishAlert, publishMessageCreated } from '../../plugins/websocket.js';
+import { decryptField } from '../../services/field-encryption.js';
+import { deliverPatientMessage } from '../../services/message-delivery.js';
 import {
   syncPullRouteSchema,
   syncPushRouteSchema,
@@ -72,13 +71,6 @@ interface PushBody {
 // non-UUID client ids cannot be mapped server-side and are dropped.
 // ---------------------------------------------------------------------------
 const MESSAGING_MIN_SCHEMA_VERSION = 3;
-
-// PHI-free by design — mirrors routes/messages (title/body never carry content).
-const MSG_CRISIS_RULE_KEY = 'MSG-CRISIS';
-const MSG_CRISIS_ALERT_TITLE = 'Crisis language detected in a secure message';
-const MSG_CRISIS_ALERT_BODY =
-  'The crisis-language screen flagged a patient message. Open the message thread and ' +
-  'follow the crisis response protocol.';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -704,9 +696,10 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       //     authored; client updates to status/subject are ignored.
       //   * messages: append-only; client updates/deletes are ignored; the
       //     client_message_id (or the client row id) is the idempotency key so
-      //     replayed pushes never duplicate. Bodies are encrypted on write and
-      //     patient-authored plaintext is crisis-screened BEFORE encryption
-      //     (routing signal only — delivery is never blocked).
+      //     replayed pushes never duplicate. Delivery (crisis screen BEFORE
+      //     encryption — routing signal only, never a gate — encrypt, atomic
+      //     insert + alert, WS publish) is the shared pipeline in
+      //     services/message-delivery, mirroring the REST path.
       // -----------------------------------------------------------------------
       const pushedThreads = changes.message_threads?.created ?? [];
       const pushedMessages = changes.messages?.created ?? [];
@@ -755,6 +748,8 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
               droppedMessages += 1;
               continue;
             }
+            // Offline pushes cannot be rejected per-row (unlike REST's Zod
+            // 4xx), so oversize bodies are truncated to the shared cap.
             const body = rawBody.slice(0, MESSAGING.MESSAGE_BODY_MAX_CHARS);
 
             // Never trust the client's patient/thread pairing
@@ -771,90 +766,26 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
             const messageId = uuidOrNull(row.id);
             const clientMessageId = uuidOrNull(row.client_message_id) ?? messageId;
             const messageType = row.message_type === 'checkin_response' ? 'checkin_response' : 'text';
-            const crisis = detectCrisisLanguage(body);
-            const bodyEncrypted = await encryptField(thread.organisation_id, body);
 
-            // INSERT + last_message_at + (on crisis) clinical_alert are atomic:
-            // a crisis-flagged message must never persist without its alert
-            // (mirrors the REST path in routes/messages). WebSocket publishes
-            // stay OUTSIDE the transaction, fire-and-forget.
-            const txResult = await sql.begin(async (trx) => {
-              // postgres.js's TransactionSql type is Omit<Sql, ...>, which drops
-              // the tagged-template call signatures — runtime shape is identical.
-              const tx = trx as unknown as typeof sql;
-
-              // The client's UUID id is preserved as the primary key (mirrors
-              // the daily_entries convention). A replayed push can therefore
-              // conflict on EITHER the primary key OR the client_message_id
-              // idempotency index — the targetless ON CONFLICT treats both as
-              // an idempotent replay.
-              const [inserted] = await tx<{ id: string; created_at: string }[]>`
-                INSERT INTO messages (
-                  id, thread_id, sender_type, sender_id, message_type,
-                  body_encrypted, client_message_id, crisis_language_detected
-                ) VALUES (
-                  COALESCE(${messageId}::UUID, gen_random_uuid()),
-                  ${thread.id}::UUID, 'patient', ${patientId}::UUID, ${messageType},
-                  ${bodyEncrypted}, ${clientMessageId}, ${crisis.detected}
-                )
-                ON CONFLICT DO NOTHING
-                RETURNING id, created_at
-              `;
-              if (!inserted) return null; // idempotent replay — already delivered
-
-              await tx`
-                UPDATE message_threads
-                SET last_message_at = ${inserted.created_at}
-                WHERE id = ${thread.id}::UUID
-              `;
-
-              let alertId: string | null = null;
-              if (crisis.detected) {
-                const [alert] = await tx<{ id: string }[]>`
-                  INSERT INTO clinical_alerts (
-                    patient_id, organisation_id, alert_type, severity,
-                    title, body, source_table, source_id, rule_key, rule_context
-                  ) VALUES (
-                    ${patientId}::UUID, ${thread.organisation_id}::UUID, 'safety_flag', 'critical',
-                    ${MSG_CRISIS_ALERT_TITLE}, ${MSG_CRISIS_ALERT_BODY},
-                    'messages', ${inserted.id}::UUID, ${MSG_CRISIS_RULE_KEY},
-                    ${JSON.stringify({ categories: crisis.categories })}::JSONB
-                  )
-                  RETURNING id
-                `;
-                alertId = alert?.id ?? null;
-              }
-
-              return { messageId: inserted.id, createdAt: inserted.created_at, alertId };
+            // Shared delivery pipeline (services/message-delivery): the
+            // INSERT + last_message_at + (on crisis) clinical_alert are one
+            // transaction, WS publishes fire-and-forget outside it. The
+            // client's UUID id is preserved as the primary key (mirrors the
+            // daily_entries convention), so a replayed push conflicts on the
+            // PK or the client_message_id index — either way an idempotent
+            // no-op (already delivered).
+            await deliverPatientMessage({
+              threadId: thread.id,
+              orgId: thread.organisation_id,
+              patientId,
+              senderId: patientId,
+              senderType: 'patient',
+              body,
+              messageType,
+              clientMessageId,
+              preserveMessageId: messageId,
+              log: request.log,
             });
-            if (!txResult) continue; // idempotent replay — already delivered
-
-            if (txResult.alertId) {
-              try {
-                await publishAlert(patientId, thread.organisation_id, {
-                  alertId: txResult.alertId,
-                  severity: 'critical',
-                  title: MSG_CRISIS_ALERT_TITLE,
-                  ruleKey: MSG_CRISIS_RULE_KEY,
-                  patientId,
-                });
-              } catch (err) {
-                request.log.warn({ err }, '[sync] crisis alert WS publish failed');
-              }
-            }
-
-            try {
-              // STRICTLY identifiers + timestamps — no body/subject/PHI.
-              await publishMessageCreated(thread.organisation_id, {
-                threadId: thread.id,
-                messageId: txResult.messageId,
-                patientId,
-                senderType: 'patient',
-                createdAt: String(txResult.createdAt),
-              });
-            } catch (err) {
-              request.log.warn({ err }, '[sync] message WS publish failed');
-            }
           }
         } else {
           // No org row for this patient — nothing can be mapped.

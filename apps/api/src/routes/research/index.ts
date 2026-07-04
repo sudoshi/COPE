@@ -17,6 +17,10 @@
 //   Name, Geographic data < state, Dates < year, Phone, Fax, Email,
 //   SSN, MRN, Plan benef., Account, Certificate/license, URL, IP, Device IDs,
 //   Biometrics, Photo, Any other unique identifier.
+// Dates: entry months are emitted from per-person SHIFTED dates (±182-day
+// deterministic offset shared with the OMOP exporter — intervals preserved,
+// calendar positions not real). Free-text fields (e.g. primary_concern) are
+// excluded entirely: patient/clinician-authored text is a category-18 risk.
 //
 // Research exports are stored under STORAGE_DIR/research-exports/ on the local
 // filesystem.  Download URLs are HMAC-signed with 48-hour expiry.
@@ -33,6 +37,7 @@ import {
 } from '@cope/shared';
 import { omopExportQueue, type OmopExportJobData } from '../../workers/omop-export-worker.js';
 import { queryCohort, countCohort, captureCohortSnapshot } from '../../services/cohortQueryEngine.js';
+import { pseudonymise, dateShiftDays } from '../../services/omopExporter.js';
 import { connection } from '../../workers/rules-engine.js';
 import { createQueue } from '../../workers/queue-factory.js';
 
@@ -73,10 +78,12 @@ const DEFAULT_INCLUDE_FIELDS = [
   'age_band',            // '18-24', '25-34', etc. (not exact DOB)
   'gender',
   'state',               // US state only (no city/zip)
-  'entry_date_month',    // YYYY-MM (not exact date)
+  'entry_date_month',    // YYYY-MM of the per-person SHIFTED date (not real calendar)
   'mood', 'coping', 'sleep_hours', 'sleep_quality', 'exercise_minutes',
   'anxiety_score', 'mania_score', 'anhedonia_score', 'suicidal_ideation',
-  'risk_level', 'primary_concern',
+  'risk_level',
+  // primary_concern intentionally excluded (2026-07-04): free text is a
+  // category-18 identifier risk — same policy as OMOP journal notes.
 ];
 
 // ---------------------------------------------------------------------------
@@ -721,24 +728,47 @@ function ageBand(dob: string): string {
   return '65+';
 }
 
-function pseudonymise(patientId: string): string {
-  // Deterministic hash — same patient always gets the same pseudonym within an export
-  // Uses a simple XOR fold — production should use HMAC-SHA256 with a stored secret key
-  let h = 0x811c9dc5;
-  for (let i = 0; i < patientId.length; i++) {
-    h ^= patientId.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return `P${(h >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+// pseudonymise + dateShiftDays are shared with the OMOP exporter so a patient
+// carries the same pseudonym and the same date-shift offset across both
+// de-identified export families.
+
+/** YYYY-MM of the per-person shifted entry date (Safe Harbor category 3). */
+function shiftedMonth(patientId: string, isoDate: string): string {
+  const shifted = new Date(`${isoDate.slice(0, 10)}T00:00:00Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + dateShiftDays(patientId));
+  return shifted.toISOString().slice(0, 7);
 }
 
-interface PatientExportRow {
+/**
+ * Pure de-identification mapper for one export row. Exported for tests:
+ * output must contain no raw id, DOB, exact dates, or free text.
+ */
+export function deidentifyResearchRow(r: PatientExportRow) {
+  return {
+    pseudonym_id:      pseudonymise(r.id),
+    age_band:          ageBand(r.date_of_birth),
+    gender:            r.gender,
+    state:             r.state,
+    entry_date_month:  shiftedMonth(r.id, r.entry_date),
+    mood:              r.mood,
+    coping:            r.coping,
+    sleep_hours:       r.sleep_hours,
+    sleep_quality:     r.sleep_quality,
+    exercise_minutes:  r.exercise_minutes,
+    anxiety_score:     r.anxiety_score,
+    mania_score:       r.mania_score,
+    anhedonia_score:   r.anhedonia_score,
+    suicidal_ideation: r.suicidal_ideation,
+    risk_level:        r.risk_level,
+  };
+}
+
+export interface PatientExportRow {
   id: string;
   date_of_birth: string;
   gender: string | null;
   state: string | null;
   risk_level: string | null;
-  primary_concern: string | null;
   entry_date: string;
   mood: number | null;
   coping: number | null;
@@ -766,7 +796,7 @@ async function processResearchExport(job: Job<ResearchExportJobData>): Promise<v
     const rows = await sql<PatientExportRow[]>`
       SELECT
         p.id, p.date_of_birth, p.gender, NULL::TEXT AS state,
-        p.risk_level, p.primary_concern,
+        p.risk_level,
         de.entry_date,
         de.mood, de.coping,
         ROUND(sl.total_minutes::NUMERIC / 60, 2)::FLOAT8 AS sleep_hours,
@@ -788,25 +818,8 @@ async function processResearchExport(job: Job<ResearchExportJobData>): Promise<v
       ORDER BY de.entry_date ASC
     `;
 
-    // De-identify: remove 18 PHI fields, add pseudonym + age_band
-    const deidentified = rows.map((r) => ({
-      pseudonym_id:     pseudonymise(r.id),
-      age_band:         ageBand(r.date_of_birth),
-      gender:           r.gender,
-      state:            r.state,
-      entry_date_month: r.entry_date.slice(0, 7),  // YYYY-MM only
-      mood:             r.mood,
-      coping:           r.coping,
-      sleep_hours:      r.sleep_hours,
-      sleep_quality:    r.sleep_quality,
-      exercise_minutes: r.exercise_minutes,
-      anxiety_score:    r.anxiety_score,
-      mania_score:      r.mania_score,
-      anhedonia_score:  r.anhedonia_score,
-      suicidal_ideation: r.suicidal_ideation,
-      risk_level:       r.risk_level,
-      primary_concern:  r.primary_concern,
-    }));
+    // De-identify: pseudonym + age band, shifted month, no free text.
+    const deidentified = rows.map(deidentifyResearchRow);
 
     let fileBuffer: Buffer;
     let fileExt: string;

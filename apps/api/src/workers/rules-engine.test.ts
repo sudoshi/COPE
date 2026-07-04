@@ -360,20 +360,50 @@ describe('RULE-008 evaluateJournalSentiment', () => {
     mocks.config.anthropicBaaSigned = true;
   };
 
-  it('is gated off when aiInsightsEnabled is false (no DB, no LLM)', async () => {
+  it('AI gates OFF + crisis text → deterministic CRITICAL, LLM never called', async () => {
+    // The deterministic crisis screen is local regex (no LLM, no BAA) and must
+    // run regardless of the AI compliance gates — with AI disabled, journal
+    // crisis language still produces an alert.
     mocks.config.aiInsightsEnabled = false;
+    journalRoute("I can't take this anymore. I want to kill myself.");
+
+    const candidate = await evaluateJournalSentiment(PATIENT, ORG, DATE);
+
+    expect(mocks.generateCompletion).not.toHaveBeenCalled();
+    expect(candidate).toEqual({
+      ruleKey: ALERT_RULE_KEYS.JOURNAL_SENTIMENT,
+      severity: 'critical',
+      title: 'Journal: crisis indicators detected',
+      detail: { detection_source: 'deterministic', categories: ['active_si'] },
+    });
+  });
+
+  it('AI gates OFF + benign text → null, LLM never called', async () => {
+    mocks.config.aiInsightsEnabled = false;
+    journalRoute('An uneventful, okay day.');
 
     expect(await evaluateJournalSentiment(PATIENT, ORG, DATE)).toBeNull();
-    expect(mocks.sql).not.toHaveBeenCalled();
     expect(mocks.generateCompletion).not.toHaveBeenCalled();
   });
 
-  it('is gated off for the anthropic provider without a signed BAA', async () => {
+  it('anthropic without a signed BAA + crisis text → deterministic CRITICAL, LLM never called', async () => {
     mocks.config.aiInsightsEnabled = true;
     mocks.config.anthropicBaaSigned = false;
+    journalRoute('Some days I don’t want to live at all.');
+
+    const candidate = await evaluateJournalSentiment(PATIENT, ORG, DATE);
+
+    expect(mocks.generateCompletion).not.toHaveBeenCalled();
+    expect(candidate!.severity).toBe('critical');
+    expect(candidate!.detail['detection_source']).toBe('deterministic');
+  });
+
+  it('anthropic without a signed BAA + benign text → null, LLM never called', async () => {
+    mocks.config.aiInsightsEnabled = true;
+    mocks.config.anthropicBaaSigned = false;
+    journalRoute('An uneventful, okay day.');
 
     expect(await evaluateJournalSentiment(PATIENT, ORG, DATE)).toBeNull();
-    expect(mocks.sql).not.toHaveBeenCalled();
     expect(mocks.generateCompletion).not.toHaveBeenCalled();
   });
 

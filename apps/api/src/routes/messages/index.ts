@@ -21,7 +21,9 @@
 //   * Every PATIENT-authored message is screened by detectCrisisLanguage()
 //     BEFORE encryption. A hit routes (critical clinical_alert, rule MSG-CRISIS,
 //     WebSocket publish, 988/741741 resources in the response) — it never blocks
-//     delivery.
+//     delivery. The write pipeline itself (screen → encrypt → idempotent INSERT
+//     → alert → publish) lives in services/message-delivery, shared with the
+//     offline sync push.
 // =============================================================================
 
 import type { FastifyInstance } from 'fastify';
@@ -41,14 +43,14 @@ import type { JwtPayload } from '../../plugins/auth.js';
 import { auditLog } from '../../middleware/audit.js';
 import { detectCrisisLanguage, crisisResourcesPayload } from '../../services/crisis-language.js';
 import { encryptField, decryptField } from '../../services/field-encryption.js';
-import { publishAlert, publishMessageCreated } from '../../plugins/websocket.js';
-
-// PHI-free by design: alert title/body must never include message content.
-const CRISIS_ALERT_RULE_KEY = 'MSG-CRISIS';
-const CRISIS_ALERT_TITLE = 'Crisis language detected in a secure message';
-const CRISIS_ALERT_BODY =
-  'The crisis-language screen flagged a patient message. Open the message thread and ' +
-  'follow the crisis response protocol.';
+import {
+  deliverPatientMessage,
+  findReplayedMessage,
+  insertCrisisAlert,
+  publishMessageDelivered,
+  selectMessageColumns,
+  type MessageRow,
+} from '../../services/message-delivery.js';
 
 // ---------------------------------------------------------------------------
 // Row shapes
@@ -71,20 +73,6 @@ interface ThreadRow {
 interface ThreadListRow extends ThreadRow {
   message_count: number;
   unread_count: number;
-}
-
-interface MessageRow {
-  id: string;
-  thread_id: string;
-  sender_type: string;
-  sender_id: string | null;
-  message_type: string;
-  body_encrypted: string;
-  structured_data: Record<string, unknown> | null;
-  client_message_id: string | null;
-  supersedes_message_id: string | null;
-  crisis_language_detected: boolean;
-  created_at: string;
 }
 
 /** Attaches the response-time-expectation contract to every thread payload. */
@@ -163,64 +151,6 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
     return thread ?? null;
   }
 
-  /**
-   * Crisis routing (Phase 2.4) inside the write transaction: flags the message,
-   * inserts a PHI-free critical clinical_alert. Returns the alert id for the
-   * post-commit WebSocket publish.
-   */
-  async function insertCrisisAlert(
-    tx: typeof sql,
-    patientId: string,
-    orgId: string,
-    messageId: string,
-    categories: string[],
-  ): Promise<string | null> {
-    const [alert] = await tx<{ id: string }[]>`
-      INSERT INTO clinical_alerts (
-        patient_id, organisation_id, alert_type, severity,
-        title, body, source_table, source_id, rule_key, rule_context
-      ) VALUES (
-        ${patientId}::UUID, ${orgId}::UUID, 'safety_flag', 'critical',
-        ${CRISIS_ALERT_TITLE}, ${CRISIS_ALERT_BODY},
-        'messages', ${messageId}::UUID, ${CRISIS_ALERT_RULE_KEY},
-        ${JSON.stringify({ categories })}::JSONB
-      )
-      RETURNING id
-    `;
-    return alert?.id ?? null;
-  }
-
-  /** Publishes crisis alert + message-created events; never blocks delivery. */
-  async function publishAfterCommit(
-    log: FastifyInstance['log'],
-    thread: { id: string; organisation_id: string; patient_id: string },
-    message: { id: string; created_at: string },
-    senderType: string,
-    alertId: string | null,
-  ): Promise<void> {
-    try {
-      if (alertId) {
-        await publishAlert(thread.patient_id, thread.organisation_id, {
-          alertId,
-          severity: 'critical',
-          title: CRISIS_ALERT_TITLE,
-          ruleKey: CRISIS_ALERT_RULE_KEY,
-          patientId: thread.patient_id,
-        });
-      }
-      // STRICTLY identifiers + timestamps — no body/subject/PHI (guardrail 7).
-      await publishMessageCreated(thread.organisation_id, {
-        threadId: thread.id,
-        messageId: message.id,
-        patientId: thread.patient_id,
-        senderType,
-        createdAt: String(message.created_at),
-      });
-    } catch (err) {
-      log.warn({ err }, '[messages] WebSocket publish failed (message already delivered)');
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // GET /messages — list threads for the caller
   // ---------------------------------------------------------------------------
@@ -234,173 +164,81 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       const offset = (filter.page - 1) * limit;
       const readerType = user.role === 'patient' ? 'patient' : 'clinician';
       const status = filter.status ?? null;
+      const admin = user.role === 'patient' ? false : await isAdminUser(user);
+      const patientFilter = filter.patient_id ?? null;
 
-      let threads: ThreadListRow[];
-      let total: number;
+      // The page and count queries below are built from three composable
+      // fragments so the three visibility scopes (patient / admin / care-team
+      // clinician) share ONE query shape. Factories (not shared instances)
+      // keep each interpolation independent.
 
-      if (user.role === 'patient') {
-        threads = await sql<ThreadListRow[]>`
-          SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
-                 t.created_by_id, t.response_expectation_hours, t.last_message_at, t.created_at,
-                 t.updated_at,
-                 (SELECT COUNT(*)::INT FROM messages m WHERE m.thread_id = t.id) AS message_count,
-                 u.unread_count
-          FROM message_threads t
-          CROSS JOIN LATERAL (
-            SELECT COUNT(*)::INT AS unread_count
-            FROM messages m
+      /** Care-team join — only non-admin clinicians are membership-scoped. */
+      const scopeJoin = () =>
+        user.role !== 'patient' && !admin
+          ? sql`
+            JOIN care_team_members ctm
+              ON ctm.patient_id = t.patient_id
+             AND ctm.clinician_id = ${user.sub}::UUID
+             AND ctm.unassigned_at IS NULL`
+          : sql``;
+
+      /** Per-role WHERE: patients see own threads; clinicians org threads. */
+      const scopeWhere = () =>
+        user.role === 'patient'
+          ? sql`t.patient_id = ${user.sub}::UUID`
+          : sql`t.organisation_id = ${user.org_id}::UUID
+              AND (${patientFilter}::UUID IS NULL OR t.patient_id = ${patientFilter}::UUID)`;
+
+      /**
+       * Unread predicate for one thread (alias t) and this reader: messages
+       * authored by someone else, created after the reader's high-water-mark
+       * receipt. Shared by the page query's LATERAL count and the count
+       * query's EXISTS — the two MUST stay in lockstep, or total/has_next lie
+       * under unread_only and clients page forever.
+       */
+      const unreadPredicate = () => sql`
+        NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
+        AND m.created_at > COALESCE((
+          SELECT m2.created_at
+          FROM message_read_receipts r
+          JOIN messages m2 ON m2.id = r.last_read_message_id
+          WHERE r.thread_id = t.id
+            AND r.reader_type = ${readerType}
+            AND r.reader_id = ${user.sub}::UUID
+        ), 'epoch'::TIMESTAMPTZ)`;
+
+      const threads = await sql<ThreadListRow[]>`
+        SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
+               t.created_by_id, t.response_expectation_hours, t.last_message_at, t.created_at,
+               t.updated_at,
+               (SELECT COUNT(*)::INT FROM messages m WHERE m.thread_id = t.id) AS message_count,
+               u.unread_count
+        FROM message_threads t
+        ${scopeJoin()}
+        CROSS JOIN LATERAL (
+          SELECT COUNT(*)::INT AS unread_count
+          FROM messages m
+          WHERE m.thread_id = t.id
+            AND ${unreadPredicate()}
+        ) u
+        WHERE ${scopeWhere()}
+          AND (${status}::TEXT IS NULL OR t.status = ${status})
+          AND (${filter.unread_only}::BOOLEAN = FALSE OR u.unread_count > 0)
+        ORDER BY t.last_message_at DESC NULLS LAST, t.created_at DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `;
+      const [countRow] = await sql<{ count: string }[]>`
+        SELECT COUNT(*) AS count FROM message_threads t
+        ${scopeJoin()}
+        WHERE ${scopeWhere()}
+          AND (${status}::TEXT IS NULL OR t.status = ${status})
+          AND (${filter.unread_only}::BOOLEAN = FALSE OR EXISTS (
+            SELECT 1 FROM messages m
             WHERE m.thread_id = t.id
-              AND NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
-              AND m.created_at > COALESCE((
-                SELECT m2.created_at
-                FROM message_read_receipts r
-                JOIN messages m2 ON m2.id = r.last_read_message_id
-                WHERE r.thread_id = t.id
-                  AND r.reader_type = ${readerType}
-                  AND r.reader_id = ${user.sub}::UUID
-              ), 'epoch'::TIMESTAMPTZ)
-          ) u
-          WHERE t.patient_id = ${user.sub}::UUID
-            AND (${status}::TEXT IS NULL OR t.status = ${status})
-            AND (${filter.unread_only}::BOOLEAN = FALSE OR u.unread_count > 0)
-          ORDER BY t.last_message_at DESC NULLS LAST, t.created_at DESC
-          LIMIT ${limit} OFFSET ${offset}
-        `;
-        // The count must apply the same unread predicate as the page query,
-        // or total/has_next lie under unread_only and clients page forever.
-        const [countRow] = await sql<{ count: string }[]>`
-          SELECT COUNT(*) AS count FROM message_threads t
-          WHERE t.patient_id = ${user.sub}::UUID
-            AND (${status}::TEXT IS NULL OR t.status = ${status})
-            AND (${filter.unread_only}::BOOLEAN = FALSE OR EXISTS (
-              SELECT 1 FROM messages m
-              WHERE m.thread_id = t.id
-                AND NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
-                AND m.created_at > COALESCE((
-                  SELECT m2.created_at
-                  FROM message_read_receipts r
-                  JOIN messages m2 ON m2.id = r.last_read_message_id
-                  WHERE r.thread_id = t.id
-                    AND r.reader_type = ${readerType}
-                    AND r.reader_id = ${user.sub}::UUID
-                ), 'epoch'::TIMESTAMPTZ)
-            ))
-        `;
-        total = Number(countRow?.count ?? 0);
-      } else {
-        const admin = await isAdminUser(user);
-        const patientFilter = filter.patient_id ?? null;
-
-        if (admin) {
-          threads = await sql<ThreadListRow[]>`
-            SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
-                   t.created_by_id, t.response_expectation_hours, t.last_message_at, t.created_at,
-                   t.updated_at,
-                   (SELECT COUNT(*)::INT FROM messages m WHERE m.thread_id = t.id) AS message_count,
-                   u.unread_count
-            FROM message_threads t
-            CROSS JOIN LATERAL (
-              SELECT COUNT(*)::INT AS unread_count
-              FROM messages m
-              WHERE m.thread_id = t.id
-                AND NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
-                AND m.created_at > COALESCE((
-                  SELECT m2.created_at
-                  FROM message_read_receipts r
-                  JOIN messages m2 ON m2.id = r.last_read_message_id
-                  WHERE r.thread_id = t.id
-                    AND r.reader_type = ${readerType}
-                    AND r.reader_id = ${user.sub}::UUID
-                ), 'epoch'::TIMESTAMPTZ)
-            ) u
-            WHERE t.organisation_id = ${user.org_id}::UUID
-              AND (${patientFilter}::UUID IS NULL OR t.patient_id = ${patientFilter}::UUID)
-              AND (${status}::TEXT IS NULL OR t.status = ${status})
-              AND (${filter.unread_only}::BOOLEAN = FALSE OR u.unread_count > 0)
-            ORDER BY t.last_message_at DESC NULLS LAST, t.created_at DESC
-            LIMIT ${limit} OFFSET ${offset}
-          `;
-          // Same unread predicate as the page query (see patient branch note).
-          const [countRow] = await sql<{ count: string }[]>`
-            SELECT COUNT(*) AS count FROM message_threads t
-            WHERE t.organisation_id = ${user.org_id}::UUID
-              AND (${patientFilter}::UUID IS NULL OR t.patient_id = ${patientFilter}::UUID)
-              AND (${status}::TEXT IS NULL OR t.status = ${status})
-              AND (${filter.unread_only}::BOOLEAN = FALSE OR EXISTS (
-                SELECT 1 FROM messages m
-                WHERE m.thread_id = t.id
-                  AND NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
-                  AND m.created_at > COALESCE((
-                    SELECT m2.created_at
-                    FROM message_read_receipts r
-                    JOIN messages m2 ON m2.id = r.last_read_message_id
-                    WHERE r.thread_id = t.id
-                      AND r.reader_type = ${readerType}
-                      AND r.reader_id = ${user.sub}::UUID
-                  ), 'epoch'::TIMESTAMPTZ)
-              ))
-          `;
-          total = Number(countRow?.count ?? 0);
-        } else {
-          threads = await sql<ThreadListRow[]>`
-            SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
-                   t.created_by_id, t.response_expectation_hours, t.last_message_at, t.created_at,
-                   t.updated_at,
-                   (SELECT COUNT(*)::INT FROM messages m WHERE m.thread_id = t.id) AS message_count,
-                   u.unread_count
-            FROM message_threads t
-            JOIN care_team_members ctm
-              ON ctm.patient_id = t.patient_id
-             AND ctm.clinician_id = ${user.sub}::UUID
-             AND ctm.unassigned_at IS NULL
-            CROSS JOIN LATERAL (
-              SELECT COUNT(*)::INT AS unread_count
-              FROM messages m
-              WHERE m.thread_id = t.id
-                AND NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
-                AND m.created_at > COALESCE((
-                  SELECT m2.created_at
-                  FROM message_read_receipts r
-                  JOIN messages m2 ON m2.id = r.last_read_message_id
-                  WHERE r.thread_id = t.id
-                    AND r.reader_type = ${readerType}
-                    AND r.reader_id = ${user.sub}::UUID
-                ), 'epoch'::TIMESTAMPTZ)
-            ) u
-            WHERE t.organisation_id = ${user.org_id}::UUID
-              AND (${patientFilter}::UUID IS NULL OR t.patient_id = ${patientFilter}::UUID)
-              AND (${status}::TEXT IS NULL OR t.status = ${status})
-              AND (${filter.unread_only}::BOOLEAN = FALSE OR u.unread_count > 0)
-            ORDER BY t.last_message_at DESC NULLS LAST, t.created_at DESC
-            LIMIT ${limit} OFFSET ${offset}
-          `;
-          // Same unread predicate as the page query (see patient branch note).
-          const [countRow] = await sql<{ count: string }[]>`
-            SELECT COUNT(*) AS count FROM message_threads t
-            JOIN care_team_members ctm
-              ON ctm.patient_id = t.patient_id
-             AND ctm.clinician_id = ${user.sub}::UUID
-             AND ctm.unassigned_at IS NULL
-            WHERE t.organisation_id = ${user.org_id}::UUID
-              AND (${patientFilter}::UUID IS NULL OR t.patient_id = ${patientFilter}::UUID)
-              AND (${status}::TEXT IS NULL OR t.status = ${status})
-              AND (${filter.unread_only}::BOOLEAN = FALSE OR EXISTS (
-                SELECT 1 FROM messages m
-                WHERE m.thread_id = t.id
-                  AND NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
-                  AND m.created_at > COALESCE((
-                    SELECT m2.created_at
-                    FROM message_read_receipts r
-                    JOIN messages m2 ON m2.id = r.last_read_message_id
-                    WHERE r.thread_id = t.id
-                      AND r.reader_type = ${readerType}
-                      AND r.reader_id = ${user.sub}::UUID
-                  ), 'epoch'::TIMESTAMPTZ)
-              ))
-          `;
-          total = Number(countRow?.count ?? 0);
-        }
-      }
+              AND ${unreadPredicate()}
+          ))
+      `;
+      const total = Number(countRow?.count ?? 0);
 
       // Disclosure accounting: patients audit as themselves; clinicians/admins
       // audit the filtered patient when one is given, otherwise NO patient_id
@@ -532,9 +370,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
             ${bodyEncrypted}, ${structuredJson}::JSONB, ${input.client_message_id ?? null},
             ${crisis.detected}
           )
-          RETURNING id, thread_id, sender_type, sender_id, message_type, body_encrypted,
-                    structured_data, client_message_id, supersedes_message_id,
-                    crisis_language_detected, created_at
+          RETURNING ${selectMessageColumns()}
         `;
         if (!message) throw new Error('Failed to create first message');
 
@@ -545,9 +381,15 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         return { thread, message, alertId };
       });
 
-      await publishAfterCommit(
-        fastify.log, result.thread, result.message, senderType, result.alertId,
-      );
+      await publishMessageDelivered(fastify.log, {
+        threadId: result.thread.id,
+        orgId: result.thread.organisation_id,
+        patientId: result.thread.patient_id,
+        senderType,
+        messageId: result.message.id,
+        createdAt: String(result.message.created_at),
+        alertId: result.alertId,
+      });
       await request.auditMutation('create', patientId, 'message_threads', result.thread.id);
 
       const { body_encrypted: _ct, ...messageRest } = result.message;
@@ -588,9 +430,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       // The page, receipts, and count queries are independent — run in parallel.
       const [rows, receipts, countRows] = await Promise.all([
         sql<MessageRow[]>`
-          SELECT id, thread_id, sender_type, sender_id, message_type, body_encrypted,
-                 structured_data, client_message_id, supersedes_message_id,
-                 crisis_language_detected, created_at
+          SELECT ${selectMessageColumns()}
           FROM messages
           WHERE thread_id = ${threadId}::UUID
           ORDER BY created_at ASC, id ASC
@@ -655,16 +495,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       // message with 200 — never a duplicate (checked before the status gate so
       // replays of already-delivered messages stay idempotent post-close).
       if (input.client_message_id) {
-        const [existing] = await sql<MessageRow[]>`
-          SELECT id, thread_id, sender_type, sender_id, message_type, body_encrypted,
-                 structured_data, client_message_id, supersedes_message_id,
-                 crisis_language_detected, created_at
-          FROM messages
-          WHERE thread_id = ${threadId}::UUID
-            AND sender_id = ${user.sub}::UUID
-            AND client_message_id = ${input.client_message_id}::UUID
-          LIMIT 1
-        `;
+        const existing = await findReplayedMessage(threadId, user.sub, input.client_message_id);
         if (existing) {
           return reply.send({
             success: true,
@@ -686,74 +517,37 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         });
       }
 
-      // Crisis screen on the PLAINTEXT before encryption (patient-authored only)
-      const crisis =
-        senderType === 'patient'
-          ? detectCrisisLanguage(input.body)
-          : { detected: false, categories: [] };
-
-      const bodyEncrypted = await encryptField(thread.organisation_id, input.body);
-      const structuredJson = input.structured_data ? JSON.stringify(input.structured_data) : null;
-
-      const result = await sql.begin(async (trx) => {
-        // See note above: TransactionSql's typing drops the call signatures.
-        const tx = trx as unknown as typeof sql;
-        const [message] = await tx<MessageRow[]>`
-          INSERT INTO messages (
-            thread_id, sender_type, sender_id, message_type,
-            body_encrypted, structured_data, client_message_id, crisis_language_detected
-          ) VALUES (
-            ${threadId}::UUID, ${senderType}, ${user.sub}::UUID, ${messageType},
-            ${bodyEncrypted}, ${structuredJson}::JSONB, ${input.client_message_id ?? null},
-            ${crisis.detected}
-          )
-          ON CONFLICT (thread_id, sender_id, client_message_id)
-            WHERE client_message_id IS NOT NULL
-            DO NOTHING
-          RETURNING id, thread_id, sender_type, sender_id, message_type, body_encrypted,
-                    structured_data, client_message_id, supersedes_message_id,
-                    crisis_language_detected, created_at
-        `;
-        if (!message) return { replay: true as const };
-
-        await tx`
-          UPDATE message_threads
-          SET last_message_at = ${message.created_at}
-          WHERE id = ${threadId}::UUID
-        `;
-
-        const alertId = crisis.detected
-          ? await insertCrisisAlert(
-              tx, thread.patient_id, thread.organisation_id, message.id, crisis.categories,
-            )
-          : null;
-
-        return { replay: false as const, message, alertId };
+      // Shared delivery pipeline (services/message-delivery): crisis screen →
+      // encrypt → idempotent INSERT → last_message_at → atomic crisis alert →
+      // fire-and-forget WS publishes. Oversize bodies were already rejected by
+      // PostMessageSchema above.
+      const result = await deliverPatientMessage({
+        threadId,
+        orgId: thread.organisation_id,
+        patientId: thread.patient_id,
+        senderId: user.sub,
+        senderType,
+        body: input.body,
+        messageType,
+        clientMessageId: input.client_message_id ?? null,
+        structuredData: input.structured_data ?? null,
+        log: fastify.log,
       });
 
       // Lost a concurrent idempotency race — return the winner's row.
-      if (result.replay) {
-        const [existing] = await sql<MessageRow[]>`
-          SELECT id, thread_id, sender_type, sender_id, message_type, body_encrypted,
-                 structured_data, client_message_id, supersedes_message_id,
-                 crisis_language_detected, created_at
-          FROM messages
-          WHERE thread_id = ${threadId}::UUID
-            AND sender_id = ${user.sub}::UUID
-            AND client_message_id = ${input.client_message_id ?? null}::UUID
-          LIMIT 1
-        `;
-        if (!existing) throw new Error('Idempotent insert returned no row and no existing row');
+      if (result.replayed) {
+        if (!result.message) {
+          throw new Error('Idempotent insert returned no row and no existing row');
+        }
         return reply.send({
           success: true,
           data: {
-            message: await presentMessage(thread.organisation_id, existing),
+            message: await presentMessage(thread.organisation_id, result.message),
             idempotent_replay: true,
           },
         });
       }
 
-      await publishAfterCommit(fastify.log, thread, result.message, senderType, result.alertId);
       await request.auditMutation('create', thread.patient_id, 'messages', result.message.id);
 
       const { body_encrypted: _ct, ...messageRest } = result.message;
@@ -762,7 +556,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         data: {
           message: { ...messageRest, body: input.body },
           // Guardrail: 988/741741 resources surface immediately on detection.
-          ...(crisis.detected ? { crisis_resources: crisisResourcesPayload() } : {}),
+          ...(result.crisis.detected ? { crisis_resources: crisisResourcesPayload() } : {}),
         },
       });
     },
@@ -838,18 +632,21 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         });
       }
 
-      const thread = await fetchThreadScoped(user, threadId);
-      if (!thread) {
-        return reply.status(404).send({
-          success: false,
-          error: { code: 'NOT_FOUND', message: 'Thread not found' },
-        });
-      }
-
+      // ONE scoped UPDATE: the write itself enforces visibility (org for
+      // admins, care-team membership for clinicians), so a thread outside the
+      // caller's scope is indistinguishable from a missing one — zero rows is
+      // the single 404 path.
+      const admin = await isAdminUser(user);
       const [updated] = await sql<ThreadRow[]>`
-        UPDATE message_threads
-        SET status = ${input.status}, updated_at = NOW()
+        UPDATE message_threads SET status = ${input.status}, updated_at = NOW()
         WHERE id = ${threadId}::UUID
+          AND organisation_id = ${user.org_id}::UUID
+          AND (${admin}::BOOLEAN OR EXISTS (
+            SELECT 1 FROM care_team_members ctm
+            WHERE ctm.patient_id = message_threads.patient_id
+              AND ctm.clinician_id = ${user.sub}::UUID
+              AND ctm.unassigned_at IS NULL
+          ))
         RETURNING id, organisation_id, patient_id, subject, status, created_by_type,
                   created_by_id, response_expectation_hours, last_message_at, created_at,
                   updated_at
@@ -861,7 +658,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         });
       }
 
-      await request.auditMutation('update', thread.patient_id, 'message_threads', threadId);
+      await request.auditMutation('update', updated.patient_id, 'message_threads', threadId);
 
       return reply.send({ success: true, data: presentThread(updated) });
     },

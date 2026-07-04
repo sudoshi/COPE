@@ -12,9 +12,16 @@
 //   - no direct identifiers (name, email, phone, address) in any output
 //   - birth date reduced to year only; ages > 89 aggregated to a 90+ band
 //   - journal free text is withheld (NOTE rows carry metadata only)
-// KNOWN LIMITATION: clinical service dates are retained at day precision, so
-// this export is a LIMITED DATA SET (requires a DUA) until date-shifting
-// lands — tracked in docs/quality/TRACEABILITY.md.
+//   - service dates are SHIFTED (Safe Harbor category 3): every date/datetime
+//     in every table moves by a per-person deterministic offset of ±182 days,
+//     derived via dateShiftDays() from the raw patient uuid (which never
+//     leaves) using the same FNV-1a primitive as pseudonymise(). One person's
+//     records all shift by the SAME offset, so intervals between that
+//     person's events are preserved (the research-validity property);
+//     different persons shift by different offsets. year_of_birth is NOT
+//     shifted (already reduced to year only, above).
+//     ⚠ Data users: exported dates are shifted, not real — absolute calendar
+//     dates must never be interpreted as true service dates.
 // =============================================================================
 
 import {
@@ -328,17 +335,37 @@ export function makeOmopId(personId: number, tableOffset: number, sequence: numb
 // Pseudonymisation (FNV-1a hash — same as research exports)
 // ---------------------------------------------------------------------------
 
-export function pseudonymise(patientId: string): string {
+function fnv1a(input: string): number {
   let h = 0x811c9dc5;
-  for (let i = 0; i < patientId.length; i++) {
-    h ^= patientId.charCodeAt(i);
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  return `P${(h >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
+  return h >>> 0;
+}
+
+export function pseudonymise(patientId: string): string {
+  return `P${fnv1a(patientId).toString(16).toUpperCase().padStart(8, '0')}`;
 }
 
 // ---------------------------------------------------------------------------
-// Date helpers
+// Date shifting (Safe Harbor category 3)
+// ---------------------------------------------------------------------------
+
+/**
+ * Deterministic per-person date-shift offset in days, in [-182, +182].
+ * Derived from the RAW patient uuid (never exported) via the same FNV-1a
+ * primitive as pseudonymise(), salted with ':dateshift' so the offset cannot
+ * be recovered from the exported pseudonym. Stable across export runs, so
+ * incremental exports stay consistent with prior full exports.
+ */
+export function dateShiftDays(patientId: string): number {
+  return (fnv1a(`${patientId}:dateshift`) % 365) - 182;
+}
+
+// ---------------------------------------------------------------------------
+// Date helpers — every exported service date/datetime goes through the
+// shifted variants; the unshifted formatters are internal building blocks.
 // ---------------------------------------------------------------------------
 
 function toDateStr(d: string | Date): string {
@@ -351,6 +378,22 @@ function toDateTimeStr(d: string | Date): string {
     return d.includes('T') ? d.slice(0, 19) : `${d}T00:00:00`;
   }
   return d.toISOString().slice(0, 19);
+}
+
+/** Adds `offsetDays` to a 'YYYY-MM-DD' string using UTC arithmetic (no TZ drift). */
+function addDaysUtc(dateOnly: string, offsetDays: number): string {
+  const [y, m, d] = dateOnly.split('-').map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + offsetDays)).toISOString().slice(0, 10);
+}
+
+function toShiftedDateStr(d: string | Date, offsetDays: number): string {
+  return addDaysUtc(toDateStr(d), offsetDays);
+}
+
+/** Shifts the DATE portion by `offsetDays`; time-of-day is preserved. */
+function toShiftedDateTimeStr(d: string | Date, offsetDays: number): string {
+  const dt = toDateTimeStr(d);
+  return addDaysUtc(dt.slice(0, 10), offsetDays) + dt.slice(10);
 }
 
 // ---------------------------------------------------------------------------
@@ -405,12 +448,14 @@ export function mapObservationPeriod(
   earliestDate: string,
   latestDate: string,
   seqId: number,
+  patientId: string,
 ): OmopObservationPeriod {
+  const shift = dateShiftDays(patientId);
   return {
     observation_period_id:           makeOmopId(personId, TABLE_OFFSETS.observation_period, seqId),
     person_id:                       personId,
-    observation_period_start_date:   toDateStr(earliestDate),
-    observation_period_end_date:     toDateStr(latestDate),
+    observation_period_start_date:   toShiftedDateStr(earliestDate, shift),
+    observation_period_end_date:     toShiftedDateStr(latestDate, shift),
     period_type_concept_id:          TYPE_CONCEPTS.period_from_ehr,
   };
 }
@@ -431,6 +476,7 @@ export function mapDailyEntryMeasurements(
   baseSeqId: number,
 ): OmopMeasurement[] {
   const results: OmopMeasurement[] = [];
+  const shift = dateShiftDays(entry.patient_id);
   let seq = 0;
 
   for (const field of DAILY_NUMERIC_FIELDS) {
@@ -445,8 +491,8 @@ export function mapDailyEntryMeasurements(
       measurement_id:              makeOmopId(personId, TABLE_OFFSETS.measurement, baseSeqId + seq),
       person_id:                   personId,
       measurement_concept_id:      concept.concept_id,
-      measurement_date:            toDateStr(entry.entry_date),
-      measurement_datetime:        toDateTimeStr(entry.entry_date),
+      measurement_date:            toShiftedDateStr(entry.entry_date, shift),
+      measurement_datetime:        toShiftedDateTimeStr(entry.entry_date, shift),
       measurement_time:            '',
       measurement_type_concept_id: TYPE_CONCEPTS.patient_self_report,
       operator_concept_id:         0,
@@ -484,13 +530,14 @@ export function mapAssessmentMeasurement(
   const concept = ASSESSMENT_CONCEPTS[assessment.scale] ?? {
     concept_id: 0, loinc_code: '', concept_name: assessment.scale,
   };
+  const shift = dateShiftDays(assessment.patient_id);
 
   return {
     measurement_id:              makeOmopId(personId, TABLE_OFFSETS.measurement, seqId),
     person_id:                   personId,
     measurement_concept_id:      concept.concept_id,
-    measurement_date:            toDateStr(assessment.completed_at),
-    measurement_datetime:        toDateTimeStr(assessment.completed_at),
+    measurement_date:            toShiftedDateStr(assessment.completed_at, shift),
+    measurement_datetime:        toShiftedDateTimeStr(assessment.completed_at, shift),
     measurement_time:            '',
     measurement_type_concept_id: TYPE_CONCEPTS.patient_self_report,
     operator_concept_id:         0,
@@ -526,6 +573,7 @@ export function mapDailyEntryObservations(
   baseSeqId: number,
 ): OmopObservation[] {
   const results: OmopObservation[] = [];
+  const shift = dateShiftDays(entry.patient_id);
   let seq = 0;
 
   for (const field of OBSERVATION_FIELDS) {
@@ -544,8 +592,8 @@ export function mapDailyEntryObservations(
       observation_id:              makeOmopId(personId, TABLE_OFFSETS.observation, baseSeqId + seq),
       person_id:                   personId,
       observation_concept_id:      concept.concept_id,
-      observation_date:            toDateStr(entry.entry_date),
-      observation_datetime:        toDateTimeStr(entry.entry_date),
+      observation_date:            toShiftedDateStr(entry.entry_date, shift),
+      observation_datetime:        toShiftedDateTimeStr(entry.entry_date, shift),
       observation_type_concept_id: TYPE_CONCEPTS.patient_self_report,
       value_as_number:             numericValue,
       value_as_string:             '',
@@ -579,16 +627,17 @@ export function mapDrugExposure(
   seqId: number,
 ): OmopDrugExposure {
   const endDate = med.discontinued_at ?? new Date().toISOString().split('T')[0]!;
+  const shift = dateShiftDays(med.patient_id);
 
   return {
     drug_exposure_id:            makeOmopId(personId, TABLE_OFFSETS.drug_exposure, seqId),
     person_id:                   personId,
     drug_concept_id:             0,   // Would need RxNorm → OMOP mapping
-    drug_exposure_start_date:    toDateStr(med.prescribed_at),
-    drug_exposure_start_datetime: toDateTimeStr(med.prescribed_at),
-    drug_exposure_end_date:      toDateStr(endDate),
-    drug_exposure_end_datetime:  toDateTimeStr(endDate),
-    verbatim_end_date:           med.discontinued_at ? toDateStr(med.discontinued_at) : '',
+    drug_exposure_start_date:    toShiftedDateStr(med.prescribed_at, shift),
+    drug_exposure_start_datetime: toShiftedDateTimeStr(med.prescribed_at, shift),
+    drug_exposure_end_date:      toShiftedDateStr(endDate, shift),
+    drug_exposure_end_datetime:  toShiftedDateTimeStr(endDate, shift),
+    verbatim_end_date:           med.discontinued_at ? toShiftedDateStr(med.discontinued_at, shift) : '',
     drug_type_concept_id:        TYPE_CONCEPTS.drug_from_prescription,
     stop_reason:                 '',
     refills:                     '',
@@ -617,15 +666,17 @@ export function mapConditionOccurrence(
   seqId: number,
 ): OmopConditionOccurrence {
   const conceptId = ICD10_CONDITION_CONCEPTS[diagnosis.icd10_code] ?? 0;
+  const shift = dateShiftDays(diagnosis.patient_id);
 
   return {
     condition_occurrence_id:     makeOmopId(personId, TABLE_OFFSETS.condition_occurrence, seqId),
     person_id:                   personId,
     condition_concept_id:        conceptId,
-    condition_start_date:        toDateStr(diagnosis.diagnosed_at),
-    condition_start_datetime:    toDateTimeStr(diagnosis.diagnosed_at),
-    condition_end_date:          diagnosis.resolved_at ? toDateStr(diagnosis.resolved_at) : '',
-    condition_end_datetime:      diagnosis.resolved_at ? toDateTimeStr(diagnosis.resolved_at) : '',
+    condition_start_date:        toShiftedDateStr(diagnosis.diagnosed_at, shift),
+    condition_start_datetime:    toShiftedDateTimeStr(diagnosis.diagnosed_at, shift),
+    condition_end_date:          diagnosis.resolved_at ? toShiftedDateStr(diagnosis.resolved_at, shift) : '',
+    condition_end_datetime:
+      diagnosis.resolved_at ? toShiftedDateTimeStr(diagnosis.resolved_at, shift) : '',
     condition_type_concept_id:   TYPE_CONCEPTS.condition_from_ehr,
     condition_status_concept_id: 0,
     stop_reason:                 '',
@@ -649,15 +700,16 @@ export function mapVisitOccurrence(
 ): OmopVisitOccurrence {
   const visitType = appointment.appointment_type ?? 'other';
   const endDate = appointment.ended_at ?? appointment.scheduled_at;
+  const shift = dateShiftDays(appointment.patient_id);
 
   return {
     visit_occurrence_id:         makeOmopId(personId, TABLE_OFFSETS.visit_occurrence, seqId),
     person_id:                   personId,
     visit_concept_id:            VISIT_CONCEPTS[visitType] ?? 0,
-    visit_start_date:            toDateStr(appointment.scheduled_at),
-    visit_start_datetime:        toDateTimeStr(appointment.scheduled_at),
-    visit_end_date:              toDateStr(endDate),
-    visit_end_datetime:          toDateTimeStr(endDate),
+    visit_start_date:            toShiftedDateStr(appointment.scheduled_at, shift),
+    visit_start_datetime:        toShiftedDateTimeStr(appointment.scheduled_at, shift),
+    visit_end_date:              toShiftedDateStr(endDate, shift),
+    visit_end_datetime:          toShiftedDateTimeStr(endDate, shift),
     visit_type_concept_id:       TYPE_CONCEPTS.visit_from_ehr,
     provider_id:                 '',
     care_site_id:                '',
@@ -683,6 +735,7 @@ export function mapPassiveHealthMeasurements(
   baseSeqId: number,
 ): OmopMeasurement[] {
   const results: OmopMeasurement[] = [];
+  const shift = dateShiftDays(snapshot.patient_id);
   let seq = 0;
 
   for (const field of PASSIVE_FIELDS) {
@@ -696,8 +749,8 @@ export function mapPassiveHealthMeasurements(
       measurement_id:              makeOmopId(personId, TABLE_OFFSETS.measurement, baseSeqId + seq),
       person_id:                   personId,
       measurement_concept_id:      concept.concept_id,
-      measurement_date:            toDateStr(snapshot.snapshot_date),
-      measurement_datetime:        toDateTimeStr(snapshot.snapshot_date),
+      measurement_date:            toShiftedDateStr(snapshot.snapshot_date, shift),
+      measurement_datetime:        toShiftedDateTimeStr(snapshot.snapshot_date, shift),
       measurement_time:            '',
       measurement_type_concept_id: TYPE_CONCEPTS.patient_self_report,
       operator_concept_id:         0,
@@ -732,14 +785,15 @@ export function mapDeviceExposure(
   personId: number,
   seqId: number,
 ): OmopDeviceExposure {
+  const shift = dateShiftDays(snapshot.patient_id);
   return {
     device_exposure_id:            makeOmopId(personId, TABLE_OFFSETS.device_exposure, seqId),
     person_id:                     personId,
     device_concept_id:             0,
-    device_exposure_start_date:    toDateStr(snapshot.snapshot_date),
-    device_exposure_start_datetime: toDateTimeStr(snapshot.snapshot_date),
-    device_exposure_end_date:      toDateStr(snapshot.snapshot_date),
-    device_exposure_end_datetime:  toDateTimeStr(snapshot.snapshot_date),
+    device_exposure_start_date:    toShiftedDateStr(snapshot.snapshot_date, shift),
+    device_exposure_start_datetime: toShiftedDateTimeStr(snapshot.snapshot_date, shift),
+    device_exposure_end_date:      toShiftedDateStr(snapshot.snapshot_date, shift),
+    device_exposure_end_datetime:  toShiftedDateTimeStr(snapshot.snapshot_date, shift),
     device_type_concept_id:        TYPE_CONCEPTS.device_inferred,
     unique_device_id:              '',
     production_id:                 '',
@@ -764,11 +818,12 @@ export function mapJournalNote(
   personId: number,
   seqId: number,
 ): OmopNote {
+  const shift = dateShiftDays(journal.patient_id);
   return {
     note_id:                     makeOmopId(personId, TABLE_OFFSETS.note, seqId),
     person_id:                   personId,
-    note_date:                   toDateStr(journal.created_at),
-    note_datetime:               toDateTimeStr(journal.created_at),
+    note_date:                   toShiftedDateStr(journal.created_at, shift),
+    note_datetime:               toShiftedDateTimeStr(journal.created_at, shift),
     note_type_concept_id:        TYPE_CONCEPTS.note_from_ehr,
     note_class_concept_id:       0,
     // Safe Harbor: patient-authored free text routinely contains names, phone

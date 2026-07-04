@@ -32,6 +32,7 @@
 //  75–100  Critical (red)
 // =============================================================================
 
+import { PHQ9_BAND_LABELS, phq9Band } from '@cope/shared';
 import { sql } from '@cope/db';
 
 // ---------------------------------------------------------------------------
@@ -171,11 +172,14 @@ async function evalPHQ9_Trajectory(patientId: string): Promise<RiskFactor> {
   const latest = rows[0]?.score ?? 0;
   const prior  = rows[1]?.score ?? null;
 
-  // Graduated severity
+  // Graduated severity — the cutoff ladder (20/15/10) is NOT restated here:
+  // banding comes from the shared PHQ-9 scoring module (@cope/shared), the
+  // single source of truth across TS/Swift/Kotlin (plan DG-1).
+  const band = phq9Band(latest);
   let severityContribution = 0;
-  if (latest >= 20)      severityContribution = 15;
-  else if (latest >= 15) severityContribution = 10;
-  else if (latest >= 10) severityContribution = 5;
+  if (band === 'severe')                 severityContribution = 15;
+  else if (band === 'moderately_severe') severityContribution = 10;
+  else if (band === 'moderate')          severityContribution = 5;
 
   // Trajectory bonus: reliable deterioration (≥5 point increase)
   let trajectoryBonus = 0;
@@ -184,8 +188,12 @@ async function evalPHQ9_Trajectory(patientId: string): Promise<RiskFactor> {
   }
 
   const contribution = Math.min(WEIGHT, severityContribution + trajectoryBonus);
-  const severityLabel = latest >= 20 ? 'severe' : latest >= 15 ? 'moderately severe'
-    : latest >= 10 ? 'moderate' : 'mild/minimal';
+  // Rendered copy is unchanged from the pre-refactor strings: the shared
+  // 'minimal' and 'mild' bands were always displayed here as the single
+  // sub-threshold bucket 'mild/minimal'.
+  const severityLabel = band === 'minimal' || band === 'mild'
+    ? `${PHQ9_BAND_LABELS.mild}/${PHQ9_BAND_LABELS.minimal}`
+    : PHQ9_BAND_LABELS[band];
 
   return {
     rule:         'PHQ9_TRAJECTORY',

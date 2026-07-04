@@ -4,7 +4,8 @@
 // concerns live in one place:
 //   * OpenAPI-export stub — no Redis connection during spec generation
 //   * Correlation-id propagation — enqueues made while serving an HTTP request
-//     automatically stamp the request id onto job data (data.correlationId)
+//     automatically stamp the request id onto job data (data.correlationId);
+//     both add() and addBulk() are wrapped with identical semantics
 //   * DLQ monitoring — monitorQueueDlq() watches a queue for jobs that have
 //     exhausted their retry attempts, keeps in-process counters
 //     (getDlqStats()), and fires an optional PHI-free webhook alert
@@ -62,6 +63,9 @@ export function createQueue<
       add: async () => {
         throw new Error(`Queue ${name} is unavailable during OpenAPI export`);
       },
+      addBulk: async () => {
+        throw new Error(`Queue ${name} is unavailable during OpenAPI export`);
+      },
       close: async () => undefined,
     } as unknown as Queue<DataTypeOrJob, DefaultResultType, DefaultNameType>;
   }
@@ -73,6 +77,14 @@ export function createQueue<
   type AddFn = typeof originalAdd;
   queue.add = ((jobName: Parameters<AddFn>[0], data: Parameters<AddFn>[1], opts?: Parameters<AddFn>[2]) =>
     originalAdd(jobName, attachCorrelationId(data), opts)) as AddFn;
+
+  // Wrap addBulk() with the same stamping semantics — bulk enqueues must not
+  // silently bypass correlation-id propagation (an explicit correlationId in
+  // a job's data still wins, per attachCorrelationId).
+  const originalAddBulk = queue.addBulk.bind(queue);
+  type AddBulkFn = typeof originalAddBulk;
+  queue.addBulk = ((jobs: Parameters<AddBulkFn>[0]) =>
+    originalAddBulk(jobs.map((job) => ({ ...job, data: attachCorrelationId(job.data) })))) as AddBulkFn;
 
   return queue;
 }

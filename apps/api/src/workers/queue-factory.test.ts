@@ -6,13 +6,17 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { queueAddMock } = vi.hoisted(() => ({ queueAddMock: vi.fn() }));
+const { queueAddMock, queueAddBulkMock } = vi.hoisted(() => ({
+  queueAddMock: vi.fn(),
+  queueAddBulkMock: vi.fn(),
+}));
 
 vi.mock('bullmq', () => {
   class FakeQueue {
     name: string;
     opts: unknown;
     add = queueAddMock;
+    addBulk = queueAddBulkMock;
     getJob = vi.fn();
     close = vi.fn();
     constructor(name: string, opts: unknown) {
@@ -65,6 +69,8 @@ beforeEach(() => {
   resetDlqStats();
   queueAddMock.mockClear();
   queueAddMock.mockResolvedValue({ id: 'job-1' });
+  queueAddBulkMock.mockClear();
+  queueAddBulkMock.mockResolvedValue([{ id: 'job-1' }]);
 });
 
 afterEach(() => {
@@ -122,12 +128,41 @@ describe('createQueue', () => {
     expect(queueAddMock).toHaveBeenCalledWith('evaluate', { patientId: 'p1' }, { jobId: 'j1' });
   });
 
-  it('returns a throwing stub during OpenAPI export', async () => {
+  it('stamps addBulk() jobs with the request id (parity with add())', async () => {
+    // addBulk() used to bypass the add() wrapper silently — bulk-enqueued jobs
+    // lost their correlation id. Explicit ids in job data still win.
+    const queue = createQueue('cope-test', CONNECTION);
+    await correlationStorage.run('req-88', () =>
+      queue.addBulk([
+        { name: 'evaluate', data: { patientId: 'p1' } },
+        { name: 'evaluate', data: { patientId: 'p2', correlationId: 'explicit' } },
+        { name: 'evaluate', data: { patientId: 'p3' }, opts: { jobId: 'j3' } },
+      ]),
+    );
+
+    expect(queueAddBulkMock).toHaveBeenCalledWith([
+      { name: 'evaluate', data: { patientId: 'p1', correlationId: 'req-88' } },
+      { name: 'evaluate', data: { patientId: 'p2', correlationId: 'explicit' } },
+      { name: 'evaluate', data: { patientId: 'p3', correlationId: 'req-88' }, opts: { jobId: 'j3' } },
+    ]);
+  });
+
+  it('addBulk() passes job data through untouched outside any request context', async () => {
+    const queue = createQueue('cope-test', CONNECTION);
+    await queue.addBulk([{ name: 'evaluate', data: { patientId: 'p1' } }]);
+
+    expect(queueAddBulkMock).toHaveBeenCalledWith([
+      { name: 'evaluate', data: { patientId: 'p1' } },
+    ]);
+  });
+
+  it('returns a throwing stub during OpenAPI export (add and addBulk)', async () => {
     vi.stubEnv('OPENAPI_EXPORT', 'true');
     const queue = createQueue('cope-test', CONNECTION);
     await expect(queue.add('x' as never, {} as never)).rejects.toThrow(
       'unavailable during OpenAPI export',
     );
+    await expect(queue.addBulk([])).rejects.toThrow('unavailable during OpenAPI export');
   });
 });
 

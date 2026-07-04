@@ -1906,6 +1906,40 @@ unifying the PHQ-9 band labels used by `riskScoring.ts` with
 `@cope/shared/scoring`; correlation-id coverage for `addBulk`; date-shifting
 to take the OMOP export from Limited Data Set to full Safe Harbor.
 
+### Round three — deferred debt cleared + deploy pipeline made real (2026-07-04)
+
+All items deferred from round two were implemented (509 tests green):
+
+1. **OMOP export is now genuinely Safe Harbor** — per-person deterministic
+   date shifting (±182 days via the shared FNV-1a primitive; one offset per
+   person so intervals are preserved) applied to every date field in every
+   mapper; header warning added ("dates are shifted, not real").
+2. **Research NDJSON/CSV export brought to the same standard** — entry months
+   now derive from shifted dates; the free-text `primary_concern` column is
+   excluded (category-18 risk, same policy as OMOP notes); the duplicate
+   `pseudonymise` copy replaced by the shared exporter primitives, so one
+   patient carries the same pseudonym and offset across both export families.
+3. **Deterministic crisis screen ungated from the AI flags** — with
+   AI_INSIGHTS_ENABLED=false, journal crisis language previously produced NO
+   RULE-008 alert; the regex screen (no LLM, no BAA implication) now always
+   runs, only the LLM pass stays compliance-gated.
+4. **Messaging delivery pipeline deduplicated** — one transactional
+   `deliverPatientMessage()` service now serves both REST and offline sync
+   (the copies had already diverged on transactionality); thread-list queries
+   consolidated 6→2 via composable scope fragments; PATCH thread-status is a
+   single scope-safe UPDATE (TOCTOU closed).
+5. **PHQ-9 cutoffs single-sourced** — riskScoring derives its contributor
+   labels from `@cope/shared` scoring bands (values verified identical).
+6. **queue-factory `addBulk` correlation parity**; **field-encryption GCM
+   serialization deduplicated** (wire format pinned byte-identical by test).
+7. **Deployment pipeline reconciled with reality** — the GitHub SSH/PM2
+   deploy job never worked (LAN-unreachable host, no secrets) and was
+   removed; `scripts/auto-deploy.sh` now self-pulls origin/main, runs
+   `npm ci` on lockfile changes, and applies migrations before every
+   build/restart (fail-safe on error); the Deploy workflow is now a post-CI
+   production convergence smoke check against the public health endpoint.
+   Deprecated checkout/setup-node actions bumped to v5.
+
 ### Standing rule going forward (Track T2)
 
 DEVLOG entries state measured reality. Any forward-looking statement must be

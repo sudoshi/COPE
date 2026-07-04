@@ -30,18 +30,60 @@ const db = vi.hoisted(() => {
   const handlers: { match: RegExp; result: (values: unknown[]) => unknown[] }[] = [];
   const calls: SqlCall[] = [];
 
-  const sqlFake = (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
-    const text = strings.join('$?').replace(/\s+/g, ' ').trim();
-    calls.push({ text, values });
-    for (const h of handlers) {
-      if (h.match.test(text)) return Promise.resolve(h.result(values));
-    }
-    return Promise.resolve([]);
+  interface SqlFragment {
+    __sqlFragment: true;
+    text: string;
+    values: unknown[];
+    then: (resolve: (rows: unknown[]) => unknown, reject: (err: unknown) => unknown) => unknown;
+  }
+  const isFragment = (v: unknown): v is SqlFragment =>
+    v !== null && typeof v === 'object' && '__sqlFragment' in v;
+
+  // Mirrors postgres.js laziness: CALLING the tag builds a fragment (text +
+  // binds, with nested fragments / sql.unsafe flattened inline); only
+  // AWAITING it records the call and dispatches to a handler. A fragment that
+  // is merely interpolated into a parent query never shows up in `calls`.
+  const sqlFake = (strings: TemplateStringsArray, ...values: unknown[]): SqlFragment => {
+    let text = '';
+    const binds: unknown[] = [];
+    strings.forEach((part, i) => {
+      text += part;
+      if (i >= values.length) return;
+      const v = values[i];
+      if (isFragment(v)) {
+        text += v.text;
+        binds.push(...v.values);
+      } else {
+        text += '$?';
+        binds.push(v);
+      }
+    });
+    text = text.replace(/\s+/g, ' ').trim();
+    return {
+      __sqlFragment: true,
+      text,
+      values: binds,
+      then: (resolve, reject) => {
+        calls.push({ text, values: binds });
+        for (const h of handlers) {
+          if (h.match.test(text)) return Promise.resolve(h.result(binds)).then(resolve, reject);
+        }
+        return Promise.resolve([]).then(resolve, reject);
+      },
+    };
   };
   (sqlFake as unknown as { begin: unknown }).begin = (
     cb: (tx: typeof sqlFake) => Promise<unknown>,
   ) => Promise.resolve(cb(sqlFake));
   (sqlFake as unknown as { json: unknown }).json = (v: unknown) => v;
+  (sqlFake as unknown as { unsafe: unknown }).unsafe = (raw: string): SqlFragment => ({
+    __sqlFragment: true,
+    text: raw,
+    values: [],
+    then: () => {
+      throw new Error('sql.unsafe fragments are interpolation-only in this mock');
+    },
+  });
 
   return { handlers, calls, sqlFake };
 });
@@ -103,7 +145,7 @@ function threadRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Builds the RETURNING row for INSERT INTO messages from its bind values. */
+/** Builds the RETURNING row for the create-thread first-message INSERT. */
 function insertedMessageRow(values: unknown[]) {
   return {
     id: MESSAGE_ID,
@@ -116,6 +158,27 @@ function insertedMessageRow(values: unknown[]) {
     client_message_id: values[6],
     supersedes_message_id: null,
     crisis_language_detected: values[7],
+    created_at: '2026-07-03T12:00:00Z',
+  };
+}
+
+/**
+ * Builds the RETURNING row for the message-delivery service's idempotent
+ * INSERT — same columns, but with a leading COALESCE'd id bind
+ * (preserveMessageId, null on the REST path).
+ */
+function deliveredMessageRow(values: unknown[]) {
+  return {
+    id: (values[0] as string | null) ?? MESSAGE_ID,
+    thread_id: values[1],
+    sender_type: values[2],
+    sender_id: values[3],
+    message_type: values[4],
+    body_encrypted: values[5],
+    structured_data: null,
+    client_message_id: values[7],
+    supersedes_message_id: null,
+    crisis_language_detected: values[8],
     created_at: '2026-07-03T12:00:00Z',
   };
 }
@@ -330,7 +393,7 @@ describe('POST /messages/:threadId/messages', () => {
     const crisisText = 'I have been thinking about ending my life';
     db.handlers.push(
       { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
-      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+      { match: /INSERT INTO messages/, result: (values) => [deliveredMessageRow(values)] },
       { match: /INSERT INTO clinical_alerts/, result: () => [{ id: ALERT_ID }] },
     );
 
@@ -376,7 +439,7 @@ describe('POST /messages/:threadId/messages', () => {
   it("stores a patient-spoofed message_type 'system' as 'text' (server-generated only)", async () => {
     db.handlers.push(
       { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
-      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+      { match: /INSERT INTO messages/, result: (values) => [deliveredMessageRow(values)] },
     );
 
     const app = await makeApp(patientUser);
@@ -391,8 +454,8 @@ describe('POST /messages/:threadId/messages', () => {
     expect(res.statusCode).toBe(201);
     expect(res.json().data.message.message_type).toBe('text');
     const insert = db.calls.find((c) => c.text.includes('INSERT INTO messages'))!;
-    expect(insert.values[1]).toBe('patient'); // sender_type
-    expect(insert.values[3]).toBe('text'); // message_type clamped before the DB
+    expect(insert.values[2]).toBe('patient'); // sender_type
+    expect(insert.values[4]).toBe('text'); // message_type clamped before the DB
     expect(insert.values).not.toContain('system');
     await app.close();
   });
@@ -401,7 +464,7 @@ describe('POST /messages/:threadId/messages', () => {
     db.handlers.push(
       { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
       { match: /JOIN care_team_members/, result: () => [threadRow()] },
-      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+      { match: /INSERT INTO messages/, result: (values) => [deliveredMessageRow(values)] },
     );
 
     const app = await makeApp(clinicianUser);
@@ -505,10 +568,9 @@ describe('PATCH /messages/:threadId', () => {
     await app.close();
   });
 
-  it('lets a care-team clinician close a thread', async () => {
+  it('lets a care-team clinician close a thread with a single scoped UPDATE', async () => {
     db.handlers.push(
       { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
-      { match: /JOIN care_team_members/, result: () => [threadRow()] },
       { match: /UPDATE message_threads SET status/, result: () => [threadRow({ status: 'closed' })] },
     );
 
@@ -524,6 +586,12 @@ describe('PATCH /messages/:threadId', () => {
     expect(body.success).toBe(true);
     expect(body.data.status).toBe('closed');
     expect(body.data.response_expectation_copy).toContain('988');
+
+    // The WRITE itself is scope-safe: org + care-team membership are enforced
+    // in the UPDATE's WHERE, not just in a preceding read.
+    const update = db.calls.find((c) => c.text.includes('UPDATE message_threads'))!;
+    expect(update.text).toContain('organisation_id = $?::UUID');
+    expect(update.text).toContain('care_team_members');
     await app.close();
   });
 });

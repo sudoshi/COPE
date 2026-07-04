@@ -17,7 +17,14 @@ import { scoreWhodas } from './whodas.js';
 import { scoreQidsSr } from './qids-sr.js';
 
 export * from './types.js';
-export { scorePhq9, PHQ9_ITEM_COUNT } from './phq-9.js';
+export {
+  scorePhq9,
+  phq9Band,
+  PHQ9_ITEM_COUNT,
+  PHQ9_BANDS,
+  PHQ9_BAND_LABELS,
+  type Phq9Band,
+} from './phq-9.js';
 export { scoreGad7, GAD7_ITEM_COUNT } from './gad-7.js';
 export { scoreIsi, ISI_ITEM_COUNT } from './isi.js';
 export { scoreAsrm, ASRM_ITEM_COUNT, ASRM_POSITIVE_SCREEN_CUTOFF } from './asrm.js';

@@ -117,3 +117,35 @@ has been altered by someone able to drop/disable triggers (superuser).
 | --- | --- | --- |
 | `OPS_ALERT_WEBHOOK_URL` | unset (disabled) | POST target for dead-letter alerts |
 | `REPORT_TTL_DAYS` | `90` | Age at which generated reports (rows + files) are purged |
+
+## Deployment pipeline (2026-07-04)
+
+Deployment is **pull-based** — the production LAN host is unreachable from
+GitHub-hosted runners, so nothing SSHes in:
+
+1. Merge/push to `main` → CI runs (typecheck, lint, tests + coverage gate,
+   build; migrations validated against a fresh Postgres 17).
+2. The server's `cope-auto-deploy` systemd daemon (`scripts/auto-deploy.sh`)
+   polls `origin/main` every 60 s: fast-forward pull → `npm ci` when
+   `package-lock.json` changed (full install — the build needs
+   devDependencies) → **database migrations** (idempotent; failure aborts the
+   deploy and keeps old code serving) → `npm run build` → restart
+   `cope-api` + `cope-worker`. Build or migration failure = fail-safe: the
+   previous build keeps serving.
+3. The `Deploy` GitHub workflow no longer deploys; it polls
+   `https://cope.acumenus.net/health` after CI and turns the commit red if
+   production hasn't converged healthy within 20 minutes.
+
+Operational notes:
+
+- Emergency working-tree deploy without a commit: `touch /tmp/.cope-force-deploy`.
+- Required production env (in `.env.production`, read by the systemd units):
+  `COPE_FIELD_ENCRYPTION_MASTER_KEY` (base64, 32 bytes — the API fails fast
+  without it; see `docs/security/FIELD-ENCRYPTION.md`).
+- Known footgun: stale compiled `*.js` artifacts inside `packages/*/src/` on
+  the server break the Vite build with "X is not exported by …/index.js"
+  (Rollup resolves the stray file instead of the `.ts` source). Clean with
+  `find packages/*/src \( -name '*.js' -o -name '*.js.map' -o -name '*.d.ts' \) -delete`.
+  This bit the 2026-07-03 deploy.
+- Mobile OTA (EAS) publishing is currently disabled — no `EXPO_TOKEN` secret
+  is configured; re-add an `eas-update` job when OTA releases resume.

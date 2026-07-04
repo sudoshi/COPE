@@ -7,14 +7,16 @@
 // — structurally — never selects them: every exported row must contain ONLY
 // the whitelisted keys for its OMOP table.
 //
-// Where the exporter retains an identifier BY DESIGN TODAY, the test documents
-// the current behavior with a FIXME (full DOB, full service dates, verbatim
-// journal text). Report — do not change the exporter.
+// Category 3 (dates): service dates are SHIFTED by a per-person deterministic
+// ±182-day offset (dateShiftDays). The 'date shifting' block below pins the
+// scheme's contract: same-person intervals preserved, cross-person offsets
+// differ, shifted != raw, deterministic across runs.
 // =============================================================================
 
 import { describe, it, expect } from 'vitest';
 import {
   pseudonymise,
+  dateShiftDays,
   makeOmopId,
   mapPerson,
   mapObservationPeriod,
@@ -72,8 +74,13 @@ const PHI_SALT = {
   photo_url: 'https://cdn.example.com/faces/az.jpg',   // 17. photographs
   emergency_contact: 'Sister: Rosa Reyes TEL-555-0190', // 18. other unique identifying
 } as const;
-// Category 3 (dates) is asserted separately — see the FIXME tests: the
-// exporter currently RETAINS full dates.
+// Category 3 (dates) is asserted separately — see the 'date shifting' block:
+// every exported service date moves by the person's deterministic offset.
+
+// Fixture offsets, precomputed from FNV-1a('<uuid>:dateshift') % 365 - 182.
+// PATIENT_UUID shifts by -36 days; OTHER_UUID by -104 days (distinct, nonzero).
+const OTHER_UUID = '00000000-1111-4222-8333-444444444444';
+const FIXTURE_SHIFT = -36;
 
 /** Assert no salted identifier value survives anywhere in the mapped output. */
 function expectNoPhi(output: unknown): void {
@@ -214,7 +221,23 @@ describe('pseudonymise', () => {
   it('never echoes any fragment of the source id and differs across patients', () => {
     const p = pseudonymise(PATIENT_UUID);
     expect(PATIENT_UUID.toUpperCase()).not.toContain(p.slice(1));
-    expect(pseudonymise('00000000-1111-4222-8333-444444444444')).not.toBe(p);
+    expect(pseudonymise(OTHER_UUID)).not.toBe(p);
+  });
+});
+
+describe('dateShiftDays', () => {
+  it('derives a deterministic offset in [-182, 182] from the raw patient uuid', () => {
+    const offset = dateShiftDays(PATIENT_UUID);
+    expect(offset).toBe(dateShiftDays(PATIENT_UUID)); // stable across calls/exports
+    expect(offset).toBeGreaterThanOrEqual(-182);
+    expect(offset).toBeLessThanOrEqual(182);
+    // Fixture sanity: the offset is nonzero, so every shifted-vs-raw assertion
+    // below actually exercises the shift.
+    expect(offset).toBe(FIXTURE_SHIFT);
+  });
+
+  it('differs across persons (cross-person calendar linkage broken)', () => {
+    expect(dateShiftDays(OTHER_UUID)).not.toBe(dateShiftDays(PATIENT_UUID));
   });
 });
 
@@ -277,10 +300,16 @@ describe('mapPerson', () => {
 
 describe('mapObservationPeriod', () => {
   it('emits only whitelisted keys and no PHI', () => {
-    const period = mapObservationPeriod(PERSON_ID, '2026-01-05', '2026-06-30', 1);
+    const period = mapObservationPeriod(PERSON_ID, '2026-01-05', '2026-06-30', 1, PATIENT_UUID);
     expect(Object.keys(period)).toEqual(OBSERVATION_PERIOD_KEYS);
     expectNoPhi(period);
     expect(period.person_id).toBe(PERSON_ID);
+  });
+
+  it('shifts both bounds by the person offset, preserving the period length', () => {
+    const period = mapObservationPeriod(PERSON_ID, '2026-01-05', '2026-06-30', 1, PATIENT_UUID);
+    expect(period.observation_period_start_date).toBe('2025-11-30'); // 2026-01-05 - 36d
+    expect(period.observation_period_end_date).toBe('2026-05-25');   // 2026-06-30 - 36d
   });
 });
 
@@ -466,15 +495,115 @@ describe('mapVisitOccurrence', () => {
     expectNoPhi(visit);
   });
 
-  it('FIXME: service dates keep full day-level precision', () => {
+  it('shifts service dates (Safe Harbor category 3), preserving time-of-day', () => {
     // Safe Harbor category 3 covers ALL dates related to an individual
-    // (admission/discharge/service), not just birth dates. Full visit,
-    // measurement and observation dates are retained throughout the export —
-    // consistent with a Limited Data Set, not Safe Harbor. Documenting
-    // current behavior; report, do not fix here.
+    // (admission/discharge/service). Visit dates move by the person's
+    // deterministic offset (-36d for this fixture) — the raw date never leaves.
     const visit = mapVisitOccurrence(appointment, PERSON_ID, 0);
-    expect(visit.visit_start_date).toBe('2026-05-25');
-    expect(visit.visit_start_datetime).toBe('2026-05-25T14:00:00');
+    expect(visit.visit_start_date).toBe('2026-04-19'); // 2026-05-25 - 36d
+    expect(visit.visit_start_date).not.toBe('2026-05-25');
+    expect(visit.visit_start_datetime).toBe('2026-04-19T14:00:00');
+    expect(visit.visit_end_datetime).toBe('2026-04-19T14:45:00');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Date shifting — Safe Harbor category 3 contract across ALL mappers
+// ---------------------------------------------------------------------------
+
+describe('date shifting (Safe Harbor category 3)', () => {
+  it('shifted service dates never equal the raw dates (nonzero-offset fixture)', () => {
+    const [m] = mapDailyEntryMeasurements(dailyEntry, PERSON_ID, 0);
+    expect(m!.measurement_date).toBe('2026-04-14'); // 2026-05-20 - 36d
+    expect(m!.measurement_date).not.toBe('2026-05-20');
+    expect(m!.measurement_datetime).toBe('2026-04-14T00:00:00');
+  });
+
+  it('preserves same-person intervals: entries 7 days apart stay 7 days apart', () => {
+    const a = mapDailyEntryMeasurements(dailyEntry, PERSON_ID, 0)[0]!;
+    const b = mapDailyEntryMeasurements(
+      { ...dailyEntry, entry_date: '2026-05-27' },
+      PERSON_ID,
+      0,
+    )[0]!;
+    const days =
+      (Date.parse(b.measurement_date) - Date.parse(a.measurement_date)) / 86_400_000;
+    expect(days).toBe(7);
+  });
+
+  it('shifts different persons by different offsets', () => {
+    const mine = mapDailyEntryMeasurements(dailyEntry, PERSON_ID, 0)[0]!;
+    const other = mapDailyEntryMeasurements(
+      { ...dailyEntry, patient_id: OTHER_UUID },
+      78,
+      0,
+    )[0]!;
+    expect(other.measurement_date).not.toBe(mine.measurement_date);
+    expect(other.measurement_date).toBe('2026-02-05'); // 2026-05-20 - 104d
+  });
+
+  it('is deterministic across export runs (same input → same shifted output)', () => {
+    const run1 = mapDailyEntryMeasurements(dailyEntry, PERSON_ID, 0)[0]!;
+    const run2 = mapDailyEntryMeasurements(dailyEntry, PERSON_ID, 0)[0]!;
+    expect(run1.measurement_date).toBe(run2.measurement_date);
+    expect(run1.measurement_datetime).toBe(run2.measurement_datetime);
+  });
+
+  it('applies ONE offset per person across every date-bearing OMOP table', () => {
+    // Cross-table intervals only survive if every mapper uses the same offset.
+    // All fixtures below belong to PATIENT_UUID (offset -36d).
+    const assessment = mapAssessmentMeasurement(
+      { id: 'a', patient_id: PATIENT_UUID, scale: 'phq9', score: 9,
+        completed_at: '2026-05-21T15:30:00Z', updated_at: '2026-05-21T15:30:00Z' },
+      PERSON_ID, 0,
+    );
+    expect(assessment.measurement_date).toBe('2026-04-15');
+    expect(assessment.measurement_datetime).toBe('2026-04-15T15:30:00');
+
+    const [observation] = mapDailyEntryObservations(dailyEntry, PERSON_ID, 0);
+    expect(observation!.observation_date).toBe('2026-04-14');
+
+    const drug = mapDrugExposure(
+      { id: 'd', patient_id: PATIENT_UUID, medication_name: 'Sertraline',
+        rxnorm_code: null, dosage: null, prescribed_at: '2026-02-01',
+        discontinued_at: '2026-03-01', updated_at: '2026-03-01T00:00:00Z' },
+      PERSON_ID, 0,
+    );
+    expect(drug.drug_exposure_start_date).toBe('2025-12-27'); // 2026-02-01 - 36d
+    expect(drug.drug_exposure_end_date).toBe('2026-01-24');   // 2026-03-01 - 36d
+    expect(drug.verbatim_end_date).toBe('2026-01-24');
+
+    const condition = mapConditionOccurrence(
+      { id: 'c', patient_id: PATIENT_UUID, icd10_code: 'F33.1',
+        diagnosis_name: 'MDD', diagnosed_at: '2025-11-12',
+        resolved_at: '2026-01-12', updated_at: '2026-01-12T00:00:00Z' },
+      PERSON_ID, 0,
+    );
+    expect(condition.condition_start_date).toBe('2025-10-07'); // 2025-11-12 - 36d
+    expect(condition.condition_end_date).toBe('2025-12-07');   // 2026-01-12 - 36d
+
+    const snapshot = {
+      id: 's', patient_id: PATIENT_UUID, snapshot_date: '2026-05-22',
+      step_count: 8200, heart_rate_avg: 71, hrv_sdnn: 48,
+      data_source: 'apple_health', updated_at: '2026-05-22T23:00:00Z',
+    };
+    const [vital] = mapPassiveHealthMeasurements(snapshot, PERSON_ID, 0);
+    expect(vital!.measurement_date).toBe('2026-04-16');
+    const device = mapDeviceExposure(snapshot, PERSON_ID, 0);
+    expect(device.device_exposure_start_date).toBe('2026-04-16');
+    expect(device.device_exposure_end_date).toBe('2026-04-16');
+
+    const note = mapJournalNote(
+      { id: 'n', patient_id: PATIENT_UUID, title: null, content: 'x',
+        created_at: '2026-05-26T20:00:00Z', updated_at: '2026-05-26T20:00:00Z' },
+      PERSON_ID, 0,
+    );
+    expect(note.note_date).toBe('2026-04-20');
+    expect(note.note_datetime).toBe('2026-04-20T20:00:00');
+  });
+
+  it('does NOT shift year_of_birth (already reduced to year only)', () => {
+    expect(mapPerson(patient).year_of_birth).toBe(1984);
   });
 });
 

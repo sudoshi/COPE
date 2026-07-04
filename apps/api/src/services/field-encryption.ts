@@ -92,23 +92,56 @@ function gcmDecrypt(key: Buffer, iv: Buffer, tag: Buffer, ct: Buffer, aad: strin
   return Buffer.concat([decipher.update(ct), decipher.final()]);
 }
 
+// ---------------------------------------------------------------------------
+// GCM wire serialisation — the ONE place the `<iv_b64>:<tag_b64>:<ct_b64>`
+// format lives. Used by BOTH layers: DEK wrapping stores it bare; field
+// envelopes prepend the `v1:<key_version>:` prefix on top. The byte format is
+// production data — never change it without a versioned migration.
+// ---------------------------------------------------------------------------
+
+interface GcmPayload {
+  iv: Buffer;
+  tag: Buffer;
+  ciphertext: Buffer;
+}
+
+// Standard base64 alphabet with optional padding. `*` (not `+`) because an
+// empty plaintext legitimately produces an empty ciphertext segment.
+const BASE64_SEGMENT = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** Serialises GCM parts to `<iv_b64>:<tag_b64>:<ct_b64>`. */
+function encodeGcm({ iv, tag, ciphertext }: GcmPayload): string {
+  return `${iv.toString('base64')}:${tag.toString('base64')}:${ciphertext.toString('base64')}`;
+}
+
+/** Parses `<iv_b64>:<tag_b64>:<ct_b64>`; throws on segment-count or base64 violations. */
+function decodeGcm(encoded: string): GcmPayload {
+  const parts = encoded.split(':');
+  if (parts.length !== 3) {
+    throw new Error(`Malformed GCM payload: expected 3 segments, got ${parts.length}`);
+  }
+  const [ivB64, tagB64, ctB64] = parts as [string, string, string];
+  for (const segment of parts) {
+    if (!BASE64_SEGMENT.test(segment)) {
+      throw new Error('Malformed GCM payload: segment is not valid base64');
+    }
+  }
+  return {
+    iv: Buffer.from(ivB64, 'base64'),
+    tag: Buffer.from(tagB64, 'base64'),
+    ciphertext: Buffer.from(ctB64, 'base64'),
+  };
+}
+
 /** Wraps a raw DEK with the master key. Format: <iv_b64>:<tag_b64>:<ct_b64>. */
 function wrapDek(dek: Buffer, orgId: string): string {
   const { iv, tag, ct } = gcmEncrypt(getMasterKey(), dek, orgId);
-  return `${iv.toString('base64')}:${tag.toString('base64')}:${ct.toString('base64')}`;
+  return encodeGcm({ iv, tag, ciphertext: ct });
 }
 
 function unwrapDek(wrapped: string, orgId: string): Buffer {
-  const parts = wrapped.split(':');
-  if (parts.length !== 3) throw new Error('Malformed wrapped DEK');
-  const [ivB64, tagB64, ctB64] = parts as [string, string, string];
-  return gcmDecrypt(
-    getMasterKey(),
-    Buffer.from(ivB64, 'base64'),
-    Buffer.from(tagB64, 'base64'),
-    Buffer.from(ctB64, 'base64'),
-    orgId,
-  );
+  const { iv, tag, ciphertext } = decodeGcm(wrapped);
+  return gcmDecrypt(getMasterKey(), iv, tag, ciphertext, orgId);
 }
 
 // ---------------------------------------------------------------------------
@@ -211,13 +244,7 @@ export async function encryptField(orgId: string, plaintext: string): Promise<st
   if (!key) throw new Error(`Active DEK v${keySet.activeVersion} missing for org ${orgId}`);
 
   const { iv, tag, ct } = gcmEncrypt(key, Buffer.from(plaintext, 'utf8'), orgId);
-  return [
-    ENVELOPE_VERSION,
-    String(keySet.activeVersion),
-    iv.toString('base64'),
-    tag.toString('base64'),
-    ct.toString('base64'),
-  ].join(':');
+  return `${ENVELOPE_VERSION}:${keySet.activeVersion}:${encodeGcm({ iv, tag, ciphertext: ct })}`;
 }
 
 /**
@@ -229,11 +256,12 @@ export async function decryptField(orgId: string, envelope: string): Promise<str
   if (parts.length !== 5 || parts[0] !== ENVELOPE_VERSION) {
     throw new Error('Malformed field-encryption envelope');
   }
-  const [, versionStr, ivB64, tagB64, ctB64] = parts as [string, string, string, string, string];
+  const versionStr = parts[1]!;
   const keyVersion = parseInt(versionStr, 10);
   if (!Number.isInteger(keyVersion) || keyVersion < 1) {
     throw new Error('Malformed field-encryption envelope: bad key version');
   }
+  const { iv, tag, ciphertext } = decodeGcm(parts.slice(2).join(':'));
 
   let keySet = await loadOrgKeys(orgId);
   let key = keySet.keysByVersion.get(keyVersion);
@@ -245,14 +273,7 @@ export async function decryptField(orgId: string, envelope: string): Promise<str
   }
   if (!key) throw new Error(`Unknown DEK version ${keyVersion} for org ${orgId}`);
 
-  const plaintext = gcmDecrypt(
-    key,
-    Buffer.from(ivB64, 'base64'),
-    Buffer.from(tagB64, 'base64'),
-    Buffer.from(ctB64, 'base64'),
-    orgId,
-  );
-  return plaintext.toString('utf8');
+  return gcmDecrypt(key, iv, tag, ciphertext, orgId).toString('utf8');
 }
 
 /**

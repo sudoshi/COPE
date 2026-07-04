@@ -422,12 +422,22 @@ export async function evaluateExerciseDecline(
 }
 
 // ===========================================================================
-// RULE-008 — Journal sentiment (AI-assisted, compliance-gated)
-// Only runs if AI_INSIGHTS_ENABLED=true AND ANTHROPIC_BAA_SIGNED=true.
+// RULE-008 — Journal sentiment (deterministic crisis screen + gated LLM pass)
+//
+// The deterministic crisis-language screen (detectCrisisLanguage) is a local
+// regex pass — no LLM call, no PHI egress, no BAA involved — so it runs
+// UNCONDITIONALLY: journal fetch + sanitize + screen happen before any AI
+// compliance gate. Crisis language in a journal must produce a critical alert
+// even with AI insights disabled (detail.detection_source: 'deterministic').
+//
+// ONLY the secondary LLM nuance pass is compliance-gated: it requires
+// AI_INSIGHTS_ENABLED=true and, for the anthropic provider, a signed BAA
+// (ANTHROPIC_BAA_SIGNED=true); local ollama inference needs no BAA.
 //
 // Hardened (Phase 1.3 / R5):
 //   1. Deterministic crisis-language guardrail runs BEFORE any LLM call, so
-//      the crisis pathway never depends on LLM availability or honesty.
+//      the crisis pathway never depends on LLM availability, honesty, or the
+//      AI compliance gates.
 //   2. Journal text is sanitized + wrapped in a structural untrusted block
 //      under an instruction-hierarchy preamble (prompt-injection defense).
 //   3. LLM output is schema-validated (validateLlmJson) — malformed or
@@ -464,9 +474,6 @@ export async function evaluateJournalSentiment(
   _orgId: string,
   entryDate: string,
 ): Promise<AlertCandidate | null> {
-  if (!config.aiInsightsEnabled) return null;
-  if (config.aiProvider !== 'ollama' && !config.anthropicBaaSigned) return null;
-
   const entries = await sql<{ body: string }[]>`
     SELECT je.body
     FROM journal_entries je
@@ -481,12 +488,13 @@ export async function evaluateJournalSentiment(
 
   const combinedText = entries.map((e) => e.body).join('\n\n---\n\n');
 
-  // -- Deterministic crisis guardrail (pre-LLM) ------------------------------
+  // -- Deterministic crisis guardrail (always on, pre-LLM) --------------------
   // Explicit crisis language escalates immediately to the human alert pathway.
-  // Screening the sanitized text also catches smart-quote phrasing ("don’t")
-  // and zero-width-obfuscated wording the raw regexes would miss. The explicit
-  // maxLength (see JOURNAL_TEXT_MAX_CHARS) keeps the WHOLE combined text in
-  // scope — never rely on the sanitizer's 8,000-char default here.
+  // This screen is local regex — it runs regardless of the AI compliance gates
+  // below. Screening the sanitized text also catches smart-quote phrasing
+  // ("don’t") and zero-width-obfuscated wording the raw regexes would miss.
+  // The explicit maxLength (see JOURNAL_TEXT_MAX_CHARS) keeps the WHOLE
+  // combined text in scope — never rely on the sanitizer's 8,000-char default.
   const screen = detectCrisisLanguage(
     sanitizeUntrustedText(combinedText, { maxLength: JOURNAL_TEXT_MAX_CHARS }),
   );
@@ -498,6 +506,10 @@ export async function evaluateJournalSentiment(
       detail: { detection_source: 'deterministic', categories: screen.categories },
     };
   }
+
+  // -- Compliance gates — apply ONLY to the LLM pass below --------------------
+  if (!config.aiInsightsEnabled) return null;
+  if (config.aiProvider !== 'ollama' && !config.anthropicBaaSigned) return null;
 
   // -- Secondary LLM pass (nuance detection, injection-hardened) -------------
   let analysis: JournalSentimentAnalysis | null;

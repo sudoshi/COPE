@@ -164,12 +164,29 @@ const db = vi.hoisted(() => {
 
   const sql = Object.assign(
     (strings: TemplateStringsArray, ...values: unknown[]): Promise<Record<string, unknown>[]> => {
-      const text = strings.raw.join('$').replace(/\s+/g, ' ').trim();
-      state.calls.push({ text, values });
-      return Promise.resolve(dispatch(text, values));
+      // sql.unsafe(...) fragments (e.g. the message-delivery column list) are
+      // inlined into the text, exactly as postgres.js renders them; every
+      // other value is a '$' bind.
+      let text = '';
+      const binds: unknown[] = [];
+      strings.raw.forEach((part, i) => {
+        text += part;
+        if (i >= values.length) return;
+        const v = values[i];
+        if (v !== null && typeof v === 'object' && '__unsafe' in v) {
+          text += (v as { __unsafe: string }).__unsafe;
+        } else {
+          text += '$';
+          binds.push(v);
+        }
+      });
+      text = text.replace(/\s+/g, ' ').trim();
+      state.calls.push({ text, values: binds });
+      return Promise.resolve(dispatch(text, binds));
     },
     {
       json: (v: unknown): unknown => v,
+      unsafe: (raw: string): { __unsafe: string } => ({ __unsafe: raw }),
       // Transactions run the callback against the same fake, bracketed by
       // BEGIN/COMMIT sentinel calls so tests can assert atomicity ordering.
       begin: async (cb: (tx: unknown) => Promise<unknown>): Promise<unknown> => {

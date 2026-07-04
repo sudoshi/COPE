@@ -154,9 +154,30 @@ describe('field-encryption', () => {
     expect(rows.find((r) => r.key_version === 2)!.rotated_at).toBeNull();
   });
 
+  it('pins the exact wire format: v1:<int>:<b64>:<b64>:<b64> (production data contract)', async () => {
+    // Existing encrypted rows in production must keep decrypting — this shape
+    // is the serialization contract shared by the field envelope and (minus
+    // the v1:<version>: prefix) the wrapped-DEK column.
+    const envelope = await encryptField(ORG_A, 'wire-format pinned message');
+    expect(envelope).toMatch(
+      /^v1:\d+:[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2}$/,
+    );
+    const [, version, ivB64, tagB64] = envelope.split(':') as [string, string, string, string];
+    expect(Number(version)).toBe(1);
+    expect(Buffer.from(ivB64, 'base64')).toHaveLength(12); // GCM IV
+    expect(Buffer.from(tagB64, 'base64')).toHaveLength(16); // GCM auth tag
+
+    const wrappedDek = db.state.rows[0]!.wrapped_key;
+    expect(wrappedDek).toMatch(
+      /^[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2}$/,
+    );
+  });
+
   it('rejects malformed envelopes', async () => {
     await expect(decryptField(ORG_A, 'not-an-envelope')).rejects.toThrow(/Malformed/);
     await expect(decryptField(ORG_A, 'v9:1:a:b:c')).rejects.toThrow(/Malformed/);
+    // Right segment count but non-base64 payload segments
+    await expect(decryptField(ORG_A, 'v1:1:%%%:$$$:@@@')).rejects.toThrow(/Malformed/);
   });
 
   it('coalesces concurrent DEK loads after cache expiry into ONE query (no stampede)', async () => {
