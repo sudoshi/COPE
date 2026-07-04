@@ -8,17 +8,25 @@ import AppKit
 #endif
 
 /// A gentle full-screen, soothing photo backdrop that softly crossfades between
-/// calm nature scenes every 2 seconds. Blurred + warm-scrimmed so foreground
-/// content stays legible and the whole thing feels dreamy rather than busy.
-/// Honors Reduce Motion (holds a single still).
-struct PhotoBackground: View {
-    var names: [String] = ["bg-110", "bg-1018", "bg-1039", "bg-1043", "bg-1015"]
-    let reduceMotion: Bool
+/// calm nature scenes. Warm-scrimmed so foreground content stays legible and the
+/// whole thing feels quiet rather than busy. Honors Reduce Motion by holding a
+/// single still.
+public struct PhotoBackground: View {
+    private var names: [String]
+    private let reduceMotion: Bool
 
     @State private var index = 0
     private let timer = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
 
-    var body: some View {
+    public init(
+        names: [String] = ["bg-110", "bg-1018", "bg-1039", "bg-1043", "bg-1015"],
+        reduceMotion: Bool
+    ) {
+        self.names = names
+        self.reduceMotion = reduceMotion
+    }
+
+    public var body: some View {
         ZStack {
             CopeColor.canvas
             ForEach(names.indices, id: \.self) { i in
@@ -44,10 +52,10 @@ struct PhotoBackground: View {
     private var scrim: some View {
         LinearGradient(
             stops: [
-                .init(color: CopeColor.canvas.opacity(0.48), location: 0.0),
-                .init(color: CopeColor.canvas.opacity(0.36), location: 0.28),
-                .init(color: CopeColor.canvas.opacity(0.70), location: 0.60),
-                .init(color: CopeColor.canvas.opacity(0.92), location: 1.0)
+                .init(color: CopeColor.canvas.opacity(0.62), location: 0.0),
+                .init(color: CopeColor.canvas.opacity(0.50), location: 0.28),
+                .init(color: CopeColor.canvas.opacity(0.76), location: 0.60),
+                .init(color: CopeColor.canvas.opacity(0.94), location: 1.0)
             ],
             startPoint: .top, endPoint: .bottom
         )
@@ -63,5 +71,13 @@ struct PhotoBackground: View {
         if let image = NSImage(contentsOf: url) { return Image(nsImage: image) }
         #endif
         return Image(systemName: "photo")
+    }
+}
+
+public extension View {
+    func copePhotoBackdrop(reduceMotion: Bool) -> some View {
+        background {
+            PhotoBackground(reduceMotion: reduceMotion)
+        }
     }
 }

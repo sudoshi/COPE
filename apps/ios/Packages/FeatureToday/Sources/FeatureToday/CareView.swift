@@ -30,7 +30,7 @@ public struct CareView: View {
             }
             composer
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .background(Color.clear)
         .copeFullCover(isPresented: $showSafety) { SafetyPlanView() }
     }
 

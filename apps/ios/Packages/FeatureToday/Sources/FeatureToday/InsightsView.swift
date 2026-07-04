@@ -39,7 +39,7 @@ public struct InsightsView: View {
             .padding(.horizontal, CopeSpacing.screenH)
             .padding(.bottom, 40)
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .background(Color.clear)
     }
 
     private var moodCard: some View {

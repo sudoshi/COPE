@@ -5,6 +5,7 @@ import DesignSystem
 /// Care · You — with a raised center check-in FAB presenting the check-in as a
 /// full-screen cover. Insights/Care/You are on-brand placeholders for now.
 public struct MainShellView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: Tab
     @State private var showCheckIn = false
 
@@ -45,7 +46,7 @@ public struct MainShellView: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            CopeColor.canvas.ignoresSafeArea()
+            PhotoBackground(reduceMotion: reduceMotion)
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

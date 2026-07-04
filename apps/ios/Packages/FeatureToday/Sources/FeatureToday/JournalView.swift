@@ -6,6 +6,7 @@ import DesignSystem
 /// share-with-care-team wiring come next.
 public struct JournalView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let model: JournalModel
     public init(model: JournalModel = .sample) {
         self.model = model
@@ -29,7 +30,7 @@ public struct JournalView: View {
                 .padding(.horizontal, CopeSpacing.screenH).padding(.bottom, 30)
             }
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .copePhotoBackdrop(reduceMotion: reduceMotion)
     }
 
     private var header: some View {

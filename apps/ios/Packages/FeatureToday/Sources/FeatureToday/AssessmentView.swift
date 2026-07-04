@@ -7,6 +7,7 @@ import DesignSystem
 /// handoff (§7). Data-driven via `AssessmentModel` (defaults to PHQ-9).
 public struct AssessmentView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: Int          // -1 intro · 0…n-1 questions · n result
     @State private var answers: [Int]
     @State private var showSafety = false
@@ -36,7 +37,7 @@ public struct AssessmentView: View {
             else if phase >= itemCount { result }
             else { question }
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .copePhotoBackdrop(reduceMotion: reduceMotion)
         .copeFullCover(isPresented: $showSafety) { SafetyPlanView() }
     }
 

@@ -5,6 +5,7 @@ import DesignSystem
 /// toggles + a side-effect prompt. Demo data; logging posts via outbox next.
 public struct MedicationsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let model: MedicationsModel
     @State private var taken: [String: Bool]
 
@@ -31,7 +32,7 @@ public struct MedicationsView: View {
                 .padding(.horizontal, CopeSpacing.screenH).padding(.bottom, 30)
             }
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .copePhotoBackdrop(reduceMotion: reduceMotion)
     }
 
     private var header: some View {

@@ -7,6 +7,7 @@ import DesignSystem
 public struct SafetyPlanView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let model: SafetyPlanModel
     public init(model: SafetyPlanModel = .sample) {
         self.model = model
@@ -57,7 +58,7 @@ public struct SafetyPlanView: View {
                 .padding(.horizontal, CopeSpacing.screenH).padding(.bottom, 30)
             }
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .copePhotoBackdrop(reduceMotion: reduceMotion)
     }
 
     private var crisisCard: some View {

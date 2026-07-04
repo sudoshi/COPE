@@ -6,6 +6,7 @@ import DesignSystem
 /// schedules reminders when wired.
 public struct OnboardingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = 0
     @State private var concerns: Set<String> = ["Low mood", "Mood swings"]
 
@@ -33,7 +34,7 @@ public struct OnboardingView: View {
 
             Button(ctaTitle) { advance() }.buttonStyle(.copePrimary).padding(.horizontal, 24).padding(.bottom, 20)
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .copePhotoBackdrop(reduceMotion: reduceMotion)
     }
 
     @ViewBuilder

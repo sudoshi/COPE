@@ -1,4 +1,5 @@
 import SwiftUI
+import FeatureToday
 
 private enum DemoLoginDefaults {
     static let patientEmail = "alice@copedemo.com"
@@ -7,6 +8,7 @@ private enum DemoLoginDefaults {
 
 struct LoginView: View {
     @EnvironmentObject private var session: SessionViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var mode: AuthenticationMode = .signIn
     @State private var email = DemoLoginDefaults.patientEmail
     @State private var password = DemoLoginDefaults.patientPassword
@@ -18,40 +20,46 @@ struct LoginView: View {
     @State private var acceptedRegistrationConsentTypes: Set<PatientConsentType> = []
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                Text("COPE")
-                    .font(.system(size: 40, weight: .bold))
-                    .foregroundStyle(CopeColor.text)
-                    .accessibilityIdentifier("login.title")
+        ZStack {
+            PhotoBackground(reduceMotion: reduceMotion)
+            Color.black.opacity(0.36).ignoresSafeArea()
 
-                Picker("Authentication", selection: $mode) {
-                    ForEach(AuthenticationMode.allCases) { mode in
-                        Label(mode.title, systemImage: mode.systemImage)
-                            .tag(mode)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("COPE")
+                        .font(.system(size: 40, weight: .bold))
+                        .foregroundStyle(CopeColor.text)
+                        .accessibilityIdentifier("login.title")
+
+                    Picker("Authentication", selection: $mode) {
+                        ForEach(AuthenticationMode.allCases) { mode in
+                            Label(mode.title, systemImage: mode.systemImage)
+                                .tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("login.mode.picker")
+
+                    if mode == .signIn {
+                        signInForm
+                    } else {
+                        registrationForm
+                    }
+
+                    if let errorMessage = session.errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 14))
+                            .foregroundStyle(CopeColor.danger)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("login.mode.picker")
-
-                if mode == .signIn {
-                    signInForm
-                } else {
-                    registrationForm
-                }
-
-                if let errorMessage = session.errorMessage {
-                    Text(errorMessage)
-                        .font(.system(size: 14))
-                        .foregroundStyle(CopeColor.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .padding(24)
+                .frame(maxWidth: 520, alignment: .leading)
             }
-            .padding(24)
-            .frame(maxWidth: 520, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(CopeColor.background)
+        .statusBarHidden(true)
         .accessibilityIdentifier("login.screen")
         .onAppear(perform: applyPendingInviteToken)
         .onChange(of: session.pendingInviteToken) {
@@ -299,71 +307,77 @@ private enum AuthenticationMode: String, CaseIterable, Identifiable {
 private struct MFAVerificationView: View {
     @EnvironmentObject private var session: SessionViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var code = ""
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 18) {
-                AuthTextField(
-                    title: "Verification Code",
-                    text: $code,
-                    contentType: .oneTimeCode,
-                    keyboardType: .numberPad,
-                    autocapitalization: .never,
-                    accessibilityIdentifier: "mfa.verification-code"
-                )
+            ZStack {
+                PhotoBackground(reduceMotion: reduceMotion)
+                Color.black.opacity(0.36).ignoresSafeArea()
 
-                if let errorMessage = session.errorMessage {
-                    Text(errorMessage)
-                        .font(.system(size: 14))
-                        .foregroundStyle(CopeColor.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                VStack(alignment: .leading, spacing: 18) {
+                    AuthTextField(
+                        title: "Verification Code",
+                        text: $code,
+                        contentType: .oneTimeCode,
+                        keyboardType: .numberPad,
+                        autocapitalization: .never,
+                        accessibilityIdentifier: "mfa.verification-code"
+                    )
 
-                Button {
-                    Task {
-                        await session.verifyMFA(code: code)
-                        if session.pendingMFAToken == nil {
-                            dismiss()
-                        }
+                    if let errorMessage = session.errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 14))
+                            .foregroundStyle(CopeColor.danger)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                } label: {
-                    Label(session.isLoading ? "Verifying" : "Verify", systemImage: "checkmark.shield.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .background(session.isLoading ? CopeColor.primaryDark : CopeColor.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .disabled(session.isLoading)
-                .accessibilityIdentifier("mfa.verify.button")
 
-                Button(role: .cancel) {
-                    session.cancelMFA()
-                    dismiss()
-                } label: {
-                    Label("Use Different Account", systemImage: "arrow.uturn.backward.circle")
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+                    Button {
+                        Task {
+                            await session.verifyMFA(code: code)
+                            if session.pendingMFAToken == nil {
+                                dismiss()
+                            }
+                        }
+                    } label: {
+                        Label(session.isLoading ? "Verifying" : "Verify", systemImage: "checkmark.shield.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .background(session.isLoading ? CopeColor.primaryDark : CopeColor.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .disabled(session.isLoading)
+                    .accessibilityIdentifier("mfa.verify.button")
+
+                    Button(role: .cancel) {
+                        session.cancelMFA()
+                        dismiss()
+                    } label: {
+                        Label("Use Different Account", systemImage: "arrow.uturn.backward.circle")
+                            .font(.system(size: 15, weight: .medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(CopeColor.text)
+                    .background(CopeColor.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(CopeColor.border, lineWidth: 1)
+                    )
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(CopeColor.text)
-                .background(CopeColor.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(CopeColor.border, lineWidth: 1)
-                )
+                .padding(24)
             }
-            .padding(24)
-            .background(CopeColor.background)
             .navigationTitle("Verification")
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationBackground(CopeColor.background)
+        .statusBarHidden(true)
     }
 }
 

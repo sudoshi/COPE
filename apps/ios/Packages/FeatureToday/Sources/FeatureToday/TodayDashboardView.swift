@@ -37,7 +37,7 @@ public struct TodayDashboardView: View {
             .padding(.top, 6)
             .padding(.bottom, 40)
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .background(Color.clear)
         .copeFullCover(isPresented: $showCheckIn) { CheckInView() }
         .copeFullCover(isPresented: $showSafety) { SafetyPlanView() }
         .copeFullCover(isPresented: $showMeds) { MedicationsView(model: medications) }

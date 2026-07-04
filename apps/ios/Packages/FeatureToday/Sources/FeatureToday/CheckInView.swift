@@ -7,6 +7,7 @@ import DesignSystem
 public struct CheckInView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: CheckInViewModel
     @State private var showSafety = false
 
@@ -45,7 +46,7 @@ public struct CheckInView: View {
             }
             footer
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .copePhotoBackdrop(reduceMotion: reduceMotion)
         .copeFullCover(isPresented: $showSafety) { SafetyPlanView() }
     }
 
@@ -93,7 +94,7 @@ public struct CheckInView: View {
         .padding(.horizontal, 24)
         .padding(.top, 14)
         .padding(.bottom, 20)
-        .background(CopeColor.canvas)
+        .background(CopeColor.canvas.opacity(0.86))
     }
 
     // MARK: Step router

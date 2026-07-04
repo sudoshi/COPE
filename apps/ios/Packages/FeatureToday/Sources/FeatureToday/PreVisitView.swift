@@ -6,6 +6,7 @@ import DesignSystem
 /// existing data; the patient chooses what to raise. Demo content.
 public struct PreVisitView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let model: PreVisitModel
     @State private var included: Set<String>
@@ -35,7 +36,7 @@ public struct PreVisitView: View {
             }
             footer
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .copePhotoBackdrop(reduceMotion: reduceMotion)
     }
 
     private var header: some View {
@@ -145,7 +146,7 @@ public struct PreVisitView: View {
                 .font(CopeFont.figtree(11.5)).foregroundStyle(CopeColor.ink3)
         }
         .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 18)
-        .background(CopeColor.canvas)
+        .background(CopeColor.canvas.opacity(0.86))
     }
 }
 

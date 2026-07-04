@@ -32,7 +32,7 @@ public struct ProfileView: View {
             .padding(.top, 10)
             .padding(.bottom, 40)
         }
-        .background(CopeColor.canvas.ignoresSafeArea())
+        .background(Color.clear)
         .copeFullCover(isPresented: $showOnboarding) { OnboardingView() }
         .copeFullCover(isPresented: $showJournal) { JournalView(model: journal) }
         .debugAutoOpen("journal") { showJournal = true }
