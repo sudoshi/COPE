@@ -313,6 +313,7 @@ const store = vi.hoisted(() => {
 vi.mock('@cope/db', () => ({ sql: store.sqlFake }));
 
 import dailyEntryRoutes, { formatDateInTimezone } from './index.js';
+import errorHandlerPlugin from '../../plugins/error-handler.js';
 
 const ORG_ID = 'f46cc7e7-163a-4291-acc3-148044a5b232';
 const PATIENT_A = '11111111-1111-4111-8111-111111111111';
@@ -324,6 +325,7 @@ const SUBMIT_MUT = '66666666-6666-4666-8666-666666666666';
 
 async function buildApp(patientId: string): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
+  await app.register(errorHandlerPlugin);
   app.decorate('authenticate', async (req: FastifyRequest) => {
     req.user = {
       sub: patientId,

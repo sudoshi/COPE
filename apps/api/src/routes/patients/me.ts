@@ -441,21 +441,27 @@ export default async function patientMeRoutes(fastify: FastifyInstance): Promise
         LIMIT 365
       `,
       sql`
-        SELECT id, name, dose, dose_unit, frequency, is_active, created_at
-        FROM medications
+        SELECT id, medication_name AS name, dose, dose_unit, frequency,
+               discontinued_at IS NULL AS is_active, discontinued_at, created_at
+        FROM patient_medications
         WHERE patient_id = ${patientId}
         ORDER BY created_at DESC
       `,
       sql`
-        SELECT consent_type, granted, recorded_at
+        SELECT consent_type, granted, granted_at, expires_at, revoked_at
         FROM consent_records
         WHERE patient_id = ${patientId}
-        ORDER BY recorded_at DESC
+        ORDER BY granted_at DESC
       `,
       sql`
-        SELECT id, version, warning_signs, coping_strategies, reasons_for_living, signed_at
-        FROM safety_plans
+        SELECT id, version, warning_signs, internal_coping_strategies,
+               social_distractions, support_contacts,
+               professional_contact_name, professional_contact_phone, professional_contact_agency,
+               means_restriction_notes, reasons_for_living,
+               patient_signature_at, clinician_signature_at, updated_at
+        FROM crisis_safety_plans
         WHERE patient_id = ${patientId}
+          AND is_active = TRUE
         ORDER BY version DESC
         LIMIT 1
       `,
@@ -558,7 +564,8 @@ export default async function patientMeRoutes(fastify: FastifyInstance): Promise
     const parsedBody = DeleteRequestBodySchema.parse(request.body);
     const patientId = request.user.sub;
 
-    const result = await sql.begin(async (tx) => {
+    const result = await sql.begin(async (trx) => {
+      const tx = trx as unknown as typeof sql;
       const [existingActive] = await tx<{
         id: string;
         status: string;

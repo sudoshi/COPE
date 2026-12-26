@@ -113,7 +113,7 @@ export async function upsertAlert(
       ${alertType}, ${candidate.ruleKey},
       ${candidate.severity}, ${candidate.title},
       ${candidate.title},
-      ${JSON.stringify(candidate.detail)}::JSONB
+      ${JSON.stringify(candidate.detail)}::TEXT::JSONB
     )
     RETURNING id
   `;

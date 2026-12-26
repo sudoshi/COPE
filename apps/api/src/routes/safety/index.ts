@@ -23,6 +23,7 @@ import {
   getSafetyResourcesRouteSchema,
   signMySafetyPlanRouteSchema,
 } from '../mobile-openapi-schemas.js';
+import { restoreVersionHistory } from './version-history.js';
 
 // Static list — extend via DB table in a future phase if clinician-configurable
 // resources are needed.  These US resources are always safe to expose.
@@ -189,14 +190,14 @@ export default async function safetyRoutes(fastify: FastifyInstance): Promise<vo
           updated_at: new Date().toISOString(),
           updated_by: (request.user as { sub: string; org_id: string }).sub,
         };
-        const newHistory = [...(existing.version_history as unknown[]), snapshot];
+        const newHistory = [...restoreVersionHistory(existing.version_history), snapshot];
 
         const [updated] = await sql`
           UPDATE crisis_safety_plans SET
             warning_signs               = ${body.warning_signs               ?? null}::TEXT[],
             internal_coping_strategies  = ${body.internal_coping_strategies  ?? null}::TEXT[],
-            social_distractions         = ${JSON.stringify(body.social_distractions  ?? [])}::JSONB,
-            support_contacts            = ${JSON.stringify(body.support_contacts     ?? [])}::JSONB,
+            social_distractions         = ${JSON.stringify(body.social_distractions  ?? [])}::TEXT::JSONB,
+            support_contacts            = ${JSON.stringify(body.support_contacts     ?? [])}::TEXT::JSONB,
             professional_contact_name   = ${body.professional_contact_name   ?? null},
             professional_contact_phone  = ${body.professional_contact_phone  ?? null},
             professional_contact_agency = ${body.professional_contact_agency ?? null},
@@ -210,7 +211,7 @@ export default async function safetyRoutes(fastify: FastifyInstance): Promise<vo
             last_reviewed_at            = NOW(),
             clinician_signature_at      = NOW(),
             version                     = ${existing.version + 1},
-            version_history             = ${JSON.stringify(newHistory)}::JSONB,
+            version_history             = ${JSON.stringify(newHistory)}::TEXT::JSONB,
             updated_at                  = NOW()
           WHERE id = ${existing.id}::UUID
           RETURNING *
@@ -234,8 +235,8 @@ export default async function safetyRoutes(fastify: FastifyInstance): Promise<vo
           ${(request.user as { sub: string; org_id: string }).sub}::UUID,
           ${body.warning_signs              ?? []}::TEXT[],
           ${body.internal_coping_strategies ?? []}::TEXT[],
-          ${JSON.stringify(body.social_distractions ?? [])}::JSONB,
-          ${JSON.stringify(body.support_contacts    ?? [])}::JSONB,
+          ${JSON.stringify(body.social_distractions ?? [])}::TEXT::JSONB,
+          ${JSON.stringify(body.support_contacts    ?? [])}::TEXT::JSONB,
           ${body.professional_contact_name   ?? null},
           ${body.professional_contact_phone  ?? null},
           ${body.professional_contact_agency ?? null},
@@ -279,7 +280,7 @@ export default async function safetyRoutes(fastify: FastifyInstance): Promise<vo
         success: true,
         data: {
           current_version: plan.version,
-          history: plan.version_history,
+          history: restoreVersionHistory(plan.version_history),
         },
       });
     },

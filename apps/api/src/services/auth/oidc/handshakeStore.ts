@@ -29,7 +29,7 @@ export async function storeHandshake(
 
   await sql`
     INSERT INTO oidc_handshakes (id, kind, payload, expires_at)
-    VALUES (${id}, ${kind}, ${JSON.stringify(payload)}::jsonb, ${expiresAt.toISOString()})
+    VALUES (${id}, ${kind}, ${JSON.stringify(payload)}::TEXT::JSONB, ${expiresAt.toISOString()})
   `;
 
   return id;

@@ -104,7 +104,7 @@ export async function insertCrisisAlert(
       ${patientId}::UUID, ${orgId}::UUID, 'safety_flag', 'critical',
       ${CRISIS_ALERT_TITLE}, ${CRISIS_ALERT_BODY},
       'messages', ${messageId}::UUID, ${CRISIS_ALERT_RULE_KEY},
-      ${JSON.stringify({ categories })}::JSONB
+      ${JSON.stringify({ categories })}::TEXT::JSONB
     )
     RETURNING id
   `;
@@ -220,7 +220,7 @@ export async function deliverPatientMessage(
       ) VALUES (
         COALESCE(${preserveMessageId}::UUID, gen_random_uuid()),
         ${threadId}::UUID, ${senderType}, ${senderId}::UUID, ${messageType},
-        ${bodyEncrypted}, ${structuredJson}::JSONB, ${clientMessageId},
+        ${bodyEncrypted}, ${structuredJson}::TEXT::JSONB, ${clientMessageId},
         ${crisis.detected}
       )
       ON CONFLICT DO NOTHING
