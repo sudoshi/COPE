@@ -29,6 +29,7 @@ interface ReliableChangeSummary {
   scale: string;
   latest_score: number;
   delta: number | null;
+  severe?: boolean;
   completed_at: string;
 }
 
@@ -117,9 +118,14 @@ function ReliableChangeBadge({ rci }: { rci: ReliableChangeSummary | null | unde
     not_on_track: { label: 'Not on track', color: 'var(--warning)', bg: 'var(--warning-bg)' },
     improved: { label: 'Improved', color: 'var(--safe)', bg: 'rgba(104,211,145,0.12)' },
     remission: { label: 'Remission', color: 'var(--safe)', bg: 'rgba(104,211,145,0.12)' },
-    stable: { label: 'Stable', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.06)' },
+    stable: { label: 'No reliable change', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.06)' },
   };
-  const style = palette[rci.status];
+  // Trend words must never make a severe score look reassuring.
+  const style = {
+    ...palette[rci.status],
+    ...(rci.severe ? { color: 'var(--warning)', bg: 'var(--warning-bg)' } : {}),
+    ...(rci.delta === null && rci.status === 'stable' ? { label: 'First score' } : {}),
+  };
   return (
     <span
       title={`${rci.scale}: ${rci.latest_score}${deltaText}`}
@@ -136,7 +142,7 @@ function ReliableChangeBadge({ rci }: { rci: ReliableChangeSummary | null | unde
         whiteSpace: 'nowrap',
       }}
     >
-      {style.label} · {rci.scale} {rci.latest_score}{deltaText}
+      {rci.severe ? 'Severe · ' : ''}{style.label} · {rci.scale} {rci.latest_score}{deltaText}
     </span>
   );
 }

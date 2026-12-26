@@ -605,7 +605,7 @@ describe('sync routes', () => {
         last_pulled_at: 0,
         changes: {
           journal_entries: {
-            created: [{ id: null, server_id: null, daily_entry_id: null,
+            created: [{ id: null, server_id: null, daily_entry_id: IDS.OWNED_ENTRY,
               body: 'note from the phone', word_count: 4, is_shared_with_care_team: false }],
           },
         },
@@ -613,8 +613,22 @@ describe('sync routes', () => {
 
       const inserts = callsMatching('INSERT INTO journal_entries');
       expect(inserts).toHaveLength(1);
-      expect(inserts[0]!.values[0]).toBe(IDS.PATIENT);
-      expect(inserts[0]!.values[2]).toBe('note from the phone');
+      expect(inserts[0]!.text).toContain('shared_with_clinician');
+      expect(inserts[0]!.text).not.toContain('is_shared_with_care_team'); // no such column
+      expect(inserts[0]!.values.slice(1, 5)).toEqual([
+        IDS.PATIENT, IDS.OWNED_ENTRY, '2026-07-01', 'note from the phone',
+      ]);
+    });
+
+    it('skips an orphan journal entry without failing the rest of the push', async () => {
+      const res = await push({
+        last_pulled_at: 0,
+        changes: {
+          journal_entries: { created: [{ id: null, server_id: null, daily_entry_id: null, body: 'x' }] },
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(callsMatching('INSERT INTO journal_entries')).toHaveLength(0);
     });
 
     it('updates journal entries scoped to the JWT patient (WHERE id AND patient_id)', async () => {
@@ -631,8 +645,8 @@ describe('sync routes', () => {
       const updates = callsMatching('UPDATE journal_entries');
       expect(updates).toHaveLength(1);
       expect(updates[0]!.text).toContain('WHERE id = $ AND patient_id = $');
-      expect(updates[0]!.values[3]).toBe(IDS.JOURNAL);
-      expect(updates[0]!.values[4]).toBe(IDS.PATIENT); // ← from JWT, not payload
+      expect(updates[0]!.values.at(-2)).toBe(IDS.JOURNAL);
+      expect(updates[0]!.values.at(-1)).toBe(IDS.PATIENT); // ← from JWT, not payload
     });
 
     it('audits the push', async () => {

@@ -77,6 +77,9 @@ interface ThreadRow {
 }
 
 interface ThreadListRow extends ThreadRow {
+  /** Shown to clinicians so a thread can never be mistaken for another patient's. */
+  patient_first_name: string;
+  patient_last_name: string;
   message_count: number;
   unread_count: number;
 }
@@ -227,9 +230,11 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
                t.created_by_id, t.response_expectation_hours, t.last_message_at, t.created_at,
                t.updated_at,
+               p.first_name AS patient_first_name, p.last_name AS patient_last_name,
                (SELECT COUNT(*)::INT FROM messages m WHERE m.thread_id = t.id) AS message_count,
                u.unread_count
         FROM message_threads t
+        JOIN patients p ON p.id = t.patient_id
         ${scopeJoin()}
         CROSS JOIN LATERAL (
           SELECT COUNT(*)::INT AS unread_count
@@ -451,6 +456,8 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
             if (replayedThread) {
               return { replayed: true as const, thread: replayedThread, message: replayedMsg, alertId: null };
             }
+            // Same id, different patient: refuse rather than guess the recipient.
+            return { idReused: true as const };
           }
         }
 
@@ -488,6 +495,16 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
 
         return { replayed: false as const, thread, message, alertId };
       });
+
+      if ('idReused' in result) {
+        return reply.status(409).send({
+          success: false,
+          error: {
+            code: 'CONFLICT',
+            message: 'This message id was already used in another conversation',
+          },
+        });
+      }
 
       if (result.replayed) {
         return reply.status(200).send({

@@ -4,7 +4,7 @@
 // care-team thread scoping, distinct delivery/read state, and idempotent send.
 // =============================================================================
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MessageSquare, Send, ShieldAlert, CheckCheck, Clock } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -14,6 +14,9 @@ import { Icon } from '../components/ui/Icon.js';
 interface ThreadSummary {
   id: string;
   patient_id: string;
+  /** Present on list rows. */
+  patient_first_name?: string;
+  patient_last_name?: string;
   subject: string | null;
   status: string;
   response_expectation_hours: number;
@@ -60,6 +63,11 @@ interface ThreadDetailResponse {
   read_receipts: ReadReceipt[];
 }
 
+function patientName(thread: ThreadSummary | undefined): string {
+  const name = [thread?.patient_first_name, thread?.patient_last_name].filter(Boolean).join(' ');
+  return name || 'Unknown patient';
+}
+
 export function MessagesPage() {
   const token = useAuthStore((s) => s.accessToken);
   const [searchParams] = useSearchParams();
@@ -68,7 +76,17 @@ export function MessagesPage() {
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ThreadDetailResponse | null>(null);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraftText] = useState('');
+  // One id per composed message, kept across retries so a lost response
+  // cannot deliver the same message twice. Any edit makes a new message.
+  const clientMessageId = useRef<string | null>(null);
+  const setDraft = (text: string) => {
+    clientMessageId.current = null;
+    setDraftText(text);
+  };
+  // The conversation the clinician is looking at right now; late responses
+  // for any other conversation are discarded.
+  const activeThreadId = useRef<string | null>(null);
   const [templates, setTemplates] = useState<PromptTemplate[]>([]);
   const [selectedTemplateKey, setSelectedTemplateKey] = useState<string>('');
   const [loadingThreads, setLoadingThreads] = useState(true);
@@ -84,15 +102,15 @@ export function MessagesPage() {
       const qs = patientFilter ? `?patient_id=${encodeURIComponent(patientFilter)}` : '';
       const res = await api.get<ThreadListResponse>(`/messages${qs}`, token);
       setThreads(res.items);
-      if (res.items.length > 0 && !selectedId) {
-        setSelectedId(res.items[0]!.id);
-      }
+      setSelectedId((current) =>
+        current && res.items.some((t) => t.id === current) ? current : (res.items[0]?.id ?? null),
+      );
     } catch {
       setError('Unable to load care-team message threads.');
     } finally {
       setLoadingThreads(false);
     }
-  }, [token, patientFilter, selectedId]);
+  }, [token, patientFilter]);
 
   useEffect(() => {
     void loadThreads();
@@ -113,6 +131,7 @@ export function MessagesPage() {
       setError('');
       try {
         const res = await api.get<ThreadDetailResponse>(`/messages/${threadId}`, token);
+        if (activeThreadId.current !== threadId) return;
         setDetail(res);
         const latest = res.messages[res.messages.length - 1];
         if (latest) {
@@ -121,14 +140,25 @@ export function MessagesPage() {
             .catch(() => { /* best effort */ });
         }
       } catch {
-        setError('Unable to open this message thread.');
+        if (activeThreadId.current === threadId) setError('Unable to open this message thread.');
       } finally {
-        setLoadingDetail(false);
+        if (activeThreadId.current === threadId) setLoadingDetail(false);
       }
     },
     [token],
   );
 
+  useEffect(() => {
+    // Never leave one patient's conversation, or a note written for them, on
+    // screen while another conversation is selected.
+    activeThreadId.current = selectedId;
+    setDetail(null);
+    setDraft('');
+    setSelectedTemplateKey('');
+  }, [selectedId]);
+
+  // Separate from the reset above: a routine token refresh reloads the
+  // conversation but must not discard what the clinician is typing.
   useEffect(() => {
     if (selectedId) {
       void loadThreadDetail(selectedId);
@@ -137,30 +167,41 @@ export function MessagesPage() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !selectedId || !draft.trim() || sending) return;
+    // Always send to the conversation on screen.
+    const threadId = detail?.thread.id;
+    if (!token || !threadId || threadId !== selectedId || !draft.trim() || sending) return;
+    clientMessageId.current ??= crypto.randomUUID();
+    const recipient = patientName(threads.find((t) => t.id === threadId));
     setSending(true);
     setError('');
     try {
       const payload: Record<string, unknown> = {
         body: draft.trim(),
-        client_message_id: crypto.randomUUID(),
+        client_message_id: clientMessageId.current,
       };
       if (selectedTemplateKey) {
         payload.message_type = 'checkin_prompt';
         payload.structured_data = { template_key: selectedTemplateKey };
       }
-      await api.post(`/messages/${selectedId}/messages`, payload, token);
-      setDraft('');
-      setSelectedTemplateKey('');
-      await loadThreadDetail(selectedId);
+      await api.post(`/messages/${threadId}/messages`, payload, token);
+      if (activeThreadId.current === threadId) {
+        setDraft('');
+        setSelectedTemplateKey('');
+        await loadThreadDetail(threadId);
+      }
       await loadThreads();
     } catch {
-      setError('Message could not be sent. Your draft is preserved.');
+      setError(
+        activeThreadId.current === threadId
+          ? 'Message could not be sent. Your draft is preserved.'
+          : `Your message to ${recipient} could not be confirmed. Please check that conversation.`,
+      );
     } finally {
       setSending(false);
     }
   };
 
+  const selectedPatientName = patientName(threads.find((t) => t.id === selectedId));
   const patientReadId = detail?.read_receipts.find((r) => r.reader_type === 'patient')?.last_read_message_id;
 
   return (
@@ -222,14 +263,14 @@ export function MessagesPage() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--text-primary)' }}>
-                      {t.subject || 'Care Team Thread'}
+                      {patientName(t)}
                     </span>
                     {t.unread_count > 0 && (
                       <span className="nav-badge warning">{t.unread_count}</span>
                     )}
                   </div>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: 4 }}>
-                    {t.message_count} messages · {t.status}
+                    {t.subject || 'Care Team Thread'} · {t.message_count} messages · {t.status}
                   </div>
                 </button>
               );
@@ -248,6 +289,9 @@ export function MessagesPage() {
               <div>
                 <div style={{ borderBottom: '1px solid var(--border)', paddingBottom: 10, marginBottom: 12 }}>
                   <div style={{ fontWeight: 600, fontSize: 'var(--text-lg)' }}>
+                    {selectedPatientName}
+                  </div>
+                  <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)' }}>
                     {detail.thread.subject || 'Care Team Thread'}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)', fontSize: 'var(--text-xs)', marginTop: 4 }}>
@@ -320,7 +364,8 @@ export function MessagesPage() {
                     type="text"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Write a warm, clear note to your patient…"
+                    placeholder={`Write a warm, clear note to ${selectedPatientName}…`}
+                    aria-label={`Message to ${selectedPatientName}`}
                     disabled={sending || detail.thread.status !== 'active'}
                     style={{ flex: 1, fontSize: 'var(--text-base)', padding: '8px 12px' }}
                   />

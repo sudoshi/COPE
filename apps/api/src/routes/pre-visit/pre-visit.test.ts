@@ -222,5 +222,11 @@ describe('preVisitRoutes (Wave 3.1)', () => {
     expect(shared.json().data.items).toHaveLength(1);
     expect(shared.json().data.items[0].text).toBe('Included topic');
     expect(auditAccessSpy).toHaveBeenCalledWith(PATIENT_ID, 'pre_visit_agenda', AGENDA_ID);
+
+    // "Shared with my care team": membership is enforced in the query itself
+    const read = db.calls.find((c) => /FROM pre_visit_agendas/.test(c.text))!;
+    expect(read.text).toContain('FROM care_team_members ctm');
+    expect(read.text).toContain('ctm.unassigned_at IS NULL');
+    expect(read.values).toContain(CLINICIAN_ID);
   });
 });

@@ -55,6 +55,7 @@ describe('Wave 5.3 Reliable Change Index / Not-On-Track', () => {
       scale: 'PHQ-9',
       latest_score: 16,
       delta: 5,
+      severe: false,
       completed_at: '2026-12-25T12:00:00Z',
     });
   });
@@ -71,6 +72,23 @@ describe('Wave 5.3 Reliable Change Index / Not-On-Track', () => {
       { scale: 'ASRM', score: 7, completed_at: '2026-12-25T12:00:00Z' },
     ]);
     expect(elevated?.status).toBe('not_on_track');
+  });
+
+  it('never calls a single low score remission: one score has no trend', () => {
+    const first = computeReliableChange([
+      { scale: 'GAD-7', score: 2, completed_at: '2026-12-25T12:00:00Z' },
+    ]);
+    expect(first).toMatchObject({ status: 'stable', delta: null, severe: false });
+  });
+
+  it('flags an unchanged severe score and never hides it behind a milder scale', () => {
+    const result = computeReliableChange([
+      { scale: 'GAD-7', score: 3, completed_at: '2026-12-25T12:00:00Z' },
+      { scale: 'GAD-7', score: 3, completed_at: '2026-12-11T12:00:00Z' },
+      { scale: 'PHQ-9', score: 27, completed_at: '2026-12-25T12:00:00Z' },
+      { scale: 'PHQ-9', score: 27, completed_at: '2026-12-11T12:00:00Z' },
+    ]);
+    expect(result).toMatchObject({ scale: 'PHQ-9', latest_score: 27, status: 'stable', severe: true });
   });
 
   it('enriches GET /api/v1/clinicians/caseload with reliable_change summaries', async () => {

@@ -201,7 +201,7 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
         // journal_entries created
         sql<SyncRow[]>`
           SELECT je.id, je.daily_entry_id, je.patient_id, je.body, je.word_count,
-                 je.is_shared_with_care_team, je.created_at, je.updated_at,
+                 je.shared_with_clinician AS is_shared_with_care_team, je.created_at, je.updated_at,
                  je.id AS server_id,
                  je.created_at::text AS created_at_iso
           FROM journal_entries je
@@ -212,7 +212,7 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
         // journal_entries updated
         sql<SyncRow[]>`
           SELECT je.id, je.daily_entry_id, je.patient_id, je.body, je.word_count,
-                 je.is_shared_with_care_team, je.created_at, je.updated_at,
+                 je.shared_with_clinician AS is_shared_with_care_team, je.created_at, je.updated_at,
                  je.id AS server_id,
                  je.created_at::text AS created_at_iso
           FROM journal_entries je
@@ -664,15 +664,29 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
 
       for (const row of journalCreated) {
         const entry = await resolveEntry(row.daily_entry_id);
+        if (!entry) {
+          // journal_entries.daily_entry_id is NOT NULL; one orphan must not
+          // fail the patient's whole sync.
+          request.log.warn('[sync] skipped a journal entry with no matching daily entry');
+          continue;
+        }
+        const journalId = uuidOrNull(row.server_id) ?? uuidOrNull(row.id);
+        const shared = Boolean(row.is_shared_with_care_team);
 
         await sql`
-          INSERT INTO journal_entries (patient_id, daily_entry_id, body, word_count, is_shared_with_care_team)
+          INSERT INTO journal_entries (
+            id, patient_id, daily_entry_id, entry_date, body, word_count,
+            shared_with_clinician, shared_at
+          )
           VALUES (
+            COALESCE(${journalId}::UUID, gen_random_uuid()),
             ${patientId},
-            ${entry?.id ?? null},
+            ${entry.id}::UUID,
+            ${entry.entry_date},
             ${(row.body as string)},
             ${(row.word_count as number) ?? 0},
-            ${Boolean(row.is_shared_with_care_team)}
+            ${shared},
+            ${shared ? new Date().toISOString() : null}
           )
           ON CONFLICT DO NOTHING
         `;
@@ -680,11 +694,13 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
 
       for (const row of journalUpdated) {
         if (!row.server_id) continue;
+        const shared = Boolean(row.is_shared_with_care_team);
         await sql`
           UPDATE journal_entries
           SET body = ${(row.body as string)},
               word_count = ${(row.word_count as number) ?? 0},
-              is_shared_with_care_team = ${Boolean(row.is_shared_with_care_team)}
+              shared_with_clinician = ${shared},
+              shared_at = CASE WHEN ${shared} THEN COALESCE(shared_at, NOW()) ELSE NULL END
           WHERE id = ${(row.server_id as string)} AND patient_id = ${patientId}
         `;
       }

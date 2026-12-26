@@ -262,6 +262,7 @@ describe('GET /messages', () => {
     const listCall = db.calls.find((c) => c.text.includes('CROSS JOIN LATERAL'))!;
     expect(listCall.text).toContain('JOIN care_team_members');
     expect(listCall.text).toContain('t.organisation_id = $?::UUID');
+    expect(listCall.text).toContain('p.first_name AS patient_first_name');
     await app.close();
   });
 });
@@ -868,6 +869,26 @@ describe('structured check-in prompts', () => {
       expect(new Set(t.quick_replies.map((q) => q.id)).size).toBe(t.quick_replies.length);
       for (const q of t.quick_replies) expect(detectCrisisLanguage(q.label).detected).toBe(false);
     }
+  });
+
+  it('refuses with 409 when a message id was already used for another patient', async () => {
+    db.handlers.push(
+      { match: /SELECT id, organisation_id FROM patients/, result: () => [{ id: PATIENT_ID, organisation_id: ORG_ID }] },
+      {
+        match: /LOWER\(client_message_id::text\)/,
+        result: () => [{ id: MESSAGE_ID, thread_id: THREAD_ID, body_encrypted: `enc:${ORG_ID}:x` }],
+      },
+      // FROM message_threads ... AND patient_id = <this patient> finds nothing
+    );
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/messages',
+      payload: { subject: 's', body: 'hello', client_message_id: CLIENT_MSG_ID },
+    });
+    await app.close();
+    expect(res.statusCode).toBe(409);
+    expect(db.calls.some((c) => /INSERT INTO message/.test(c.text))).toBe(false);
   });
 
   it('replays POST /messages thread creation idempotently on client_message_id', async () => {

@@ -391,10 +391,17 @@ export default async function safetyRoutes(fastify: FastifyInstance): Promise<vo
             ? signed.patient_signature_at.toISOString()
             : (signed?.patient_signature_at ?? new Date().toISOString());
 
+        // The table's BEFORE UPDATE trigger bumps updated_at, so the pre-sign
+        // value is already stale. Return the stored one.
+        const signedUpdatedAt = signed?.updated_at ?? activeUpdatedIso;
+
         return {
           kind: 'ok' as const,
           plan_id: activePlan.id,
-          updated_at: activeUpdatedIso,
+          updated_at:
+            signedUpdatedAt instanceof Date
+              ? signedUpdatedAt.toISOString()
+              : new Date(signedUpdatedAt).toISOString(),
           signed_at: signedIso,
         };
       });

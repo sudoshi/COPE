@@ -110,7 +110,7 @@ describe('safetyRoutes patient plan & revision-checked sign (Wave 2)', () => {
     });
     db.handlers.push({
       match: /UPDATE crisis_safety_plans SET patient_signature_at/,
-      result: () => [{ id: PLAN_ID, patient_signature_at: '2026-12-26T09:50:00.000Z', updated_at: activePlanFixture.updated_at }],
+      result: () => [{ id: PLAN_ID, patient_signature_at: '2026-12-26T09:50:00.000Z', updated_at: '2026-12-26T09:50:00.000Z' }],
     });
 
     const app = await buildApp();
@@ -142,5 +142,23 @@ describe('safetyRoutes patient plan & revision-checked sign (Wave 2)', () => {
     expect(ok.statusCode).toBe(200);
     expect(ok.json().data.plan_id).toBe(PLAN_ID);
     expect(ok.json().data.signed_at).toBe('2026-12-26T09:50:00.000Z');
+    // The row's trigger bumped updated_at; returning the old value would make
+    // the client's next sign fail with a false conflict.
+    expect(ok.json().data.updated_at).toBe('2026-12-26T09:50:00.000Z');
+  });
+
+  it('refuses a clinician outside the care team and lets a member read the plan', async () => {
+    const app = await buildApp();
+    const denied = await app.inject({ method: 'GET', url: `/api/v1/safety/plans/${PATIENT_ID}` });
+    expect(denied.statusCode).toBe(403);
+    expect(db.calls.some((c) => /FROM crisis_safety_plans/.test(c.text))).toBe(false);
+
+    db.handlers.push(
+      { match: /FROM care_team_members ctm/, result: () => [{ id: 'member' }] },
+      { match: /FROM crisis_safety_plans csp/, result: () => [activePlanFixture] },
+    );
+    const allowed = await app.inject({ method: 'GET', url: `/api/v1/safety/plans/${PATIENT_ID}` });
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.json().data.id).toBe(PLAN_ID);
   });
 });

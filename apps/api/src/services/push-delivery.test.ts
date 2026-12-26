@@ -1,11 +1,16 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
+import http2 from 'node:http2';
+import type { AddressInfo } from 'node:net';
+import { config } from '../config.js';
 import {
   buildApnsPayload,
   classifyPushToken,
   clearApnsJwtCache,
   createApnsProviderJwt,
   evaluatePushDeliveryGuard,
+  sendApnsPush,
+  sendPatientPushNotification,
 } from './push-delivery.js';
 import {
   buildAssessmentRequestPushPayload,
@@ -112,5 +117,65 @@ describe('Wave 4.2 Native APNs Push Delivery & Anti-Fatigue Guard', () => {
         now: noonLa,
       }),
     ).toEqual({ allowed: true, reason: null });
+  });
+});
+
+describe('push providers can never hang or fail a request', () => {
+  const DEVICE = 'ab'.repeat(32);
+  const { privateKey } = generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const creds = { keyId: 'K', teamId: 'T', bundleId: 'app.test', privateKey, useSandbox: true };
+  let server: http2.Http2Server | undefined;
+
+  /** Local stand-in for APNs. */
+  async function listen(onStream: (stream: http2.ServerHttp2Stream) => void): Promise<string> {
+    server = http2.createServer();
+    server.on('stream', onStream);
+    await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+
+  beforeEach(() => clearApnsJwtCache());
+  afterEach(() => {
+    server?.close();
+    server = undefined;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('gives up when APNs accepts the request but never answers', async () => {
+    const origin = await listen(() => {});
+    const result = await sendApnsPush(DEVICE, buildSecureMessagePushPayload(), { ...creds, origin, timeoutMs: 50 });
+    expect(result).toMatchObject({ delivered: false, errorReason: 'APNS_TIMEOUT' });
+  });
+
+  it('reports delivery, and the APNs reason on rejection', async () => {
+    let status = 200;
+    const origin = await listen((stream) => {
+      stream.respond({ ':status': status });
+      stream.end(status === 200 ? '' : JSON.stringify({ reason: 'BadDeviceToken' }));
+    });
+    const send = () => sendApnsPush(DEVICE, buildSecureMessagePushPayload(), { ...creds, origin });
+    expect(await send()).toMatchObject({ delivered: true, statusCode: 200 });
+    status = 400;
+    expect(await send()).toMatchObject({ delivered: false, errorReason: 'BadDeviceToken' });
+  });
+
+  it('reports a malformed signing key without throwing', async () => {
+    const result = await sendApnsPush(DEVICE, buildSecureMessagePushPayload(), { ...creds, privateKey: 'nope' });
+    expect(result).toMatchObject({ delivered: false, errorReason: 'APNS_SIGNING_FAILED' });
+  });
+
+  it('reports an unreachable Expo service without throwing', async () => {
+    vi.spyOn(config, 'expoPushAccessToken', 'get').mockReturnValue('token');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+    const result = await sendPatientPushNotification('ExponentPushToken[abc]', buildSecureMessagePushPayload(), {
+      timezone: 'UTC',
+      now: new Date('2026-12-26T12:00:00Z'),
+    });
+    expect(result).toMatchObject({ delivered: false, platform: 'expo', errorReason: 'EXPO_UNREACHABLE' });
   });
 });

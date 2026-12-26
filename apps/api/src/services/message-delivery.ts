@@ -166,14 +166,15 @@ export async function publishMessageDelivered(
     );
   }
   if (event.senderType === 'clinician') {
-    try {
-      await dispatchPushToPatient(event.patientId, buildSecureMessagePushPayload());
-    } catch (err) {
-      log.warn(
-        { err },
-        '[message-delivery] patient push dispatch failed (message already delivered)',
-      );
-    }
+    // Not awaited: a slow push provider must not delay the clinician's response.
+    void dispatchPushToPatient(event.patientId, buildSecureMessagePushPayload()).catch(
+      (err: unknown) => {
+        log.warn(
+          { err },
+          '[message-delivery] patient push dispatch failed (message already delivered)',
+        );
+      },
+    );
   }
 }
 

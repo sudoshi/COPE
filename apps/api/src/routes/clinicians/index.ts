@@ -21,6 +21,8 @@ export interface ReliableChangeSummary {
   scale: string;
   latest_score: number;
   delta: number | null;
+  /** Latest score is in the scale's published severe band, whatever the trend. */
+  severe: boolean;
   completed_at: string;
 }
 
@@ -32,9 +34,9 @@ interface ScalePairRow {
   rn: number;
 }
 
-const RELIABLE_CHANGE_RULES: Record<string, { mcid: number; remissionBelow: number; elevationCutoff?: number }> = {
-  'PHQ-9': { mcid: 5, remissionBelow: 5 },
-  'GAD-7': { mcid: 4, remissionBelow: 5 },
+const RELIABLE_CHANGE_RULES: Record<string, { mcid: number; remissionBelow: number; severeFrom?: number; elevationCutoff?: number }> = {
+  'PHQ-9': { mcid: 5, remissionBelow: 5, severeFrom: 20 },
+  'GAD-7': { mcid: 4, remissionBelow: 5, severeFrom: 15 },
   ASRM: { mcid: 4, remissionBelow: 6, elevationCutoff: 6 },
 };
 
@@ -84,19 +86,23 @@ export function computeReliableChange(
       status = 'remission';
     } else if (delta !== null && delta <= -rule.mcid) {
       status = 'improved';
-    } else if (prior === null && latest.score < rule.remissionBelow) {
-      status = 'remission';
     }
+    // A single score has no trend: it is never reported as remission.
 
     const candidate: ReliableChangeSummary = {
       status,
       scale,
       latest_score: latest.score,
       delta,
+      severe: rule.severeFrom !== undefined && latest.score >= rule.severeFrom,
       completed_at: latest.completed_at,
     };
 
-    if (!chosen || STATUS_PRIORITY[candidate.status] < STATUS_PRIORITY[chosen.status]) {
+    // Worst trend first; a severe score outranks any non-severe one that is
+    // not worsening, so it cannot be hidden behind a milder scale.
+    const rank = (c: ReliableChangeSummary) =>
+      c.status === 'not_on_track' ? 0 : c.severe ? 1 : 1 + STATUS_PRIORITY[c.status];
+    if (!chosen || rank(candidate) < rank(chosen)) {
       chosen = candidate;
     }
   }

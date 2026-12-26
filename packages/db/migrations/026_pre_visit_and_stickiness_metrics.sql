@@ -50,3 +50,60 @@ COMMENT ON TABLE stickiness_telemetry_events IS
 
 CREATE INDEX IF NOT EXISTS idx_stickiness_telemetry_org_date
     ON stickiness_telemetry_events(organisation_id, occurred_date DESC, event_type);
+
+-- -----------------------------------------------------------------------------
+-- Row-level security: defence in depth following 001 / 022. The API pool
+-- connects as the table owner (bypasses RLS); routes enforce the same rules.
+-- -----------------------------------------------------------------------------
+
+ALTER TABLE pre_visit_agendas           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE stickiness_telemetry_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS patient_owns_pre_visit_agenda ON pre_visit_agendas;
+CREATE POLICY patient_owns_pre_visit_agenda ON pre_visit_agendas
+    FOR ALL TO PUBLIC
+    USING (patient_id = current_setting('app.current_user_id', TRUE)::UUID);
+
+DROP POLICY IF EXISTS care_team_reads_shared_agenda ON pre_visit_agendas;
+CREATE POLICY care_team_reads_shared_agenda ON pre_visit_agendas
+    FOR SELECT TO PUBLIC
+    USING (
+        shared_with_care_team = TRUE
+        AND current_setting('app.current_user_role', TRUE) IN ('clinician', 'admin')
+        AND (
+            EXISTS (
+                SELECT 1 FROM care_team_members ctm
+                WHERE ctm.patient_id = pre_visit_agendas.patient_id
+                  AND ctm.clinician_id = current_setting('app.current_user_id', TRUE)::UUID
+                  AND ctm.unassigned_at IS NULL
+            )
+            OR EXISTS (
+                SELECT 1 FROM clinicians c
+                WHERE c.id = current_setting('app.current_user_id', TRUE)::UUID
+                  AND c.organisation_id = pre_visit_agendas.organisation_id
+                  AND c.role = 'admin'
+            )
+        )
+    );
+
+DROP POLICY IF EXISTS patient_records_stickiness_event ON stickiness_telemetry_events;
+CREATE POLICY patient_records_stickiness_event ON stickiness_telemetry_events
+    FOR INSERT TO PUBLIC
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM patients p
+            WHERE p.id = current_setting('app.current_user_id', TRUE)::UUID
+              AND p.organisation_id = stickiness_telemetry_events.organisation_id
+        )
+    );
+
+DROP POLICY IF EXISTS org_clinicians_read_stickiness ON stickiness_telemetry_events;
+CREATE POLICY org_clinicians_read_stickiness ON stickiness_telemetry_events
+    FOR SELECT TO PUBLIC
+    USING (
+        EXISTS (
+            SELECT 1 FROM clinicians c
+            WHERE c.id = current_setting('app.current_user_id', TRUE)::UUID
+              AND c.organisation_id = stickiness_telemetry_events.organisation_id
+        )
+    );

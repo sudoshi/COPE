@@ -326,12 +326,29 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
 
     const { patientId } = z.object({ patientId: UuidSchema }).parse(request.params);
 
+    // "Shared with my care team" means exactly that: active care-team members and
+    // org admins only (OQ-009). Everyone else gets the same 404 as "not shared".
     const [agenda] = await sql<AgendaRow[]>`
       SELECT id, window_days, agenda_items, shared_with_care_team, shared_at, revision, updated_at
       FROM pre_visit_agendas
       WHERE patient_id = ${patientId}
         AND organisation_id = ${request.user.org_id}
         AND shared_with_care_team = TRUE
+        AND (
+          ${request.user.role === 'admin'}
+          OR EXISTS (
+            SELECT 1 FROM care_team_members ctm
+            WHERE ctm.patient_id = pre_visit_agendas.patient_id
+              AND ctm.clinician_id = ${request.user.sub}::UUID
+              AND ctm.unassigned_at IS NULL
+          )
+          OR EXISTS (
+            SELECT 1 FROM clinicians c
+            WHERE c.id = ${request.user.sub}::UUID
+              AND c.organisation_id = pre_visit_agendas.organisation_id
+              AND c.role = 'admin'
+          )
+        )
       LIMIT 1
     `;
 

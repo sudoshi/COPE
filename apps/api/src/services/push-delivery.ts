@@ -18,6 +18,8 @@ import { config } from '../config.js';
 import { assertPhiSafePushPayload, type PhiSafePushPayload } from './pushPayloadPolicy.js';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+/** Upper bound for one push attempt: a stalled provider must never hold a request open. */
+export const PUSH_TIMEOUT_MS = 10_000;
 const APNS_PROD_ORIGIN = 'https://api.push.apple.com';
 const APNS_SANDBOX_ORIGIN = 'https://api.sandbox.push.apple.com';
 
@@ -224,7 +226,7 @@ export function clearApnsJwtCache(): void {
 export async function sendApnsPush(
   deviceToken: string,
   payload: PhiSafePushPayload,
-  creds?: Partial<ApnsCredentials>,
+  creds?: Partial<ApnsCredentials> & { origin?: string; timeoutMs?: number },
 ): Promise<PushDeliveryResult> {
   const apnsBody = buildApnsPayload(payload);
   const keyId = creds?.keyId ?? config.apnsKeyId;
@@ -241,12 +243,26 @@ export async function sendApnsPush(
     };
   }
 
-  const jwt = createApnsProviderJwt(keyId, teamId, privateKey);
-  const origin = useSandbox ? APNS_SANDBOX_ORIGIN : APNS_PROD_ORIGIN;
+  let jwt: string;
+  try {
+    jwt = createApnsProviderJwt(keyId, teamId, privateKey);
+  } catch {
+    // Malformed .p8 key. Never surface key material in the error.
+    return { delivered: false, platform: 'apns', errorReason: 'APNS_SIGNING_FAILED' };
+  }
+  const origin = creds?.origin ?? (useSandbox ? APNS_SANDBOX_ORIGIN : APNS_PROD_ORIGIN);
   const bodyBuffer = Buffer.from(JSON.stringify(apnsBody), 'utf8');
 
-  return new Promise<PushDeliveryResult>((resolve) => {
+  return new Promise<PushDeliveryResult>((resolvePromise) => {
     const client = http2.connect(origin);
+    const timer = setTimeout(() => {
+      resolve({ delivered: false, platform: 'apns', errorReason: 'APNS_TIMEOUT' });
+      client.destroy();
+    }, creds?.timeoutMs ?? PUSH_TIMEOUT_MS);
+    const resolve = (result: PushDeliveryResult) => {
+      clearTimeout(timer);
+      resolvePromise(result);
+    };
     client.on('error', (err) => {
       client.close();
       resolve({
@@ -344,25 +360,31 @@ export async function sendPatientPushNotification(
     };
   }
 
-  const res = await fetch(EXPO_PUSH_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.expoPushAccessToken}`,
-    },
-    body: JSON.stringify([
-      {
-        to: classified.token,
-        title: payload.title,
-        body: payload.body,
-        data: payload.data,
-        sound: 'default',
-        priority: 'high',
-        mutableContent: true,
-        channelId: 'assessments',
+  let res: Response;
+  try {
+    res = await fetch(EXPO_PUSH_URL, {
+      method: 'POST',
+      signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.expoPushAccessToken}`,
       },
-    ]),
-  });
+      body: JSON.stringify([
+        {
+          to: classified.token,
+          title: payload.title,
+          body: payload.body,
+          data: payload.data,
+          sound: 'default',
+          priority: 'high',
+          mutableContent: true,
+          channelId: 'assessments',
+        },
+      ]),
+    });
+  } catch {
+    return { delivered: false, platform: 'expo', errorReason: 'EXPO_UNREACHABLE' };
+  }
 
   return res.ok
     ? { delivered: true, platform: 'expo', statusCode: res.status }

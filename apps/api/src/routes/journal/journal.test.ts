@@ -150,4 +150,19 @@ describe('journalRoutes (Wave 3 concurrency & PHI audit hygiene)', () => {
     expect(ok.json().data.shared_with_clinician).toBe(false);
     expect(ok.json().data.shared_at).toBeNull();
   });
+
+  it('shows shared entries to care-team members only, and only the shared ones', async () => {
+    const app = await buildApp();
+    const url = `/api/v1/journal/shared/${PATIENT_ID}`;
+    const denied = await app.inject({ method: 'GET', url });
+    expect(denied.statusCode).toBe(403);
+    expect(db.calls.some((c) => /FROM journal_entries/.test(c.text))).toBe(false);
+
+    db.handlers.push({ match: /FROM care_team_members ctm/, result: () => [{ id: 'member' }] });
+    const allowed = await app.inject({ method: 'GET', url });
+    expect(allowed.statusCode).toBe(200);
+    const read = db.calls.find((c) => /FROM journal_entries/.test(c.text))!;
+    expect(read.text).toContain('shared_with_clinician = TRUE');
+    expect(read.values).toContain(false); // isAdmin bind: no bypass
+  });
 });
