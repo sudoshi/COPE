@@ -1,7 +1,7 @@
 // =============================================================================
 // COPE API — Nightly batch scheduler
 // Runs every night at 02:00 America/New_York (≈ 07:00 UTC) to:
-//   1. Evaluate RULE-002 (missed check-in) for all active patients
+//   1. Evaluate alert rules and risk scores for active and crisis patients
 //   2. Generate per-clinician population_snapshots for the dashboard KPI cards
 // =============================================================================
 
@@ -207,6 +207,25 @@ async function generatePopulationSnapshots(dateStr: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Patient selection
+// ---------------------------------------------------------------------------
+
+/**
+ * Patients who get nightly rules and risk scoring. 'crisis' must stay included:
+ * a reported safety symptom moves a patient from 'active' to 'crisis', so an
+ * active-only filter would stop monitoring the patients at highest risk.
+ */
+export async function fetchMonitoredPatients(): Promise<{ id: string; organisation_id: string }[]> {
+  return sql<{ id: string; organisation_id: string }[]>`
+    SELECT DISTINCT p.id, p.organisation_id
+    FROM patients p
+    JOIN daily_entries de ON de.patient_id = p.id
+    WHERE de.entry_date >= CURRENT_DATE - INTERVAL '90 days'
+      AND p.status IN ('active', 'crisis')
+  `;
+}
+
+// ---------------------------------------------------------------------------
 // Scheduler worker
 // ---------------------------------------------------------------------------
 
@@ -240,15 +259,9 @@ export function startNightlyScheduler(): Worker {
       const dateStr = yesterday.toISOString().split('T')[0]!;
 
       // -----------------------------------------------------------------------
-      // Step 1: Fan out rule evaluation jobs for all recently-active patients
+      // Step 1: Fan out rule evaluation jobs for active and crisis patients
       // -----------------------------------------------------------------------
-      const patients = await sql<{ id: string; organisation_id: string }[]>`
-        SELECT DISTINCT p.id, p.organisation_id
-        FROM patients p
-        JOIN daily_entries de ON de.patient_id = p.id
-        WHERE de.entry_date >= CURRENT_DATE - INTERVAL '90 days'
-          AND p.status = 'active'
-      `;
+      const patients = await fetchMonitoredPatients();
 
       console.info(`[nightly] Processing ${patients.length} patients for ${dateStr}`);
 
@@ -295,7 +308,7 @@ export function startNightlyScheduler(): Worker {
       }
 
       // -----------------------------------------------------------------------
-      // Step 4: Risk stratification for all active patients (rule-based, no AI)
+      // Step 4: Risk stratification for the same patients (rule-based, no AI)
       // Runs regardless of AI_INSIGHTS_ENABLED — score is pure rules engine.
       // -----------------------------------------------------------------------
       try {
