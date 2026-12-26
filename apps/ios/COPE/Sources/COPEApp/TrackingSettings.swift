@@ -114,13 +114,14 @@ struct TrackingSettings: View {
             try await session.saveRhythm(change, revision: revision)
             if let patient = session.profile, let account = UUID(uuidString: patient.id),
                let updated = patient.trackingProfile {
-                await RhythmReminders.refresh(
+                _ = await RhythmReminders.shared.apply(
                     api: session.apiClient,
                     account: account,
                     timezone: patient.timezone,
                     split: updated.amPmSplitEnabled,
                     pausedUntil: updated.pausedUntil,
-                    completedToday: false
+                    completed: nil,
+                    morning: nil
                 )
             }
         } catch APIClientError.revisionConflict {

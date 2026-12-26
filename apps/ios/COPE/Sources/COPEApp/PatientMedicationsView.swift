@@ -86,9 +86,62 @@ protocol PatientMedicationAPI: Sendable {
     func logMedication(_ id: UUID, log: PatientMedicationLog) async throws -> PatientMedicationLog.Receipt
 }
 
+/// Decodes `/api/v1/medications/today` whether the server returns a canonical JSON array
+/// or a legacy object wrapper (`{ items / medications }` or indexed-key dictionary).
+struct PatientMedicationListResponse: Decodable {
+    let items: [PatientMedication]
+
+    private struct DynamicKey: CodingKey {
+        var stringValue: String
+        var intValue: Int?
+        init?(stringValue: String) {
+            self.stringValue = stringValue
+            self.intValue = Int(stringValue)
+        }
+        init?(intValue: Int) {
+            self.stringValue = String(intValue)
+            self.intValue = intValue
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        if let direct = try? decoder.singleValueContainer().decode([PatientMedication].self) {
+            items = direct
+            return
+        }
+        let container = try decoder.container(keyedBy: DynamicKey.self)
+        if let key = DynamicKey(stringValue: "items"), container.contains(key) {
+            items = try container.decode([PatientMedication].self, forKey: key)
+            return
+        }
+        if let key = DynamicKey(stringValue: "medications"), container.contains(key) {
+            items = try container.decode([PatientMedication].self, forKey: key)
+            return
+        }
+        let indexed = container.allKeys
+            .compactMap { key -> (Int, DynamicKey)? in
+                guard let idx = Int(key.stringValue) else { return nil }
+                return (idx, key)
+            }
+            .sorted { $0.0 < $1.0 }
+        if !indexed.isEmpty {
+            items = try indexed.map { try container.decode(PatientMedication.self, forKey: $0.1) }
+            return
+        }
+        if container.allKeys.isEmpty {
+            items = []
+            return
+        }
+        throw DecodingError.typeMismatch(
+            [PatientMedication].self,
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Unsupported medications/today payload shape")
+        )
+    }
+}
+
 extension APIClient: PatientMedicationAPI {
     func patientMedicationList() async throws -> [PatientMedication] {
-        try await liveRequest(path: "/api/v1/medications/today", as: [PatientMedication].self)
+        try await liveRequest(path: "/api/v1/medications/today", as: PatientMedicationListResponse.self).items
     }
 
     func logMedication(_ id: UUID, log: PatientMedicationLog) async throws -> PatientMedicationLog.Receipt {

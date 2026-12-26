@@ -57,8 +57,9 @@ final class SessionViewModel: ObservableObject {
                 grantedRequiredConsentTypes = []
             }
         } catch {
-            // A network outage during restoration must not erase a pending check-in.
-            if APIClient.isNetworkOutage(error), let binding = try? await apiClient.planBinding() {
+            // A network outage or 5xx server failure during restoration must not erase a pending check-in
+            // or hide the patient's saved offline Safety Plan.
+            if APIClient.isTransientOutage(error), let binding = try? await apiClient.planBinding() {
                 offlinePlan = try? await DailyEntryDraftStore.shared.planCopy(binding: binding, account: nil)
             }
             restoreFailed = true

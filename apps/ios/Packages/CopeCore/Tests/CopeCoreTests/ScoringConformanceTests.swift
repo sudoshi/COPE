@@ -170,6 +170,13 @@ final class ScoringConformanceTests: XCTestCase {
         XCTAssertEqual(gadWorse.status, .notOnTrack)
         XCTAssertEqual(gadWorse.delta, 5)
 
+        // Single low score with no prior history is 'stable' (never 'remission'),
+        // and an unchanged severe PHQ-9 (27) is 'severe' (never 'stable').
+        let singleLowGad = ReliableChange.evaluate(scale: .gad7, latestScore: 2, previousScore: nil)
+        XCTAssertEqual(singleLowGad.status, .stable)
+        let unchangedSeverePhq = ReliableChange.evaluate(scale: .phq9, latestScore: 27, previousScore: 27)
+        XCTAssertEqual(unchangedSeverePhq.status, .severe)
+
         let phqItem9Positive = try ClinicalScoring.scoreAssessment(
             scale: .phq9,
             itemResponses: ["q1": 0, "q2": 0, "q3": 0, "q4": 0, "q5": 0, "q6": 0, "q7": 0, "q8": 0, "q9": 1]
@@ -198,6 +205,30 @@ final class ScoringConformanceTests: XCTestCase {
         XCTAssertEqual(summary.sevenDaySleepDeltaHours, -2.0)
         XCTAssertNotNil(summary.sleepRegularityScore)
         XCTAssertNotNil(summary.activityVariancePct)
+
+        // Midnight-crossing sleep (23:00 -> 07:00) + overlapping Watch/iPhone sample must NEVER double-count
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let day1Start = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 0))!
+        let day2Start = cal.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 0))!
+        let day3Start = cal.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 0))!
+        let sleepStart = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 23))!
+        let sleepEnd = cal.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 7))!
+        let overlapStart = cal.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 1))!
+        let overlapEnd = cal.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 5))!
+        let intervals = [
+            SleepInterval(start: sleepStart, end: sleepEnd),
+            SleepInterval(start: overlapStart, end: overlapEnd),
+        ]
+
+        let day1Secs = PassiveHealthRhythm.clippedMergedAsleepSeconds(
+            intervals: intervals, windowStart: day1Start, windowEnd: day2Start
+        )
+        let day2Secs = PassiveHealthRhythm.clippedMergedAsleepSeconds(
+            intervals: intervals, windowStart: day2Start, windowEnd: day3Start
+        )
+        XCTAssertEqual(PassiveHealthRhythm.prefillSleepHours(totalAsleepSeconds: day1Secs), 1.0)
+        XCTAssertEqual(PassiveHealthRhythm.prefillSleepHours(totalAsleepSeconds: day2Secs), 7.0)
     }
 
     func testAllSevenInstrumentsHaveMatchingCatalogItemCounts() {

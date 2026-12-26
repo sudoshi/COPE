@@ -58,12 +58,19 @@ final class LivingRhythmTests: XCTestCase {
         let afterTaper = schedule.next(now: afterAllIgnored, zone: utc, split: true, pausedUntil: nil, complete: false, morningComplete: false)
         XCTAssertTrue(afterTaper.isEmpty)
 
-        // Reset and verify pause mode suppresses prompts until pausedUntil
+        // Reset and verify active pause schedules ZERO prompts until pause ends
         schedule.ignored = 0
         schedule.tapered = false
         let pauseEnd = makeDate(2026, 12, 26, 12)
         let paused = schedule.next(now: afterAllIgnored, zone: utc, split: false, pausedUntil: pauseEnd, complete: false, morningComplete: false)
-        XCTAssertTrue(paused.allSatisfy { $0.date >= pauseEnd })
+        XCTAssertTrue(paused.isEmpty)
+
+        // Verify completed today does not reschedule today's check-in reminder
+        let todayStart = makeDate(2026, 12, 26, 8)
+        let afterComplete = schedule.next(now: todayStart, zone: utc, split: false, pausedUntil: nil, complete: true, morningComplete: true)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = utc
+        XCTAssertFalse(afterComplete.contains { cal.isDate($0.date, inSameDayAs: todayStart) })
 
         // Verify quiet hours validation rejects reminders inside 22:00-08:00
         var invalid = RhythmOptions()

@@ -51,6 +51,26 @@ final class AssessmentsViewModel: ObservableObject {
         return try? ClinicalScoring.scoreAssessment(scale: selectedScale, itemResponses: answers)
     }
 
+    /// True immediately when a suicide / self-harm item is endorsed (> 0),
+    /// without waiting for assessment completion or network submission.
+    var liveSafetyHandoff: Bool {
+        switch selectedScale {
+        case .phq9: return (answers["q9"] ?? 0) > 0
+        case .qidsSr: return (answers["q12"] ?? 0) > 0
+        case .cssrs: return answers.values.contains(where: { $0 > 0 })
+        default: return false
+        }
+    }
+
+    private func isSuicideItem(key: String) -> Bool {
+        switch selectedScale {
+        case .phq9: return key == "q9"
+        case .qidsSr: return key == "q12"
+        case .cssrs: return true
+        default: return false
+        }
+    }
+
     var selectedDisplay: AssessmentDisplayCopy {
         pending.first { $0.scale == selectedScale.rawValue }?.display
             ?? AssessmentDisplayCopy.fallback(for: selectedScale.rawValue)
@@ -101,6 +121,11 @@ final class AssessmentsViewModel: ObservableObject {
 
     func selectAnswer(_ value: Int, for key: String, autoAdvance: Bool = true) {
         answers[key] = value
+        if value > 0 && isSuicideItem(key: key) {
+            // Surface inline Safety Handoff immediately without auto-advancing away
+            requiresSafetyHandoff = true
+            return
+        }
         if autoAdvance && currentQuestionIndex + 1 < instrument.items.count {
             currentQuestionIndex += 1
         }
@@ -160,7 +185,7 @@ struct AssessmentsView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     scalePicker.disabled(isDictating)
 
-                    if model.requiresSafetyHandoff {
+                    if model.requiresSafetyHandoff || model.liveSafetyHandoff {
                         safetyHandoffCard
                     }
 

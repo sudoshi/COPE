@@ -6,6 +6,7 @@ public enum ReliableChangeStatus: String, Equatable, Sendable {
     case remission
     case improved
     case stable
+    case severe
     case notOnTrack = "not_on_track"
 }
 
@@ -36,6 +37,7 @@ public enum ReliableChange {
                 delta: delta,
                 mcid: 5,
                 remissionBelow: 5,
+                severeCutoff: 20,
                 elevatedCutoff: nil
             )
         case .gad7:
@@ -44,6 +46,7 @@ public enum ReliableChange {
                 delta: delta,
                 mcid: 4,
                 remissionBelow: 5,
+                severeCutoff: 15,
                 elevatedCutoff: nil
             )
         case .asrm:
@@ -52,6 +55,7 @@ public enum ReliableChange {
                 delta: delta,
                 mcid: 4,
                 remissionBelow: 6,
+                severeCutoff: nil,
                 elevatedCutoff: ClinicalScoring.asrmPositiveScreenCutoff
             )
         default:
@@ -81,6 +85,7 @@ public enum ReliableChange {
         delta: Int?,
         mcid: Int,
         remissionBelow: Int,
+        severeCutoff: Int?,
         elevatedCutoff: Int?
     ) -> ReliableChangeAssessment {
         if let cutoff = elevatedCutoff, latest >= cutoff {
@@ -111,11 +116,18 @@ public enum ReliableChange {
                 summary: "Down \(abs(delta)) points since last time — meaningful progress."
             )
         }
-        if delta == nil, latest < remissionBelow {
+        if let severeCutoff, latest >= severeCutoff {
             return ReliableChangeAssessment(
-                status: .remission,
+                status: .severe,
+                delta: delta,
+                summary: "Things have felt very heavy lately. Thank you for checking in — your care team can support you."
+            )
+        }
+        if delta == nil {
+            return ReliableChangeAssessment(
+                status: .stable,
                 delta: nil,
-                summary: "Currently in the minimal range. Thanks for checking in."
+                summary: "Recorded and ready to share with your care team."
             )
         }
         return ReliableChangeAssessment(

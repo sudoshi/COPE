@@ -82,6 +82,8 @@ struct RhythmSchedule: Codable {
 
     func next(now: Date, zone: TimeZone, split: Bool, pausedUntil: Date?,
               complete: Bool, morningComplete: Bool) -> [RhythmMoment] {
+        // While taking a breather, do not schedule any local prompts at all.
+        if let pausedUntil, pausedUntil > now { return [] }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let start = calendar.startOfDay(for: now)
@@ -213,8 +215,13 @@ final class RhythmReminders: ObservableObject {
                 let center = UNUserNotificationCenter.current()
                 let auth = await center.notificationSettings().authorizationStatus
                 let authorized = auth == .authorized || auth == .provisional || auth == .ephemeral
+                let isPaused = pausedUntil.map { $0 > now } ?? false
                 let wasTapered = state.tapered
-                state.reconcile(now: now, zone: zone, opened: taps, complete: finished, morningComplete: slept, authorized: authorized)
+                if !isPaused {
+                    state.reconcile(now: now, zone: zone, opened: taps, complete: finished, morningComplete: slept, authorized: authorized)
+                } else {
+                    state.planned.removeAll()
+                }
                 taps.removeAll()
                 let muted = state.options.daily && options?.daily == false
                 if let options {
@@ -230,7 +237,7 @@ final class RhythmReminders: ObservableObject {
                                                complete: finished, morningComplete: slept)
                 }
                 guard token == generation else { return nil }
-                await Self.cancel(includeDelivered: options != nil && !state.options.daily && !state.options.medication)
+                await Self.cancel(includeDelivered: isPaused || (options != nil && !state.options.daily && !state.options.medication))
                 try await disk.saveReminderState(state, account: account)
                 taperedAccount = state.tapered ? account : nil
                 for event in state.planned {

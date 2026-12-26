@@ -10,6 +10,8 @@ final class PatientHomeStore: ObservableObject {
     var pending: DailyEntryDraft? { transaction?.draft }
     @Published private(set) var requiresReview = false
     @Published private(set) var upgrade = false
+    @Published private(set) var completedToday = false
+    @Published private(set) var completedAM = false
     @Published private(set) var triggerOptions: [String: String] = [:]
     private var version: (day: String, revision: Int)?
     private let zone: TimeZone
@@ -57,14 +59,32 @@ final class PatientHomeStore: ObservableObject {
         } else {
             do {
                 if let entry = try await api.todayDailyEntry() {
-                    version = (entry.entryDate, entry.revision ?? 0)
-                    if entry.isSubmitted { showConfirmed(day: entry.entryDate, mood: entry.mood, mode: entry.checkInMode) }
+                    applyServerToday(entry)
                 }
             } catch {
                 today.heroSubtitle = "Today’s status is unavailable. You can still save on this iPhone."
             }
         }
         ready = true
+    }
+
+    func refreshTodayVersion() async {
+        guard ready, !submitting, transaction == nil else { return }
+        if let entry = try? await api.todayDailyEntry() {
+            applyServerToday(entry)
+        }
+    }
+
+    private func applyServerToday(_ entry: DailyEntrySummary) {
+        version = (entry.entryDate, entry.revision ?? 0)
+        if entry.entryDate == todayDate {
+            let dayDone = entry.isSubmitted && (entry.mood != nil || entry.checkInMode == "heavy_day")
+            completedToday = dayDone
+            completedAM = entry.sleepHours != nil || dayDone
+        }
+        if entry.isSubmitted {
+            showConfirmed(day: entry.entryDate, mood: entry.mood, mode: entry.checkInMode)
+        }
     }
 
     func loadTriggers() async {
@@ -128,7 +148,30 @@ final class PatientHomeStore: ObservableObject {
         var item = queued
         do {
             if item.savedID == nil {
-                let saved = try await api.saveDailyEntry(item.draft)
+                let saved: DailyEntryWriteResult
+                do {
+                    saved = try await api.saveDailyEntry(item.draft)
+                } catch APIClientError.revisionConflict where item.draft.baseRevision == 0 {
+                    // Writing a journal entry before checking in creates an unsubmitted
+                    // daily_entries stub (revision >= 1, no mood/sleep/core_complete).
+                    // Rebase cleanly onto that stub instead of showing a false 409 conflict.
+                    if let latest = try? await api.dailyEntry(on: item.draft.entryDate),
+                       latest.entryDate == item.draft.entryDate,
+                       !latest.isSubmitted,
+                       latest.mood == nil,
+                       latest.sleepHours == nil,
+                       latest.coreComplete != true,
+                       latest.journalComplete == true,
+                       let serverRevision = latest.revision,
+                       serverRevision >= 1 {
+                        item.draft.baseRevision = serverRevision
+                        try await drafts.write(item, for: account)
+                        transaction = item
+                        saved = try await api.saveDailyEntry(item.draft)
+                    } else {
+                        throw APIClientError.revisionConflict
+                    }
+                }
                 guard saved.entryDate == item.draft.entryDate else { throw APIClientError.unconfirmedDailyEntry }
                 item.savedID = saved.id
                 item.savedRevision = saved.revision
@@ -144,6 +187,11 @@ final class PatientHomeStore: ObservableObject {
             try await drafts.write(nil, for: account)
             transaction = nil
             version = (item.draft.entryDate, ack.revision ?? item.savedRevision ?? 0)
+            if item.draft.entryDate == todayDate {
+                let dayDone = item.draft.moodScore != nil || item.draft.checkInMode == "heavy_day"
+                completedToday = completedToday || dayDone
+                completedAM = completedAM || item.draft.sleepHours != nil || dayDone
+            }
             showConfirmed(day: item.draft.entryDate, mood: item.draft.moodScore, mode: item.draft.checkInMode)
         } catch APIClientError.revisionConflict {
             item.needsReview = true
@@ -255,7 +303,8 @@ struct AuthenticatedHomeView: View {
                               },
                               tools: { quick in
                                   AnyView(VisitTools(api: api, account: account, timezone: patient.timezone,
-                                                     allowQuick: store.pending == nil && !store.upgrade, quick: quick))
+                                                     allowQuick: store.pending == nil && !store.upgrade, quick: quick,
+                                                     onToolClosed: { Task { await store.refreshTodayVersion() } }))
                               },
                               insights: { AnyView(PatientInsightsView(api: api, bipolarEnabled: tracking?.bipolarPoleEnabled == true, timezone: patient.timezone)) },
                               messages: { AnyView(PatientMessagesView(api: api, account: account)) },
@@ -311,7 +360,13 @@ struct AuthenticatedHomeView: View {
             await store.load()
             await store.replay()
             if let patient = session.profile, let account = UUID(uuidString: patient.id) {
-                await refreshRhythm(api: session.apiClient, patient: patient, account: account, completedToday: false, completedAM: false)
+                await refreshRhythm(
+                    api: session.apiClient,
+                    patient: patient,
+                    account: account,
+                    completedToday: store.completedToday,
+                    completedAM: store.completedAM
+                )
             }
         }
         .task { await store.loadTriggers() }

@@ -119,9 +119,14 @@ final class AppleHealthKitStore: HealthKitStoreProviding, @unchecked Sendable {
                     HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
                     HKCategoryValueSleepAnalysis.asleepREM.rawValue,
                 ]
-                let totalSeconds = categorySamples
+                let intervals = categorySamples
                     .filter { asleepValues.contains($0.value) }
-                    .reduce(0.0) { $0 + $1.endDate.timeIntervalSince($1.startDate) }
+                    .map { SleepInterval(start: $0.startDate, end: $0.endDate) }
+                let totalSeconds = PassiveHealthRhythm.clippedMergedAsleepSeconds(
+                    intervals: intervals,
+                    windowStart: start,
+                    windowEnd: end
+                )
                 continuation.resume(returning: PassiveHealthRhythm.prefillSleepHours(totalAsleepSeconds: totalSeconds))
             }
             store.execute(query)
@@ -214,6 +219,10 @@ final class HealthKitSyncService: ObservableObject {
     }
 
     func setSignal(_ signal: HealthSignal, enabled: Bool, account: UUID) async {
+        if enabled && !store.isAvailable {
+            statusMessage = "Apple Health is unavailable on this device."
+            return
+        }
         var next = preferences
         if enabled {
             next.enabledSignals.insert(signal)
@@ -223,14 +232,14 @@ final class HealthKitSyncService: ObservableObject {
         preferences = next
         try? await drafts.saveHealthPreferences(next, account: account)
 
-        if enabled && store.isAvailable {
+        if enabled {
             do {
                 try await store.requestReadAuthorization(for: [signal])
-                statusMessage = "\(signal.title) connected."
+                statusMessage = "Apple Health permission requested for \(signal.title). Manage access anytime in Apple Health → Sharing → Apps → COPE."
             } catch {
                 statusMessage = "Could not request Apple Health access on this device."
             }
-        } else if !enabled {
+        } else {
             statusMessage = "\(signal.title) turned off."
             if !next.enabledSignals.contains(.sleep) { morningSleepPrefill = nil }
         }

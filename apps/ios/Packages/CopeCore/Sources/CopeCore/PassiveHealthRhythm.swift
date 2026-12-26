@@ -84,7 +84,48 @@ public struct DerivedRhythmSummary: Equatable, Sendable {
     }
 }
 
+public struct SleepInterval: Equatable, Sendable {
+    public let start: Date
+    public let end: Date
+
+    public init(start: Date, end: Date) {
+        self.start = start
+        self.end = end
+    }
+}
+
 public enum PassiveHealthRhythm {
+    /// Clips asleep intervals to `[windowStart, windowEnd]` and merges overlapping
+    /// intervals before summing duration. Prevents double-counting both across
+    /// midnight boundaries and across overlapping Watch/iPhone sleep samples.
+    public static func clippedMergedAsleepSeconds(
+        intervals: [SleepInterval],
+        windowStart: Date,
+        windowEnd: Date
+    ) -> TimeInterval? {
+        guard windowEnd > windowStart else { return nil }
+        let clipped = intervals.compactMap { interval -> SleepInterval? in
+            let s = max(interval.start, windowStart)
+            let e = min(interval.end, windowEnd)
+            return e > s ? SleepInterval(start: s, end: e) : nil
+        }
+        .sorted { $0.start < $1.start }
+
+        guard !clipped.isEmpty else { return nil }
+
+        var merged: [SleepInterval] = []
+        for interval in clipped {
+            if let last = merged.last, interval.start <= last.end {
+                merged[merged.count - 1] = SleepInterval(start: last.start, end: max(last.end, interval.end))
+            } else {
+                merged.append(interval)
+            }
+        }
+
+        let total = merged.reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
+        return total > 0 ? total : nil
+    }
+
     /// Apple HealthKit silently returns empty arrays when read permission is denied.
     /// NEVER treat an empty sleep result (or <= 0s total) as "0 hours slept" — return `nil`
     /// so morning check-in pre-fill degrades invisibly.

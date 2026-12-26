@@ -54,6 +54,7 @@ struct VisitTools: View {
     let timezone: String
     let allowQuick: Bool
     let quick: () -> Void
+    var onToolClosed: (() -> Void)? = nil
     @State private var week: FirstWeek?
     @State private var destination: Tool?
     @Environment(\.scenePhase) private var phase
@@ -111,7 +112,7 @@ struct VisitTools: View {
         .task(id: phase) {
             if phase == .active { week = try? await DailyEntryDraftStore.shared.week(account) }
         }
-        .sheet(item: $destination) { tool in
+        .sheet(item: $destination, onDismiss: { onToolClosed?() }) { tool in
             NavigationStack {
                 Group {
                     switch tool {

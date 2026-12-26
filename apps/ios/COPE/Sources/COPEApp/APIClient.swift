@@ -190,6 +190,7 @@ struct DailyEntrySummary: Decodable, Equatable, Identifiable {
     let journalComplete: Bool?
     var revision: Int? = nil
     var checkInMode: String? = nil
+    var sleepHours: Double? = nil
 
     var isSubmitted: Bool {
         submittedAt != nil
@@ -208,6 +209,7 @@ struct DailyEntrySummary: Decodable, Equatable, Identifiable {
         case journalComplete = "journal_complete"
         case revision
         case checkInMode = "check_in_mode"
+        case sleepHours = "sleep_hours"
     }
 }
 
@@ -270,8 +272,13 @@ struct DailyEntryDraft: Codable, Equatable {
     func makeRequest() throws -> ApiV1DailyEntriesPostRequest {
         let mode = checkInMode.flatMap(ApiV1DailyEntriesPostRequest.CheckInMode.init(rawValue:))
         let scores = [moodScore, anxietyScore, stressScore, energyScore, anhedoniaScore, maniaScore]
+        let modeSatisfied: Bool = switch mode {
+        case .heavyDay: moodScore == nil
+        case .quick: moodScore != nil || sleepHours != nil
+        default: moodScore != nil
+        }
         guard checkInMode == nil || (mode != nil && mode != .unknownDefaultOpenApi),
-              mode == .heavyDay ? moodScore == nil : moodScore != nil,
+              modeSatisfied,
               scores.compactMap({ $0 }).allSatisfy({ (1...10).contains($0) }),
               baseRevision.map({ $0 >= 0 }) ?? true,
               suicidalIdeation.map({ (0...3).contains($0) }) ?? true,
@@ -1513,6 +1520,16 @@ extension APIClient: PersonalPlanAPI {
         if case let ErrorResponse.error(_, _, _, cause) = error { return isNetworkOutage(cause) }
         guard let code = (error as? URLError)?.code else { return false }
         return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(code)
+    }
+
+    /// True for network outages OR transient 5xx server failures so a saved
+    /// offline Safety Plan stays visible when the backend is unavailable.
+    /// Strictly false for 401/403/404 and TLS errors.
+    static func isTransientOutage(_ error: Error) -> Bool {
+        if isNetworkOutage(error) { return true }
+        if case let LiveRequestError.status(status) = error { return (500...599).contains(status) }
+        if case let ErrorResponse.error(status, _, _, _) = error { return (500...599).contains(status) }
+        return false
     }
 
     func fetchPlan() async throws -> SafetyPlan {

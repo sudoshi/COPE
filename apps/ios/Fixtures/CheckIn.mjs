@@ -115,7 +115,7 @@ createServer(async (req, res) => {
   if (!account.onboarded) return fail(403, 'INTAKE_REQUIRED');
   if (account.med) {
     const { med, agenda, journal } = account;
-    if (route === 'GET /api/v1/medications/today') return ok([med]);
+    if (route === 'GET /api/v1/medications/today') return ok({ 0: med });
     if (route.toLowerCase() === 'post /api/v1/medications/' + med.id + '/logs') {
       if (typeof body.taken !== 'boolean' || body.entry_date !== timestamp().slice(0,10)) return fail(400,'INVALID_LOG');
       med.taken = body.taken;
@@ -156,7 +156,8 @@ createServer(async (req, res) => {
       return ok(journal);
     }
   }
-  if (route === 'GET /api/v1/assessments/pending' || route === 'GET /api/v1/medications/today') return ok([]);
+  if (route === 'GET /api/v1/assessments/pending') return ok([]);
+  if (route === 'GET /api/v1/medications/today') return ok({});
   if (account.history) {
     const { history, plan } = account;
     const { thread, messages } = history;
