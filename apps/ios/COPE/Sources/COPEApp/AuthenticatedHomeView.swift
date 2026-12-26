@@ -113,6 +113,7 @@ extension DailyEntryDraft {
 struct AuthenticatedHomeView: View {
     @EnvironmentObject private var session: SessionViewModel
     @StateObject private var store: PatientHomeStore
+    @State private var privacyPresented = false
 
     init(apiClient: APIClient, patient: PatientProfileSummary) {
         _store = StateObject(wrappedValue: PatientHomeStore(apiClient: apiClient, patient: patient))
@@ -122,6 +123,7 @@ struct AuthenticatedHomeView: View {
         Group {
             if store.ready {
                 MainShellView(today: store.today, profile: store.profile, pending: store.pending?.checkIn,
+                              onPrivacy: { privacyPresented = true },
                               onSignOut: { Task { await session.signOut() } },
                               onCheckInSubmit: store.submitCheckIn)
             } else if store.unavailable {
@@ -143,6 +145,7 @@ struct AuthenticatedHomeView: View {
                 .accessibilityLabel("Checking for unsent answers")
             }
         }
+        .sheet(isPresented: $privacyPresented) { PrivacySettings() }
         .task { await store.load() }
     }
 }

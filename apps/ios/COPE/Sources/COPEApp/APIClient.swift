@@ -642,6 +642,17 @@ protocol CareAPIProviding: Sendable {
 actor APIClient {
     private let configuration: AppConfiguration
     private let tokenStore: TokenStore
+    private var retired = false
+
+    // A discarded screen must never resume a request under a new account.
+    func retireForPrivacyLock() {
+        retired = true
+        clearAuthorizationHeader()
+    }
+
+    private func requireActiveClient() throws {
+        if retired { throw CancellationError() }
+    }
 
     init(
         configuration: AppConfiguration = .current,
@@ -654,6 +665,7 @@ actor APIClient {
     }
 
     func restoreSession() throws -> Bool {
+        try requireActiveClient()
         guard let tokens = try tokenStore.loadTokens() else {
             clearAuthorizationHeader()
             return false
@@ -664,6 +676,7 @@ actor APIClient {
     }
 
     func login(email: String, password: String) async throws -> AuthFlowResult {
+        try requireActiveClient()
         clearAuthorizationHeader()
 
         let request = ApiV1AuthLoginPostRequest(
@@ -679,6 +692,7 @@ actor APIClient {
     }
 
     func register(_ registration: PatientRegistration) async throws -> AuthFlowResult {
+        try requireActiveClient()
         clearAuthorizationHeader()
 
         let request = ApiV1AuthRegisterPostRequest(
@@ -699,6 +713,7 @@ actor APIClient {
     }
 
     func verifyMFA(code: String, partialToken: String) async throws -> AuthSession {
+        try requireActiveClient()
         clearAuthorizationHeader()
 
         let request = ApiV1AuthMfaVerifyPostRequest(code: code.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -1027,6 +1042,7 @@ actor APIClient {
     }
 
     func logout() throws {
+        try requireActiveClient()
         clearAuthorizationHeader()
         try tokenStore.deleteTokens()
     }
@@ -1073,6 +1089,7 @@ actor APIClient {
     }
 
     private func completeAuthResponse(_ data: AuthResponseData) throws -> AuthFlowResult {
+        try requireActiveClient()
         if data.mfaRequired == true {
             guard let partialToken = data.partialToken, !partialToken.isEmpty else {
                 throw APIClientError.invalidAuthResponse
@@ -1104,6 +1121,7 @@ actor APIClient {
     }
 
     private func executeAuthorized<T>(_ operation: () async throws -> T) async throws -> T {
+        try requireActiveClient()
         guard let tokens = try tokenStore.loadTokens() else {
             throw APIClientError.missingSession
         }
@@ -1111,15 +1129,21 @@ actor APIClient {
         applyAuthorizationHeader(accessToken: tokens.accessToken)
 
         do {
-            return try await operation()
+            let result = try await operation()
+            try requireActiveClient()
+            return result
         } catch {
+            try requireActiveClient()
             guard isUnauthorized(error), let refreshToken = tokens.refreshToken else {
                 throw error
             }
 
             let refreshed = try await refreshTokens(refreshToken: refreshToken)
+            try requireActiveClient()
             applyAuthorizationHeader(accessToken: refreshed.accessToken)
-            return try await operation()
+            let result = try await operation()
+            try requireActiveClient()
+            return result
         }
     }
 
@@ -1128,6 +1152,7 @@ actor APIClient {
 
         let request = ApiV1AuthRefreshPostRequest(refreshToken: refreshToken)
         let response = try await AuthAPI.apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: request)
+        try requireActiveClient()
         let data = response.data
         guard let accessToken = data.accessToken else {
             throw APIClientError.invalidAuthResponse

@@ -65,7 +65,9 @@ final class NotificationRegistrationService: NSObject, ObservableObject, UNUserN
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        // No approved foreground notification payload in this beta.
+        // Remote lock-screen text must also be neutral at the sender.
+        []
     }
 }
 

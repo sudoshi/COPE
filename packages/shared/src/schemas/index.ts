@@ -31,6 +31,9 @@ export const SleepHoursSchema = z
   .number()
   .min(LIMITS.SLEEP_MIN_HOURS)
   .max(LIMITS.SLEEP_MAX_HOURS)
+  .refine((v) => Math.abs(v * 4 - Math.round(v * 4)) < 1e-6, {
+    message: 'sleep_hours must be in quarter-hour increments (0.25)',
+  })
   .nullable()
   .optional();
 
@@ -102,8 +105,48 @@ export const UpdatePatientProfileSchema = z.object({
 export type UpdatePatientProfileInput = z.infer<typeof UpdatePatientProfileSchema>;
 
 // ---------------------------------------------------------------------------
-// Daily check-in
+// Patient tracking profile (adaptive care-plan + patient preferences)
+// Wire format is snake_case matching GET/PATCH /api/v1/patients/me.
 // ---------------------------------------------------------------------------
+
+export const BipolarPoleSourceSchema = z.enum(['care_plan', 'patient', 'none']);
+export type BipolarPoleSource = z.infer<typeof BipolarPoleSourceSchema>;
+
+export const CheckInModeDefaultSchema = z.enum(['quick', 'full']);
+export type CheckInModeDefault = z.infer<typeof CheckInModeDefaultSchema>;
+
+export const TrackingProfileSchema = z.object({
+  bipolar_pole_enabled: z.boolean(),
+  bipolar_pole_source: BipolarPoleSourceSchema,
+  bipolar_pole_opt_in: z.boolean(),
+  check_in_mode_default: CheckInModeDefaultSchema,
+  am_pm_split_enabled: z.boolean(),
+  reminders_paused_until: z.string().datetime({ offset: true }).nullable(),
+  revision: z.number().int().min(1),
+});
+export type TrackingProfile = z.infer<typeof TrackingProfileSchema>;
+
+export const TrackingProfilePatchSchema = z.object({
+  bipolar_pole_opt_in: z.boolean().optional(),
+  check_in_mode_default: CheckInModeDefaultSchema.optional(),
+  am_pm_split_enabled: z.boolean().optional(),
+  reminders_paused_until: z.string().datetime({ offset: true }).nullable().optional(),
+  base_revision: z.number().int().min(1).optional(),
+}).strict();
+export type TrackingProfilePatch = z.infer<typeof TrackingProfilePatchSchema>;
+
+// ---------------------------------------------------------------------------
+// Daily check-in (Three-Gear Adaptive: heavy_day | quick | full)
+// ---------------------------------------------------------------------------
+
+export const CheckInModeSchema = z.enum(['heavy_day', 'quick', 'full']);
+export type CheckInMode = z.infer<typeof CheckInModeSchema>;
+
+const StableCodeSchema = z
+  .string()
+  .min(1)
+  .max(40)
+  .regex(/^[a-z0-9_]+$/, 'Code must use lowercase alphanumeric snake_case');
 
 export const DailyEntryTriggerInputSchema = z.object({
   trigger_id: UuidSchema,
@@ -122,16 +165,24 @@ export const DailyEntryStrategyInputSchema = z.object({
 
 export const CreateDailyEntrySchema = z.object({
   entry_date: IsoDateSchema,
-  mood_score: MoodScoreSchema,
+  check_in_mode: CheckInModeSchema.optional(),
+  client_mutation_id: UuidSchema.optional(),
+  base_revision: z.number().int().min(1).nullable().optional(),
+  mood_score: MoodScoreSchema.nullable().optional(),
   sleep_hours: SleepHoursSchema,
   sleep_quality: SleepQualitySchema,
+  sleep_latency_minutes: z.number().int().min(0).max(720).nullable().optional(),
+  energy_score: z.number().int().min(1).max(10).nullable().optional(),
   exercise_minutes: ExerciseMinutesSchema,
   notes: z.string().max(1000).nullable().optional(),
+  feeling_codes: z.array(StableCodeSchema).max(20).optional(),
+  body_region_codes: z.array(StableCodeSchema).max(20).optional(),
+  body_all_over: z.boolean().nullable().optional(),
   triggers: z.array(DailyEntryTriggerInputSchema).max(20).optional(),
   symptoms: z.array(DailyEntrySymptomInputSchema).max(20).optional(),
   strategies: z.array(DailyEntryStrategyInputSchema).max(20).optional(),
 
-  // Phase 8: expanded clinical domains (all optional)
+  // Phase 8: expanded clinical domains (all optional / explicitly clearable via null)
   // Mania pole (ASRM-informed)
   mania_score: z.number().int().min(1).max(10).nullable().optional(),
   racing_thoughts: z.boolean().nullable().optional(),
@@ -165,6 +216,16 @@ export const CreateDailyEntrySchema = z.object({
   // Stress / life events (PSS)
   stress_score: z.number().int().min(1).max(10).nullable().optional(),
   life_event_note: z.string().max(500).nullable().optional(),
+}).strict().superRefine((data, ctx) => {
+  // Legacy callers omit check_in_mode and must continue supplying mood_score (1-10)
+  // unless performing a revisioned partial patch.
+  if (data.check_in_mode === undefined && data.base_revision === undefined && data.mood_score == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['mood_score'],
+      message: 'mood_score is required unless check_in_mode is "heavy_day" or updating an existing revision',
+    });
+  }
 });
 export type CreateDailyEntryInput = z.infer<typeof CreateDailyEntrySchema>;
 

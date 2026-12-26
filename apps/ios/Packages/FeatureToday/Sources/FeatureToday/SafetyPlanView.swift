@@ -38,14 +38,15 @@ public struct SafetyPlanView: View {
 }
 
 /// Available even when the API is unreachable. Calls and texts use the device's service.
-struct CrisisResources: View {
+public struct CrisisResources: View {
+    public init() {}
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showActions = false
     @State private var showFailure = false
     @State private var texting = false
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("U.S. crisis support").copeSectionLabel(.white)
             Text("988 Suicide & Crisis Lifeline")

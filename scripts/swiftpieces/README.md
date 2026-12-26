@@ -4,6 +4,11 @@ The iOS app uses twelve components from [SwiftPieces](https://github.com/Saivion
 Their licence (MIT + Commons Clause) allows shipping them inside an app but not
 redistributing the source, so this public repository does not contain them.
 
+**Authorisation note (2026-12-26):** The project owner confirmed direct permission from the
+SwiftPieces developer to proceed with using SwiftPieces in COPE. The GPLv3 vs. Commons Clause
+compatibility question is resolved for this repository; continue keeping fetched source out of
+git and preserving the acknowledgement notice below.
+
 `npm run native:ios:pieces` downloads them from the commit in `pieces.lock`, checks every
 SHA-256, and writes them to the gitignored
 `apps/ios/Packages/SwiftPieces/Sources/SwiftPieces/Vendor/`. It fails without changing that

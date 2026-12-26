@@ -62,6 +62,26 @@ final class COPEUITests: XCTestCase {
     }
 
     @MainActor
+    func testLockedScreenOffersAccessibleOfflineHelpWithoutAccountContent() {
+        app.launchEnvironment["COPE_TEST_FORCE_LOCK"] = "1"
+        app.launchEnvironment["COPE_API_BASE_URL"] = "http://127.0.0.1:65535"
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        let unlock = app.buttons["privacy.unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 12))
+        XCTAssertEqual(unlock.label, "Unlock COPE")
+        XCTAssertGreaterThanOrEqual(unlock.frame.height, 44)
+        XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].exists)
+        XCTAssertFalse(app.buttons["today.begin"].exists)
+        XCTAssertFalse(app.textFields["login.email"].exists)
+        app.buttons["privacy.recover"].tap()
+        XCTAssertTrue(app.alerts["Reset app lock?"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(unlock.exists)
+        XCTAssertFalse(app.buttons["today.begin"].exists)
+    }
+
+    @MainActor
     func testWelcomeOpensSyntheticAccountLogin() {
         openSignIn()
         capture("Login")
@@ -193,7 +213,12 @@ final class COPEUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 5))
             if account == "tester" { capture("Care") }
             app.buttons["You"].tap()
-            if account == "tester" { capture("Profile") }
+            if account == "tester" {
+                capture("Profile")
+                app.buttons["privacy.settings"].tap()
+                XCTAssertTrue(app.switches["privacy.biometry"].waitForExistence(timeout: 8))
+                app.buttons["Done"].tap()
+            }
             app.buttons["Sign out"].tap()
             app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last?.tap()
             XCTAssertTrue(app.buttons["I already have an account"].waitForExistence(timeout: 6))

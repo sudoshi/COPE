@@ -246,19 +246,35 @@ const dailyEntryAssociations = {
 
 export const createDailyEntryRouteSchema = {
   tags: ['daily-entries'],
-  summary: 'Create or upsert a patient daily check-in',
+  summary: 'Create or upsert a patient daily check-in (heavy_day, quick, or full)',
   security: authHeader,
   body: {
     type: 'object',
-    required: ['entry_date', 'mood_score'],
+    required: ['entry_date'],
     additionalProperties: false,
     properties: {
       entry_date: isoDate,
-      mood_score: { type: 'integer', minimum: 1, maximum: 10 },
-      sleep_hours: { type: ['number', 'null'], minimum: 0, maximum: 24 },
+      check_in_mode: { type: 'string', enum: ['heavy_day', 'quick', 'full'] },
+      client_mutation_id: uuid,
+      base_revision: { type: ['integer', 'null'], minimum: 1 },
+      mood_score: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
+      sleep_hours: { type: ['number', 'null'], minimum: 0, maximum: 24, multipleOf: 0.25 },
       sleep_quality: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
+      sleep_latency_minutes: { type: ['integer', 'null'], minimum: 0, maximum: 720 },
+      energy_score: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
       exercise_minutes: { type: ['integer', 'null'], minimum: 0, maximum: 1440 },
       notes: { type: ['string', 'null'], maxLength: 1000 },
+      feeling_codes: {
+        type: 'array',
+        maxItems: 20,
+        items: { type: 'string', minLength: 1, maxLength: 40, pattern: '^[a-z0-9_]+$' },
+      },
+      body_region_codes: {
+        type: 'array',
+        maxItems: 20,
+        items: { type: 'string', minLength: 1, maxLength: 40, pattern: '^[a-z0-9_]+$' },
+      },
+      body_all_over: { type: ['boolean', 'null'] },
       ...dailyEntryAssociations,
       mania_score: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
       racing_thoughts: { type: ['boolean', 'null'] },
@@ -282,18 +298,38 @@ export const createDailyEntryRouteSchema = {
     },
   },
   response: {
+    200: successResponse,
     201: successResponse,
     400: errorResponse,
     401: errorResponse,
+    409: errorResponse,
   },
 } as const;
 
 export const getTodayDailyEntryRouteSchema = {
   tags: ['daily-entries'],
-  summary: "Get today's daily check-in",
+  summary: "Get today's daily check-in in the patient's local timezone",
   security: authHeader,
   response: {
     200: successResponse,
+    401: errorResponse,
+    404: errorResponse,
+  },
+} as const;
+
+export const getDailyEntryByDateRouteSchema = {
+  tags: ['daily-entries'],
+  summary: 'Get canonical daily check-in by patient-local ISO date',
+  security: authHeader,
+  params: {
+    type: 'object',
+    required: ['date'],
+    additionalProperties: false,
+    properties: { date: isoDate },
+  },
+  response: {
+    200: successResponse,
+    400: errorResponse,
     401: errorResponse,
     404: errorResponse,
   },
@@ -301,7 +337,7 @@ export const getTodayDailyEntryRouteSchema = {
 
 export const submitDailyEntryRouteSchema = {
   tags: ['daily-entries'],
-  summary: 'Mark a daily check-in as submitted',
+  summary: 'Mark a daily check-in as submitted (idempotent)',
   security: authHeader,
   params: {
     type: 'object',
@@ -309,10 +345,19 @@ export const submitDailyEntryRouteSchema = {
     additionalProperties: false,
     properties: { id: uuid },
   },
+  body: {
+    type: ['object', 'null'],
+    additionalProperties: false,
+    properties: {
+      client_mutation_id: uuid,
+      base_revision: { type: ['integer', 'null'], minimum: 1 },
+    },
+  },
   response: {
     200: successResponse,
     401: errorResponse,
     404: errorResponse,
+    409: errorResponse,
   },
 } as const;
 
@@ -483,7 +528,7 @@ export const getPatientMeRouteSchema = {
 
 export const updatePatientMeRouteSchema = {
   tags: ['patients'],
-  summary: 'Update authenticated patient profile preferences',
+  summary: 'Update authenticated patient profile and tracking preferences',
   security: authHeader,
   body: {
     type: 'object',
@@ -491,6 +536,19 @@ export const updatePatientMeRouteSchema = {
     properties: {
       preferred_name: { type: 'string', maxLength: 100 },
       timezone: { type: 'string', maxLength: 60 },
+      tracking_profile: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          bipolar_pole_opt_in: { type: 'boolean' },
+          check_in_mode_default: { type: 'string', enum: ['quick', 'full'] },
+          am_pm_split_enabled: { type: 'boolean' },
+          reminders_paused_until: {
+            anyOf: [isoDateTime, { type: 'null' }],
+          },
+          base_revision: { type: 'integer', minimum: 1 },
+        },
+      },
     },
   },
   response: {
@@ -498,6 +556,83 @@ export const updatePatientMeRouteSchema = {
     400: errorResponse,
     403: errorResponse,
     404: errorResponse,
+    409: errorResponse,
+  },
+} as const;
+
+export const getPatientAccessLogRouteSchema = {
+  tags: ['patients'],
+  summary: 'List redacted audit access history for the authenticated patient',
+  security: authHeader,
+  querystring: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      page: { type: 'integer', minimum: 1, default: 1 },
+      limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+    },
+  },
+  response: {
+    200: successResponse,
+    403: errorResponse,
+  },
+} as const;
+
+export const createPatientExportRouteSchema = {
+  tags: ['patients'],
+  summary: 'Generate a redacted portable patient data export',
+  security: authHeader,
+  response: {
+    200: successResponse,
+    403: errorResponse,
+    404: errorResponse,
+  },
+} as const;
+
+export const listPatientExportsRouteSchema = {
+  tags: ['patients'],
+  summary: 'List patient data export requests and statuses',
+  security: authHeader,
+  querystring: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      page: { type: 'integer', minimum: 1, default: 1 },
+      limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+    },
+  },
+  response: {
+    200: successResponse,
+    403: errorResponse,
+  },
+} as const;
+
+export const createPatientDeleteRequestRouteSchema = {
+  tags: ['patients'],
+  summary: 'Initiate in-app account deletion and token purge (App Store 5.1.1)',
+  security: authHeader,
+  body: {
+    type: ['object', 'null'],
+    additionalProperties: false,
+    properties: {
+      reason: { type: ['string', 'null'], maxLength: 500 },
+    },
+  },
+  response: {
+    200: successResponse,
+    202: successResponse,
+    403: errorResponse,
+    404: errorResponse,
+  },
+} as const;
+
+export const getPatientDeleteRequestRouteSchema = {
+  tags: ['patients'],
+  summary: 'Get current account deletion request status for the authenticated patient',
+  security: authHeader,
+  response: {
+    200: successResponse,
+    403: errorResponse,
   },
 } as const;
 

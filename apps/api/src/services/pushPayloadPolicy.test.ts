@@ -2,43 +2,65 @@ import { describe, expect, it } from 'vitest';
 import {
   assertPhiSafePushPayload,
   buildAssessmentRequestPushPayload,
+  buildCheckInReminderPushPayload,
   buildClinicalAlertPushPayload,
+  buildMedicationReminderPushPayload,
+  buildSecureMessagePushPayload,
 } from './pushPayloadPolicy.js';
 
-describe('push payload policy', () => {
-  it('builds generic assessment request push payloads', () => {
-    const payload = buildAssessmentRequestPushPayload();
+describe('push payload policy (strict allowlist + neutral lock-screen copy)', () => {
+  it('builds neutral PHI-free push payloads across every supported type', () => {
+    const payloads = [
+      buildAssessmentRequestPushPayload(),
+      buildClinicalAlertPushPayload(),
+      buildCheckInReminderPushPayload(),
+      buildMedicationReminderPushPayload(),
+      buildSecureMessagePushPayload(),
+    ];
 
-    expect(payload.title).toBe('COPE check-in');
-    expect(payload.body).toBe('Open COPE for a check-in from your care team.');
-    expect(payload.data).toEqual({ type: 'assessment_request', screen: '/(tabs)' });
-    expect(() => assertPhiSafePushPayload(payload)).not.toThrow();
+    for (const payload of payloads) {
+      expect(payload.title).toBe('COPE');
+      expect(() => assertPhiSafePushPayload(payload)).not.toThrow();
+    }
   });
 
-  it('builds generic clinical alert push payloads', () => {
-    const payload = buildClinicalAlertPushPayload();
-
-    expect(payload.title).toBe('COPE alert');
-    expect(payload.body).toBe('Open COPE to review a clinical alert.');
-    expect(payload.data).toEqual({ type: 'clinical_alert' });
-    expect(() => assertPhiSafePushPayload(payload)).not.toThrow();
+  it('rejects any unallowlisted data key (strict allowlist, not denylist)', () => {
+    for (const key of ['patientId', 'scale', 'moodScore', 'messageBody', 'threadId', 'medicationName']) {
+      expect(() =>
+        assertPhiSafePushPayload({
+          title: 'COPE',
+          body: 'Open COPE.',
+          data: { [key]: 'value' },
+        }),
+      ).toThrow(key);
+    }
   });
 
-  it('rejects known PHI-bearing routing keys in push payload data', () => {
+  it('rejects clinical or PHI-revealing wording in lock-screen copy', () => {
     expect(() =>
       assertPhiSafePushPayload({
-        title: 'COPE update',
-        body: 'Open COPE.',
-        data: { patientId: 'patient-1' },
+        title: 'COPE alert',
+        body: 'Review your clinical alert now.',
+        data: { type: 'clinical_alert' },
       }),
-    ).toThrow('patientId');
+    ).toThrow('neutral');
 
     expect(() =>
       assertPhiSafePushPayload({
-        title: 'COPE update',
-        body: 'Open COPE.',
-        data: { scale: 'PHQ-9' },
+        title: 'COPE',
+        body: 'Time to log your depression and anxiety mood.',
+        data: { type: 'check_in_reminder' },
       }),
-    ).toThrow('scale');
+    ).toThrow('neutral');
+  });
+
+  it('rejects unknown push types', () => {
+    expect(() =>
+      assertPhiSafePushPayload({
+        title: 'COPE',
+        body: 'Open COPE.',
+        data: { type: 'custom_phi_event' },
+      }),
+    ).toThrow('custom_phi_event');
   });
 });

@@ -4,6 +4,13 @@ import Combine
 import Speech
 import UIKit
 
+public enum DictationPrivacy {
+    /// Synchronous, even when permission or a final result is outstanding.
+    @MainActor public static func stopForPrivacyLock() {
+        DictationEngine.clearForLock()
+    }
+}
+
 /// A single, user-initiated dictation. Audio stays in memory and never falls
 /// back to server recognition, even if the device loses language support.
 @MainActor
@@ -15,6 +22,17 @@ final class DictationEngine: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     private static weak var current: DictationEngine?
+    // Completed sessions can still belong to mounted views when a lock follows
+    // a background interruption. Never retain a view's engine for this registry.
+    private static let sessions = NSHashTable<DictationEngine>.weakObjects()
+
+    fileprivate static func clearForLock() {
+        for engine in sessions.allObjects {
+            engine.stop()
+            engine.transcript = ""
+            engine.errorMessage = nil
+        }
+    }
     private var sessionID: UUID?
     private var capture: (any DictationSource)?
     private var timeout: Task<Void, Never>?
@@ -27,6 +45,7 @@ final class DictationEngine: ObservableObject {
     func start(using audio: any DictationSource) {
         guard !isActive else { return }
         Self.current?.stop()
+        Self.sessions.add(self)
         Self.current = self
         let id = UUID()
         sessionID = id

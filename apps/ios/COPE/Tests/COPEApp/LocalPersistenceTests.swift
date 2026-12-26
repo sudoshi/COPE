@@ -167,6 +167,23 @@ final class LocalPersistenceTests: XCTestCase {
         XCTAssertNotEqual(keyBeforeWipe, keyAfterWipe)
     }
 
+    func testPendingCheckInsStayEncryptedAndAccountScopedAfterReopen() async throws {
+        let root = try makeTemporaryDirectory()
+        let (secure, _) = makeSecureStore()
+        let first = UUID(), second = UUID()
+        let store = DailyEntryDraftStore(secureStore: secure, baseDirectory: root)
+        let draft = makeDraft(notes: "Synthetic pending answer")
+        try await store.setPending(draft, for: first)
+        let reopened = DailyEntryDraftStore(secureStore: secure, baseDirectory: root)
+        let other = try await reopened.pending(for: second)
+        XCTAssertNil(other)
+        try await reopened.setPending(nil, for: second)
+        let restored = try await reopened.pending(for: first)
+        XCTAssertEqual(restored, draft)
+        let file = root.appendingPathComponent("COPE/DailyEntryDrafts/pending-\(first.uuidString).json")
+        XCTAssertNil(try Data(contentsOf: file).range(of: Data("Synthetic pending answer".utf8)))
+    }
+
     private func makeTemporaryDirectory(
         file: StaticString = #filePath,
         line: UInt = #line

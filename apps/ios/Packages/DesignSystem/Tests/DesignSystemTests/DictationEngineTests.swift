@@ -10,13 +10,86 @@ private final class FakeDictationSource: DictationSource {
     var cancelled = false
     var failure: String?
 
-    func prepare() async -> String? { failure }
+    var permission: (@MainActor () async -> Void)?
+
+    @MainActor func prepare() async -> String? {
+        await permission?()
+        return failure
+    }
     func start(update: @escaping @Sendable (String?, Bool, Bool) -> Void) throws { self.update = update }
     func endAudio() { ended = true }
     func cancel() { cancelled = true }
 }
 
 final class DictationEngineTests: XCTestCase {
+    @MainActor
+    func testPrivacyLockCancelsRecordingAndDiscardsQueuedAndLateResults() async {
+        let engine = DictationEngine()
+        let audio = FakeDictationSource()
+        engine.start(using: audio)
+        await Task.yield()
+        XCTAssertTrue(engine.isRecording)
+        audio.update?("Partial", false, false)
+        await Task.yield()
+        XCTAssertEqual(engine.transcript, "Partial")
+        audio.update?("Queued", false, false)
+        DictationPrivacy.stopForPrivacyLock()
+        XCTAssertTrue(audio.cancelled)
+        XCTAssertFalse(engine.isRecording)
+        XCTAssertFalse(engine.isActive)
+        XCTAssertEqual(engine.transcript, "")
+        audio.update?("Late", true, false)
+        await Task.yield()
+        XCTAssertEqual(engine.transcript, "")
+        XCTAssertNil(engine.errorMessage)
+    }
+
+    @MainActor
+    func testPrivacyLockWhileRequestingPermissionPreventsRecording() async {
+        let engine = DictationEngine()
+        let audio = FakeDictationSource()
+        var grantPermission: CheckedContinuation<Void, Never>?
+        audio.permission = {
+            await withCheckedContinuation { grantPermission = $0 }
+        }
+        engine.start(using: audio)
+        await Task.yield()
+        XCTAssertNotNil(grantPermission)
+        DictationPrivacy.stopForPrivacyLock()
+        XCTAssertTrue(audio.cancelled)
+        XCTAssertFalse(engine.isActive)
+        grantPermission?.resume()
+        await Task.yield()
+        XCTAssertNil(audio.update)
+        XCTAssertFalse(engine.isRecording)
+        XCTAssertNil(engine.errorMessage)
+    }
+
+    @MainActor
+    func testPrivacyLockScrubsAlreadyStoppedAndFinishingEngines() async {
+        let stopped = DictationEngine()
+        let first = FakeDictationSource()
+        stopped.start(using: first)
+        await Task.yield()
+        first.update?("Completed", true, false)
+        await Task.yield()
+        XCTAssertFalse(stopped.isActive)
+        XCTAssertEqual(stopped.transcript, "Completed")
+        let finishing = DictationEngine()
+        let second = FakeDictationSource()
+        finishing.start(using: second)
+        await Task.yield()
+        second.update?("Partial", false, false)
+        await Task.yield()
+        finishing.finishRecording()
+        XCTAssertTrue(finishing.isFinishing)
+        DictationPrivacy.stopForPrivacyLock()
+        XCTAssertEqual(stopped.transcript, "")
+        XCTAssertTrue(second.cancelled)
+        XCTAssertFalse(finishing.isFinishing)
+        XCTAssertEqual(finishing.transcript, "")
+    }
+
     @MainActor
     func testStopClosesMicrophoneAndAcceptsFinalWords() async throws {
         let engine = DictationEngine()

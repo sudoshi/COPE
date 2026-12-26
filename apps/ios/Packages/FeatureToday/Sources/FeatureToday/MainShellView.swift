@@ -12,16 +12,19 @@ public struct MainShellView: View {
 
     let today: TodayModel
     let profile: ProfileModel
+    let onPrivacy: () -> Void
     let onSignOut: () -> Void
     let onCheckInSubmit: (CheckInResult) async throws -> Void
     let pending: CheckInResult?
 
     public init(today: TodayModel, profile: ProfileModel, pending: CheckInResult?,
+                onPrivacy: @escaping () -> Void,
                 onSignOut: @escaping () -> Void,
                 onCheckInSubmit: @escaping (CheckInResult) async throws -> Void) {
         self.today = today
         self.profile = profile
         self.pending = pending
+        self.onPrivacy = onPrivacy
         self.onSignOut = onSignOut
         self.onCheckInSubmit = onCheckInSubmit
         _tab = State(initialValue: .today)
@@ -52,7 +55,7 @@ public struct MainShellView: View {
         switch tab {
         case .today: TodayDashboardView(model: today) { showCheckIn = true }
         case .care: CareView()
-        case .you: ProfileView(model: profile, onSignOut: onSignOut)
+        case .you: ProfileView(model: profile, onPrivacy: onPrivacy, onSignOut: onSignOut)
         }
     }
 

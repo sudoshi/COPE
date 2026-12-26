@@ -25,6 +25,16 @@ final class SessionViewModel: ObservableObject {
         self.localDataWiper = localDataWiper
     }
 
+    func clearForPrivacyLock() {
+        isAuthenticated = false
+        profile = nil
+        pendingMFAToken = nil
+        pendingInviteToken = nil
+        requiredConsentsSatisfied = nil
+        grantedRequiredConsentTypes = []
+        errorMessage = nil
+    }
+
     func restoreSession() async {
         isRestoring = true
         restoreFailed = false

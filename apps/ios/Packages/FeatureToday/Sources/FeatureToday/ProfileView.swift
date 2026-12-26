@@ -6,6 +6,7 @@ import SwiftPieces
 
 public struct ProfileView: View {
     let model: ProfileModel
+    let onPrivacy: () -> Void
     let onSignOut: () -> Void
     @State private var confirming = false
 
@@ -18,6 +19,9 @@ public struct ProfileView: View {
                     Text("Test account · Use fictional answers only. Nobody monitors this beta.")
                         .foregroundStyle(CopeColor.ink)
                 }
+                Button("Privacy & app lock", action: onPrivacy)
+                    .buttonStyle(.copeSecondary)
+                    .accessibilityIdentifier("privacy.settings")
                 Button("Sign out") { confirming = true }
                     .buttonStyle(.copeSecondary)
                     .confirmationDialog("Signing out removes unsent check-ins from this device.",
