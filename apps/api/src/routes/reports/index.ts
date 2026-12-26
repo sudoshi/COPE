@@ -87,7 +87,7 @@ export default async function reportRoutes(fastify: FastifyInstance): Promise<vo
         ${dbReportType}, ${reportTitle},
         ${body.period_start}, ${body.period_end},
         'pending',
-        ${JSON.stringify({ report_subtype: body.report_type })}
+        ${JSON.stringify({ report_subtype: body.report_type })}::TEXT::JSONB
       )
       RETURNING id
     `;

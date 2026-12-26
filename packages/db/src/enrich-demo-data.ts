@@ -458,7 +458,7 @@ async function enrichDemoData(): Promise<void> {
 
         await sql`
           INSERT INTO validated_assessments (patient_id, scale, score, item_responses, completed_at, loinc_code)
-          VALUES (${patient.id}, 'C-SSRS', ${cssrs.score}, ${JSON.stringify(cssrs.itemResponses)},
+          VALUES (${patient.id}, 'C-SSRS', ${cssrs.score}, ${JSON.stringify(cssrs.itemResponses)}::TEXT::JSONB,
                   ${completedAt}::date + TIME '10:00:00', '93245-9')
           ON CONFLICT DO NOTHING
         `;
@@ -474,7 +474,7 @@ async function enrichDemoData(): Promise<void> {
 
         await sql`
           INSERT INTO validated_assessments (patient_id, scale, score, item_responses, completed_at, loinc_code)
-          VALUES (${patient.id}, 'ISI', ${isi.score}, ${JSON.stringify(isi.itemResponses)},
+          VALUES (${patient.id}, 'ISI', ${isi.score}, ${JSON.stringify(isi.itemResponses)}::TEXT::JSONB,
                   ${completedAt}::date + TIME '09:30:00', NULL)
           ON CONFLICT DO NOTHING
         `;
@@ -493,7 +493,7 @@ async function enrichDemoData(): Promise<void> {
 
       await sql`
         INSERT INTO validated_assessments (patient_id, scale, score, item_responses, completed_at, loinc_code)
-        VALUES (${patient.id}, 'QIDS-SR', ${qids.score}, ${JSON.stringify(qids.itemResponses)},
+        VALUES (${patient.id}, 'QIDS-SR', ${qids.score}, ${JSON.stringify(qids.itemResponses)}::TEXT::JSONB,
                 ${completedAt}::date + TIME '11:00:00', NULL)
         ON CONFLICT DO NOTHING
       `;

@@ -326,7 +326,8 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
     const body = CreateDailyEntrySchema.parse(rawBody);
     const patientId = request.user.sub;
 
-    const txOutcome = await sql.begin(async (tx) => {
+    const txOutcome = await sql.begin(async (trx) => {
+      const tx = trx as unknown as typeof sql;
       // 1. Idempotency replay check (lost ACK protection)
       if (body.client_mutation_id) {
         const [replayed] = await tx<{ id: string }[]>`
@@ -692,7 +693,8 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
     const submitBody = SubmitBodySchema.parse(request.body);
     const patientId = request.user.sub;
 
-    const txOutcome = await sql.begin(async (tx) => {
+    const txOutcome = await sql.begin(async (trx) => {
+      const tx = trx as unknown as typeof sql;
       const [existing] = await tx<{
         id: string;
         revision: number | null;

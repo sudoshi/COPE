@@ -922,13 +922,13 @@ async function processAiInsightJob(job: { data: AiInsightJobData }): Promise<voi
       ${insightTypeForDb(jobType)},
       ${periodStart}::date, ${periodEnd}::date,
       ${narrative},
-      ${JSON.stringify(key_findings)}::JSONB,
+      ${JSON.stringify(key_findings)}::TEXT::JSONB,
       ${riskDelta},
       ${modelId},
       ${inputTokens},
       ${outputTokens},
       TRUE,
-      ${structured_findings ? JSON.stringify(structured_findings) : null}::JSONB,
+      ${structured_findings ? JSON.stringify(structured_findings) : null}::TEXT::JSONB,
       ${clinical_trajectory ?? null}
     )
   `;

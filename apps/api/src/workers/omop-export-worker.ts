@@ -472,8 +472,8 @@ async function processOmopExport(job: Job<OmopExportJobData>): Promise<void> {
     await sql`
       UPDATE omop_export_runs SET
         status        = 'completed',
-        record_counts = ${JSON.stringify(recordCounts)}::JSONB,
-        file_urls     = ${JSON.stringify(fileUrls)}::JSONB,
+        record_counts = ${JSON.stringify(recordCounts)}::TEXT::JSONB,
+        file_urls     = ${JSON.stringify(fileUrls)}::TEXT::JSONB,
         completed_at  = NOW()
       WHERE id = ${exportRunId}::UUID
     `;

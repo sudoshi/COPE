@@ -118,7 +118,7 @@ export default async function researchRoutes(fastify: FastifyInstance): Promise<
         ${(request.user as { sub: string; org_id: string }).sub}::UUID,
         ${(request.user as { sub: string; org_id: string }).org_id}::UUID,
         ${body.cohort_id ?? null},
-        ${JSON.stringify(body.filters)}::JSONB,
+        ${JSON.stringify(body.filters)}::TEXT::JSONB,
         ${body.format},
         ${includeFields}::TEXT[],
         'pending'
@@ -233,7 +233,7 @@ export default async function researchRoutes(fastify: FastifyInstance): Promise<
         ${body.description ?? null},
         ${(request.user as { sub: string; org_id: string }).sub}::UUID,
         ${(request.user as { sub: string; org_id: string }).org_id}::UUID,
-        ${JSON.stringify(body.filters)}::JSONB
+        ${JSON.stringify(body.filters)}::TEXT::JSONB
       )
       RETURNING id
     `;
@@ -321,7 +321,7 @@ export default async function researchRoutes(fastify: FastifyInstance): Promise<
         ${body.description ?? null},
         ${user.sub}::UUID,
         ${user.org_id}::UUID,
-        ${sql`${JSON.stringify(body.filters)}::jsonb`},
+        ${sql`${JSON.stringify(body.filters)}::TEXT::JSONB`},
         2,
         ${body.color}
       )
@@ -355,7 +355,7 @@ export default async function researchRoutes(fastify: FastifyInstance): Promise<
         UPDATE cohort_definitions SET
           name = COALESCE(${body.name ?? null}, name),
           description = COALESCE(${body.description ?? null}, description),
-          filters = COALESCE(${body.filters ? sql`${JSON.stringify(body.filters)}::jsonb` : null}, filters),
+          filters = COALESCE(${body.filters ? sql`${JSON.stringify(body.filters)}::TEXT::JSONB` : null}, filters),
           color = COALESCE(${body.color ?? null}, color),
           is_pinned = COALESCE(${body.is_pinned ?? null}, is_pinned),
           filter_version = CASE WHEN ${body.filters !== undefined} THEN 2 ELSE filter_version END,

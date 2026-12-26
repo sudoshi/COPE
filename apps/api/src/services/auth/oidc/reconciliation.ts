@@ -153,7 +153,7 @@ export async function reconcileOidcUser(
       INSERT INTO user_external_identities (
         user_id, provider_type, provider_subject, email_at_link, claims, last_login_at
       )
-      VALUES ($1::uuid, 'authentik', $2, $3, $4::jsonb, NOW())
+      VALUES ($1::uuid, 'authentik', $2, $3, $4::TEXT::JSONB, NOW())
       ON CONFLICT (provider_type, provider_subject)
       DO UPDATE SET
         user_id = EXCLUDED.user_id,

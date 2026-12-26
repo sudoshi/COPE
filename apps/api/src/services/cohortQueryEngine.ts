@@ -333,7 +333,7 @@ export async function captureCohortSnapshot(
       ${agg.avg_mood},
       ${agg.avg_phq9},
       ${agg.avg_gad7},
-      ${sql`${JSON.stringify(riskDist)}::jsonb`},
+      ${sql`${JSON.stringify(riskDist)}::TEXT::JSONB`},
       ${agg.avg_tracking_streak}
     )
   `;

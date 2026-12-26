@@ -615,7 +615,10 @@ async function evalPHQ9Item9(patientId: string): Promise<RiskFactor> {
     LIMIT 1
   `;
 
-  const item9Value = row?.item9 !== null ? parseInt(row!.item9!, 10) : 0;
+  // `row` is undefined when there is no PHQ-9 in the window. A missing answer
+  // is reported as missing, never as "not endorsed".
+  const answered = row?.item9 != null;
+  const item9Value = answered ? parseInt(row.item9!, 10) : 0;
 
   // Graduated: 0=not at all, 1=several days, 2=more than half the days, 3=nearly every day
   let contribution = 0;
@@ -633,10 +636,12 @@ async function evalPHQ9Item9(patientId: string): Promise<RiskFactor> {
     weight:       WEIGHT,
     contribution,
     fired:        contribution > 0,
-    value:        { item9: item9Value },
+    value:        { item9: answered ? item9Value : null },
     detail:       item9Value > 0
       ? `PHQ-9 item 9 endorsed: "${levelLabel}" (${item9Value}/3)`
-      : 'PHQ-9 item 9 not endorsed',
+      : answered
+        ? 'PHQ-9 item 9 not endorsed'
+        : 'No PHQ-9 item 9 answer in the last 90 days',
   };
 }
 
@@ -686,7 +691,7 @@ export async function persistRiskScore(
   await sql`
     UPDATE patients
     SET risk_score            = ${result.score},
-        risk_score_factors    = ${JSON.stringify(result.factors)}::JSONB,
+        risk_score_factors    = ${JSON.stringify(result.factors)}::TEXT::JSONB,
         risk_score_updated_at = ${result.computed_at}
     WHERE id = ${patientId}
   `;
@@ -694,6 +699,6 @@ export async function persistRiskScore(
   await sql`
     INSERT INTO patient_risk_history (patient_id, score, band, factors, computed_at)
     VALUES (${patientId}, ${result.score}, ${result.band},
-            ${JSON.stringify(result.factors)}::JSONB, ${result.computed_at})
+            ${JSON.stringify(result.factors)}::TEXT::JSONB, ${result.computed_at})
   `;
 }

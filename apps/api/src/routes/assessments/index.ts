@@ -163,7 +163,7 @@ async function createValidatedAssessment(
     INSERT INTO validated_assessments
       (patient_id, scale, score, item_responses, loinc_code, notes, completed_at)
     VALUES
-      (${patientId}, ${body.scale}, ${body.score}, ${JSON.stringify(body.item_responses)},
+      (${patientId}, ${body.scale}, ${body.score}, ${JSON.stringify(body.item_responses)}::TEXT::JSONB,
        ${loincCode}, ${body.notes ?? null}, NOW())
     RETURNING id, completed_at
   `;
