@@ -288,7 +288,9 @@ final class COPEUITests: XCTestCase {
             app.buttons["You"].tap()
             if account == "tester" {
                 capture("Profile")
-                app.buttons["privacy.settings"].tap()
+                let privacyBtn = app.buttons["privacy.settings"]
+                if !privacyBtn.isHittable { app.swipeUp() }
+                privacyBtn.tap()
                 XCTAssertTrue(app.switches["privacy.biometry"].waitForExistence(timeout: 8))
                 app.buttons["Done"].tap()
             }

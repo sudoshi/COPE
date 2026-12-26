@@ -58,12 +58,14 @@ final class LivingRhythmTests: XCTestCase {
         let afterTaper = schedule.next(now: afterAllIgnored, zone: utc, split: true, pausedUntil: nil, complete: false, morningComplete: false)
         XCTAssertTrue(afterTaper.isEmpty)
 
-        // Reset and verify active pause schedules ZERO prompts until pause ends
+        // Reset and verify active pause suppresses prompts during pause,
+        // while still scheduling automatic resumption once pauseEnd passes
         schedule.ignored = 0
         schedule.tapered = false
         let pauseEnd = makeDate(2026, 12, 26, 12)
         let paused = schedule.next(now: afterAllIgnored, zone: utc, split: false, pausedUntil: pauseEnd, complete: false, morningComplete: false)
-        XCTAssertTrue(paused.isEmpty)
+        XCTAssertFalse(paused.isEmpty)
+        XCTAssertTrue(paused.allSatisfy { $0.date >= pauseEnd })
 
         // Verify completed today does not reschedule today's check-in reminder
         let todayStart = makeDate(2026, 12, 26, 8)

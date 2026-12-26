@@ -82,8 +82,6 @@ struct RhythmSchedule: Codable {
 
     func next(now: Date, zone: TimeZone, split: Bool, pausedUntil: Date?,
               complete: Bool, morningComplete: Bool) -> [RhythmMoment] {
-        // While taking a breather, do not schedule any local prompts at all.
-        if let pausedUntil, pausedUntil > now { return [] }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let start = calendar.startOfDay(for: now)
