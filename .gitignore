@@ -89,3 +89,6 @@ _*.mjs
 
 # SwiftPieces components: fetched at build time, licence forbids redistributing them
 apps/ios/Packages/SwiftPieces/Sources/SwiftPieces/Vendor/
+
+# Microsoft Office temporary owner files
+~$*.docx
