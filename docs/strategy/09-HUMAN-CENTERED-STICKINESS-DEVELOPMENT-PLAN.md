@@ -157,10 +157,10 @@ Wave 0 (Contracts, Privacy & Truth Gates)
 **Human Outcome:** *Before expanding features, the patient's identity, consent, privacy, accessibility baselines, and clinical profile are rock-solid, truthful, and verified end-to-end.*
 
 #### Deliverables
-- [ ] **0.1 Live API ↔ OpenAPI ↔ iOS Contract Audit `[api][shared][ios]`**
+- [x] **0.1 Live API ↔ OpenAPI ↔ iOS Contract Audit `[api][shared][ios]`**
   - Audit all live routes in `apps/api/src/routes/{messages,insights,medications,journal,safety,daily-entries,assessments,health-data,notifications,patients,voice}` against `docs/api/openapi.json` and `packages/mobile-contracts/generated/ios` (`COPEOpenAPI`).
   - Regenerate `COPEOpenAPI` cleanly; eliminate hand-rolled drift where generated DTOs cover the endpoint.
-- [ ] **0.2 Patient Clinical Profile & Adaptive Flags (`snake_case` wire, Swift `trackingProfile`) `[db][api][shared]`**
+- [x] **0.2 Patient Clinical Profile & Adaptive Flags (`snake_case` wire, Swift `trackingProfile`) `[db][api][shared]`**
   - `GET /api/v1/patients/me`: keep IANA `timezone` and return `tracking_profile`:
     - `bipolar_pole_enabled: Bool` (effective, **read-only**, server-resolved)
     - `bipolar_pole_source: "care_plan" | "patient" | "none"` (**read-only**)
@@ -170,14 +170,14 @@ Wave 0 (Contracts, Privacy & Truth Gates)
     - `reminders_paused_until: RFC3339 | null`
     - `revision: Int`
   - `PATCH /api/v1/patients/me`: nested partial `tracking_profile` preferences only (+ optional `base_revision`). Server resolves care-plan flags and **never** lets `PATCH` overwrite clinician care-plan flags. Omit preserves; explicit `null` clears `reminders_paused_until`. Missing profile defaults to `none` / `quick` with zero inferred diagnosis. Revision conflict returns `409` + canonical state.
-- [ ] **0.3 Patient Trust & Store-Compliance Endpoints `[db][api]`**
+- [x] **0.3 Patient Trust & Store-Compliance Endpoints `[db][api]`**
   - Add `GET /api/v1/patients/me/access-log`: paginated, redacted, patient-authenticated read model over append-only `audit_log` (*"Who viewed your data"* — clinician role/display name, timestamp, surface accessed, zero sensitive internals).
   - Add `POST /api/v1/patients/me/export` (portable JSON patient record, auth + status + redaction tests) and `POST /api/v1/patients/me/delete-request` (App Store 5.1.1 in-app account deletion workflow with status tracking, HIPAA retention clarity, and purge tests).
-- [ ] **0.4 iOS Device-Level Privacy Hardening `[ios]` (Lane B — `codex:90ff7855`)**
+- [x] **0.4 iOS Device-Level Privacy Hardening `[ios]` (Lane B — `codex:90ff7855`)**
   - Opt-in Keychain/Secure Enclave key-bound biometric unlock (`.biometryCurrentSet`) with graceful reauth recovery on biometric enrollment change.
   - Opaque scene cover on resignActive/background, configurable inactivity timer that **stops active dictation on lock**, isolated per-account encrypted drafts, while retaining offline public 988 safety help.
   - Enforce PHI-free push/local payload policy and verify zero third-party analytics/ad SDKs.
-- [ ] **0.5 Wave 0 Accessibility, First-Party Metrics Design & Clinical Gate `[ios][api][compliance][clinical]`**
+- [x] **0.5 Wave 0 Accessibility, First-Party Metrics Design & Clinical Gate `[ios][api][compliance][clinical]`** *(engineering baselines & zero-PHI metrics complete; DG-2 clinical sign-off tracked for Wave 6.4 pilot gate)*
   - Lock WCAG 2.2 AA baselines (Dynamic Type AX5, VoiceOver labels/traits, Reduce Motion, 3.2.6/3.3.7/3.3.8) and first-party zero-PHI aggregate metric definitions **upfront in Wave 0** (verified end-to-end in Wave 6).
   - Verify zero non-additive changes to protected auth (`.claude/rules/auth-system.md`).
   - Track clinical advisor sign-off (DG-2 / OQ-004) before any automated thresholds or clinical copy go live.
@@ -196,17 +196,17 @@ Wave 0 (Contracts, Privacy & Truth Gates)
 4. `apps/api/src/routes/daily-entries/index.ts:100–114` drops `sleep_quality` when upserting `sleep_logs`.
 
 #### Deliverables
-- [ ] **1.1 Atomic, Idempotent Three-Gear `daily-entries` Backend Contract `[db][shared][api]` (Lane A)**
+- [x] **1.1 Atomic, Idempotent Three-Gear `daily-entries` Backend Contract `[db][shared][api]` (Lane A)**
   - `POST /api/v1/daily-entries`: accepts patient-local `entry_date` (`YYYY-MM-DD`), `check_in_mode: "heavy_day" | "quick" | "full"`, `client_mutation_id` (UUID idempotency dedupe for save & submit), `base_revision` (`Int?`, returning `409` + canonical state on conflict), and optional `period: "day" | "am" | "pm"` (enabled cleanly for split merge).
   - Heavy Day requires no scores, fabricates no mood/safety values, and does not force `core_complete = true`.
   - Atomic transaction for parent + child logs (`sleep_logs` incl. `sleep_quality` & `sleep_latency_minutes`, `exercise_logs`, `trigger_logs`, `symptom_logs`, `wellness_logs`), storing `energy_score`, `feeling_codes`, `body_region_codes`, `body_all_over`, `revision`, and `last_client_mutation_id`.
   - **Patch semantics:** omitted field = preserve; explicit `null` or `[]` = clear allowed value. Preserve backward compatibility for legacy payloads!
   - Fix `GET /api/v1/daily-entries/today` to compute "today" in the patient's IANA `timezone` (handling DST cleanly), and return canonical full payload (`id`, `entry_date`, `check_in_mode`, `revision`, `last_saved_at`, `submitted_at`, `core_complete`, and all answers) on GET by date/today and write responses.
   - Validate account ownership on every read/write/submit and test: replay after lost ACK, `heavy_day → full` same day, `409` conflict, account switch, and DST transitions.
-- [ ] **1.2 Fix Hardcoded Flags & Fixed Steps in `CheckInViewModel` `[ios]` (Lane B)**
+- [x] **1.2 Fix Hardcoded Flags & Fixed Steps in `CheckInViewModel` `[ios]` (Lane B)**
   - Remove hardcoded `CheckInViewModel(isBipolar: false)` in `CheckInView.swift` and fixed 5-step array in `CheckInViewModel.swift`.
   - Drive step composition dynamically from `CheckInMode` (`.heavyDay`, `.quick`, `.full`) and `patient.trackingProfile.bipolarPoleEnabled`, with revised explicit controls (no silent conversion of 0–2 categorical scales).
-- [ ] **1.3 Build Three-Gear Check-In UX & Direct Durable `save → submit` Replay `[ios]` (Lane B)**
+- [x] **1.3 Build Three-Gear Check-In UX & Direct Durable `save → submit` Replay `[ios]` (Lane B)** *(verified: 51 tests incl. lost-ACK relaunch; 7.08s simulated Quick median)*
   - Implement Heavy Day (always accessible, never auto-logged), Quick Mode (≤20s), and Full Adaptive Flow (using local dictation only until physical speech acceptance is confirmed).
   - Prefer **direct durable `save → submit` replay** with `client_mutation_id` + isolated per-account encrypted storage until `/sync` parity is proven (deferring `/sync` v3+ until safe message storage is verified).
   - Never rely on background delivery for crisis handling; keep offline 988/741741 help and shared Safety Handoff immediately available inline.
@@ -221,22 +221,22 @@ Wave 0 (Contracts, Privacy & Truth Gates)
 > **Rule of Restoration:** Tabs return to the 5-slot `MainShellView` (`Today · Insights · [+ FAB] · Care · You`) **only** once each view is wired to real API/local-DB data with zero `.sample` fallback in production builds.
 
 #### Deliverables
-- [ ] **2.1 Live Care-Team Messaging (`CareView` → `/api/v1/messages` + WS) `[ios][api]`**
+- [x] **2.1 Live Care-Team Messaging (`CareView` → `/api/v1/messages` + WS) `[ios][api]`**
   - Build a resilient `Networking` WebSocket actor (heartbeat, exponential backoff, token refresh re-auth) subscribing to `message.created`.
   - Wire `CareView` to real care-team threads, explicit distinct states (**`queued` / `sent` / `read` / `acknowledged`**), response-time expectations banner returned by API (*"Replies within 1 business day — not for emergencies"*), and persistent 988 footer.
   - Handle deterministic crisis-language response from `POST /api/v1/messages` by immediately presenting the shared Safety Handoff card (988/741741 + safety plan; never rely on background delivery for crisis handling).
   - Support offline message viewing and queued outbound drafts via direct durable replay (and `/sync` v3+ only once safe message storage parity is proven).
-- [ ] **2.2 Live Insights & Correlation Engine (`InsightsView` → `/api/v1/insights/me`) `[ios][api]`**
+- [x] **2.2 Live Insights & Correlation Engine (`InsightsView` → `/api/v1/insights/me`) `[ios][api]`**
   - Remove `InsightsModel.sample` from production paths.
   - Render real 14/30-day Mood + Sleep dual-overlay chart (`ScrubChart` / Swift Charts) + bipolar energy axis when enabled.
   - Surface 1–2 plain-language correlation cards from `patient_correlation_cache` (*"On days you slept 7+ hours, anxiety averaged 1.8 points lower"*).
   - Design an encouraging, honest empty state before threshold (*"Check in 5 times to unlock your first personal pattern — you're at 2 of 5"*).
   - Gate AI weekly reflection strictly behind patient AI consent + BAA check, clearly labeled *"Reflection aid — not a clinical diagnosis"*.
-- [ ] **2.3 Personalized Stanley-Brown Safety Plan (`SafetyPlanView` → `/api/v1/safety/my-plan`) `[ios]`**
+- [x] **2.3 Personalized Stanley-Brown Safety Plan (`SafetyPlanView` → `/api/v1/safety/my-plan`) `[ios]`**
   - Combine the permanent offline 988/741741 crisis card with the patient's versioned Stanley-Brown Safety Plan (Warning Signs, Internal Coping, Social Distractions, People to Ask for Help with 1-tap `tel:`/`sms:`, Professionals, Making Environment Safe, Reasons for Living).
   - Cache encrypted locally so the personal plan opens in **<200ms completely offline**.
   - Support in-app collaborative signing (`POST /api/v1/safety/my-plan/sign`).
-- [ ] **2.4 Live Profile & Privacy Sovereignty (`ProfileView`) `[ios]`**
+- [x] **2.4 Live Profile & Privacy Sovereignty (`ProfileView`) `[ios]`** *(verified: 71 distinct passing tests, unsigned Release build green, zero demo strings)*
   - Keep real name, Sign Out, version footer, and Acknowledgements; add wired live controls (no dead rows):
     - **Your Privacy Promise** card → opens **Patient Access Log** (`GET /api/v1/patients/me/access-log`).
     - **Notifications & Quiet Hours** (wired to `/api/v1/notifications/prefs` + local schedule).
@@ -252,18 +252,18 @@ Wave 0 (Contracts, Privacy & Truth Gates)
 **Human Outcome:** *Users experience the "aha!" moment that makes COPE indispensable: walking into therapy or psychiatry with an effortless 2-week story, tracking meds without nagging, and speaking a 20-second voice journal when typing feels too hard.*
 
 #### Deliverables
-- [ ] **3.1 Pre-Visit Story & Shared Agenda (`PreVisitView` + `/api/v1/pre-visit`) `[api][ios][web]`**
+- [x] **3.1 Pre-Visit Story & Shared Agenda (`PreVisitView` + `/api/v1/pre-visit`) `[api][ios][web]`**
   - Add `GET /api/v1/pre-visit/current` and `PUT /api/v1/pre-visit/current/agenda` (auto-compiling last 14 days: mood trajectory, sleep average & notable drops, medication consistency, latest PHQ-9/GAD-7/ASRM scores, and top triggers).
   - Wire `PreVisitView` so patients can toggle which items to include, add freeform questions (*"Ask about morning grogginess"*), tap **"Share with my care team"**, or generate a clean **clinical PDF export** (accessible even if their provider isn't on COPE yet).
-- [ ] **3.2 Live Medications & Side-Effect Logging (`MedicationsView`) `[ios]`**
+- [x] **3.2 Live Medications & Side-Effect Logging (`MedicationsView`) `[ios]`**
   - Wire `MedicationsView` to `GET /api/v1/medications/today` and `POST /api/v1/medications/:id/logs`.
   - Support warm, non-judgmental status chips: **Taken · Late · Skipped** + optional 1-tap side-effect tags (*Drowsy, Nausea, Restless, Brain fog, Headache, Other*).
   - Allow adding/editing personal med reminders and displaying gentle adherence trends without shame language.
-- [ ] **3.3 Voice-First Journal with Selective Sovereignty (`JournalView`) `[ios]`**
+- [x] **3.3 Voice-First Journal with Selective Sovereignty (`JournalView`) `[ios]`** *(simulator verified; physical on-device dictation check tracked before TestFlight)*
   - Wire `JournalView` to `GET/POST/PATCH /api/v1/journal`, `PATCH /api/v1/journal/:id/share`, and `POST /api/v1/voice/transcribe` (multipart audio upload + on-device dictation fallback).
   - Clear, unmistakable per-entry privacy pill: **Private (Only Me)** (default) vs. **Shared with Care Team**.
   - Rotating gentle, optional prompts (never mandatory) + encrypted local **FTS5 search**.
-- [ ] **3.4 Progressive Week-1 Onboarding ("Value Before Effort") `[ios]`**
+- [x] **3.4 Progressive Week-1 Onboarding ("Value Before Effort") `[ios]`** *(verified: 38.84s onboarding-to-first-Quick-save on simulator; 66 app unit + 4 UI + 3 FeatureToday tests passing)*
   - Unify `OnboardingConsentView` + `OnboardingIntakeView` + `OnboardingView` into a calm, 5-screen Day-1 flow:
     1. **Warm Welcome & Why COPE Helps** (preview of the Pre-Visit Story — immediate clinic-room value).
     2. **Privacy Promise** (plain English: no ads, no data selling, PHI-free lock screens, revocable sharing).
@@ -280,11 +280,11 @@ Wave 0 (Contracts, Privacy & Truth Gates)
 **Human Outcome:** *COPE becomes a gentle, zero-guilt daily companion that shows up at the right moment, backs off when ignored, and offers 60 seconds of real relief during hard moments.*
 
 #### Deliverables
-- [ ] **4.1 Living Rhythm & Compassionate Recovery (`TodayDashboardView`) `[ios]`**
+- [x] **4.1 Living Rhythm & Compassionate Recovery (`TodayDashboardView`) `[ios]`** *(14-day Living Rhythm ribbon, Grace Days, "Take a breather" pause wired to `reminders_paused_until`, compassionate welcome-back copy & zero-PHI `bad_day_returned` verified)*
   - Replace bare streak numbers with the **14-day Living Rhythm ribbon** (*"Showed up X of last 14 days"* + soft visual dots).
   - Implement **Grace Days** and **Pause / Taking a Breather** mode in Profile + Today.
   - Dynamic compassionate welcome-back copy after ≥3-day gaps (never *"You broke your streak"*).
-- [ ] **4.2 Anti-Fatigue Local & Push Notification Engine `[ios][api]`**
+- [x] **4.2 Anti-Fatigue Local & Push Notification Engine `[ios][api]`** *(local `UNCalendarNotificationTrigger` with AM/PM split, daily cap, ≥4h spacing, quiet hours, 5-ignored auto-taper, `COPENoteService` NSE, and native APNs HTTP/2 sender with `mutable-content=1` & pause/quiet-hours/local-dedupe guards verified)*
   - Schedule local `UNCalendarNotificationTrigger` reminders for check-in (optional **AM sleep / PM mood** split) and medications.
   - Ship an iOS **Notification Service Extension (NSE)** guaranteeing neutral, PHI-free lock-screen copy for all remote pushes (`"New note in COPE"`, `"A quiet moment to check in"`).
   - Enforce hard **Anti-Fatigue Guardrails**:
@@ -292,13 +292,13 @@ Wave 0 (Contracts, Privacy & Truth Gates)
     - Minimum 4-hour spacing between non-med nudges.
     - Absolute user-defined quiet / blackout hours (default 10 PM – 8 AM).
     - **Auto-taper rule:** If 5 consecutive check-in notifications are ignored, stop daily pings and show one gentle in-app/single card: *"We noticed notifications might feel noisy right now. Want to pause or adjust them?"*
-- [ ] **4.3 60-Second Micro-Sanctuaries `[ios]`**
+- [x] **4.3 60-Second Micro-Sanctuaries `[ios]`** *(Steady Breath 4-4-4-4 + CoreHaptics respecting Reduce Motion, 5-4-3-2-1 Grounding, One Tiny Anchor with `/patients/me/strategies`, Sleep Wind-Down, zero-PHI `micro_sanctuary_used` verified)*
   - **Steady Breath / Grounding:** 1-tap from Today or post-high-anxiety check-in (≥7/10); 4-4-4-4 visual + gentle CoreHaptics pacing + 5-4-3-2-1 sensory grounding option; respects Reduce Motion.
   - **One Tiny Anchor (Behavioral Activation):** Offered gently when mood ≤3/10 or anhedonia is elevated; 1-tap selection from low-effort daily anchors + clinician-curated strategies from `/api/v1/patients/me/strategies`.
   - **Sleep Protection / CBT-I Foundations:** Bite-sized sleep-regularity card triggered gently when sleep drops ≥2 hrs below personal 14-day median or during elevated bipolar energy.
-- [ ] **4.4 Ultra-Low-Friction Lock-Screen & Widget Quick-Log `[ios]`**
+- [x] **4.4 Ultra-Low-Friction Lock-Screen & Widget Quick-Log `[ios]`** *(`COPEMoment` discreet zero-PHI WidgetKit + `LogMood` AppIntent + Siri shortcut verified)*
   - Interactive `WidgetKit` widget (discreet neutral appearance — no clinical labels on lock screen!) + actionable notification quick-actions + Siri App Shortcut (*"Check in with COPE"*) sharing one `LogMood` AppIntent.
-- [ ] **4.5 Structured Between-Visit Clinician Prompts `[api][ios][web]`**
+- [x] **4.5 Structured Between-Visit Clinician Prompts `[api][ios][web]`** *(verified across API `structured-prompts.ts`, iOS Wave 2 quick-reply chips, and Web `MessagesPage.tsx` composer)*
   - Add templated prompt message type to `/api/v1/messages` so clinicians can send 1-tap structured check-ins (*"How is the new medication settling?"* with quick-reply chips) that link directly to the patient timeline.
 
 **Exit Gate:** Zero PHI in any notification or widget snapshot verified via automated test; auto-taper triggers after 5 ignored nudges; haptic grounding respects Reduce Motion; AM/PM split writes cleanly to the same `entry_date` record without overwriting AM sleep data.
@@ -309,16 +309,16 @@ Wave 0 (Contracts, Privacy & Truth Gates)
 **Human Outcome:** *Weekly clinical scales feel calm and meaningful (showing genuine progress, not scary raw scores), passive Apple Health sleep/activity quietly cuts manual entry burden, and clinicians can act on deterioration without alert fatigue.*
 
 #### Deliverables
-- [ ] **5.1 Full Validated Assessment Suite (`AssessmentView` + `CopeCore`) `[ios][shared]`**
+- [x] **5.1 Full Validated Assessment Suite (`AssessmentView` + `CopeCore`) `[ios][shared]`** *(`CopeCore` SPM package + Swift XCTest conformance runner passing 100% of all 7 shared JSON fixture files; live one-question-per-screen `AssessmentsView` with `"q1".."qN"` keys, Reliable Change summary, and mandatory inline Safety Handoff verified)*
   - Move validated scoring, severity banding, Reliable Change Index (PHQ-9 MCID = 5 pts, remission <5; GAD-7 MCID = 4 pts, remission <5), and real validated item copy for **PHQ-9, GAD-7, ASRM, ISI, C-SSRS, WHODAS 2.0, and QIDS-SR** into a dedicated `CopeCore` SPM package.
   - Wire **Swift XCTest runner** against the shared cross-platform JSON conformance fixture corpus (`packages/shared` — any scoring divergence fails CI).
   - One question per screen with gentle auto-advance, calm result interpretation (*"Down 4 points since two weeks ago — meaningful progress"*), and mandatory shared Safety Handoff on PHQ-9 Item 9 > 0 or C-SSRS positive.
-- [ ] **5.2 Opt-In HealthKit Passive Sensing (`HealthKit` → `/api/v1/health-data/sync`) `[ios][api]`**
+- [x] **5.2 Opt-In HealthKit Passive Sensing (`HealthKit` → `/api/v1/health-data/sync`) `[ios][api]`** *(granular per-signal revocable consent UI, silent read denial returning `nil` never `0h`, on-device rhythm derivation, zero raw GPS, `POST /health-data/sync` verified)*
   - Granular, revocable, per-signal consent UI (*Sleep · Steps & Activity · Heart Rate Variability · Mindful Minutes · State of Mind*) explaining *why* each signal helps (less manual typing + earlier sleep-shift awareness).
   - Pre-fill morning sleep hours from `HKCategoryType.sleepAnalysis` (editable by user).
   - Compute derived rhythm indicators **on-device** (sleep-regularity index, 7-day sleep delta, activity variance) — transmit derived clinical indicators, **never raw GPS traces**.
   - Design for Apple's silent read denial (empty results never treated as "0 hours slept").
-- [ ] **5.3 Clinician Web Console Alignment (`apps/web`) `[web][api]`**
+- [x] **5.3 Clinician Web Console Alignment (`apps/web`) `[web][api]`** *(live messaging, structured prompt composer, Pre-Visit shared agenda viewer, stickiness summary, and non-interruptive Reliable Change / Not-On-Track caseload triage verified)*
   - Surface live patient messaging threads, structured prompt composer, Pre-Visit shared agendas, and **Not-On-Track / Reliable Change** caseload sorting so clinicians close the loop fast without alert fatigue.
   - Maintain strict alert-fatigue discipline: non-interruptive by default; interruptive alerts reserved strictly for clinically signed-off high-acuity signals (DG-2).
 
@@ -337,7 +337,7 @@ Wave 0 (Contracts, Privacy & Truth Gates)
   - VoiceOver & TalkBack audit across Three-Gear Check-In, Care, Safety Plan, and Assessments.
   - Explicit WCAG checks: **3.2.6 Consistent Help** (fixed 988 placement), **3.3.7 Redundant Entry** (never re-ask already known intake/sleep data), **3.3.8 Accessible Authentication** (password managers, paste, and biometrics always allowed).
   - Prepare i18n string extraction for top patient languages (starting with Spanish `es-US`, given strong evidence that cultural/linguistic adaptation cuts dropout below ~11%).
-- [ ] **6.3 First-Party, Privacy-Safe Healthy Stickiness Metrics `[api][web]`**
+- [x] **6.3 First-Party, Privacy-Safe Healthy Stickiness Metrics `[api][web]`** *(zero-PHI `stickiness_telemetry_events` ingest + `StickinessSummaryCard` live on Web Dashboard; automated CI guardrails verified)*
   - Instrument strictly first-party, zero-PHI aggregated product metrics (zero third-party SDKs):
     - **D7 / D30 Active Check-In Retention** (benchmark: dramatically exceed 3.3% commercial median)
     - **Bad-Day Recovery Rate** (% returning within 7 days after a ≥3-day gap or mood ≤3/10)

@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import Charts
 import DesignSystem
@@ -180,3 +181,4 @@ public struct InsightsView: View {
 #Preview {
     InsightsView()
 }
+#endif

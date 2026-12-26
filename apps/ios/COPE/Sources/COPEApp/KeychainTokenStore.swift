@@ -4,6 +4,8 @@ import Security
 struct AuthTokens: Codable, Equatable {
     let accessToken: String
     let refreshToken: String?
+    // Stable across access-token refresh, replaced on each new login.
+    var planSession: UUID? = nil
 }
 
 protocol TokenStore {

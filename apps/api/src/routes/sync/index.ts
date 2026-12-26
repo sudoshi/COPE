@@ -15,7 +15,8 @@ import { MESSAGING } from '@cope/shared';
 import { auditLog } from '../../middleware/audit.js';
 import type { JwtPayload } from '../../plugins/auth.js';
 import { decryptField } from '../../services/field-encryption.js';
-import { deliverPatientMessage } from '../../services/message-delivery.js';
+import { deliverPatientMessage, type MessageRow } from '../../services/message-delivery.js';
+import { openStructuredData, prepareOfflineReply } from '../messages/structured-prompts.js';
 import {
   syncPullRouteSchema,
   syncPushRouteSchema,
@@ -355,14 +356,13 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
 
         const messagesCreated = await Promise.all(
           messageRows.map(async (row) => {
-            const { body_encrypted, organisation_id, ...rest } = row as SyncRow & {
-              body_encrypted: string;
-              organisation_id: string;
-            };
-            return {
-              ...rest,
-              body: await decryptField(organisation_id, body_encrypted),
-            } as SyncRow;
+            const { body_encrypted, organisation_id, ...rest } = row as SyncRow &
+              MessageRow & { organisation_id: string };
+            const [body, structured_data] = await Promise.all([
+              decryptField(organisation_id, body_encrypted),
+              openStructuredData(organisation_id, rest),
+            ]);
+            return { ...rest, structured_data, body } as SyncRow;
           }),
         );
 
@@ -767,6 +767,18 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
             const clientMessageId = uuidOrNull(row.client_message_id) ?? messageId;
             const messageType = row.message_type === 'checkin_response' ? 'checkin_response' : 'text';
 
+            // Keeps the link to the clinician prompt. An unusable link never
+            // costs the patient their message: the text is still delivered.
+            const prepared =
+              messageType === 'checkin_response'
+                ? await prepareOfflineReply({
+                    orgId: thread.organisation_id,
+                    threadId: thread.id,
+                    body,
+                    structuredData: row.structured_data,
+                  })
+                : { body, stored: null };
+
             // Shared delivery pipeline (services/message-delivery): the
             // INSERT + last_message_at + (on crisis) clinical_alert are one
             // transaction, WS publishes fire-and-forget outside it. The
@@ -780,8 +792,9 @@ async function syncRoutes(fastify: FastifyInstance): Promise<void> {
               patientId,
               senderId: patientId,
               senderType: 'patient',
-              body,
+              body: prepared.body,
               messageType,
+              structuredData: prepared.stored,
               clientMessageId,
               preserveMessageId: messageId,
               log: request.log,

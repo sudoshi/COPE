@@ -15,6 +15,8 @@ struct OnboardingConsentView: View {
                             .font(.system(size: 34, weight: .bold))
                             .foregroundStyle(CopeColor.text)
 
+                        Text("Your journal starts private. You choose what to share and can stop sharing later. COPE hides your information in the app switcher.")
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(session.profile?.displayName ?? "Patient profile")
                             .font(.system(size: 15))
                             .foregroundStyle(CopeColor.textMuted)

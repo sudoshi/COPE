@@ -109,9 +109,13 @@ const db = vi.hoisted(() => {
 
   const state = {
     calls: [] as { text: string; values: unknown[] }[],
+    messages: [] as Record<string, unknown>[],
+    prompts: [] as Record<string, unknown>[],
   };
   const reset = (): void => {
     state.calls.length = 0;
+    state.messages = [];
+    state.prompts = [];
   };
 
   function dispatch(text: string, values: unknown[]): Record<string, unknown>[] {
@@ -151,6 +155,8 @@ const db = vi.hoisted(() => {
       }
       return [];
     }
+    if (text.includes('FROM messages m JOIN message_threads')) return state.messages;
+    if (text.includes("message_type = 'checkin_prompt'")) return state.prompts;
     if (text.startsWith('INSERT INTO messages')) {
       return [{ id: (values[0] as string | null) ?? IDS.CLIENT_MSG, created_at: T }];
     }
@@ -433,6 +439,27 @@ describe('sync routes', () => {
       expect(callsMatching('FROM message_threads').length).toBeGreaterThanOrEqual(2);
     });
 
+    it('opens sealed check-in data on pull and never sends ciphertext', async () => {
+      const payload = { template_key: 'sleep_check', quick_replies: [{ id: 'same', label: 'Same' }] };
+      const sealed = { v: 1, enc: `enc:${IDS.ORG}:${JSON.stringify(payload)}` };
+      const row = {
+        id: IDS.CLIENT_MSG, thread_id: IDS.THREAD, message_type: 'checkin_prompt',
+        body_encrypted: `enc:${IDS.ORG}:How is your sleep?`, organisation_id: IDS.ORG,
+      };
+      db.state.messages = [
+        { ...row, structured_data: sealed },
+        { ...row, structured_data: JSON.stringify(sealed) }, // stored double-encoded
+        { ...row, message_type: 'text', structured_data: null },
+      ];
+      const res = await pull('?last_pulled_at=0&schema_version=3');
+      expect(res.statusCode).toBe(200);
+      const created = res.json().data.changes.messages.created;
+      expect(created.map((m: { structured_data: unknown }) => m.structured_data))
+        .toEqual([payload, payload, null]);
+      expect(created[0].body).toBe('How is your sleep?');
+      expect(res.body).not.toContain('enc:');
+    });
+
     it('rejects a non-numeric last_pulled_at with 400', async () => {
       const res = await pull('?last_pulled_at=abc');
       expect(res.statusCode).toBe(400);
@@ -653,6 +680,63 @@ describe('sync routes', () => {
         expect(idx, `${fragment} inside the transaction`).toBeGreaterThan(begin);
         expect(idx, `${fragment} inside the transaction`).toBeLessThan(commit);
       }
+    });
+
+    describe('offline replies to check-in prompts', () => {
+      const PROMPT_ID = '77777777-7777-4777-8777-777777777777';
+      const link = { prompt_message_id: PROMPT_ID, quick_reply_id: 'worse' };
+      const offlineReply = (body: string, structured_data: unknown, message_type = 'checkin_response') =>
+        push({
+          last_pulled_at: 0,
+          changes: {
+            messages: {
+              created: [{ id: IDS.CLIENT_MSG, thread_id: IDS.THREAD, body, message_type, structured_data }],
+            },
+          },
+        });
+      const inserted = () => callsMatching('INSERT INTO messages')[0]!.values;
+
+      beforeEach(() => {
+        const payload = { template_key: 'sleep_check', quick_replies: [{ id: 'worse', label: 'Worse' }] };
+        db.state.prompts = [{
+          id: PROMPT_ID, message_type: 'checkin_prompt',
+          structured_data: { v: 1, enc: `enc:${IDS.ORG}:${JSON.stringify(payload)}` },
+        }];
+      });
+
+      it.each([
+        ['an object', link],
+        ['a JSON string', JSON.stringify(link)],
+        ['extra synced fields', { ...link, quick_reply_label: 'Worse' }],
+      ])('keeps the prompt link, sealed, when sent as %s', async (_name, structured) => {
+        expect((await offlineReply('Up at 3am', structured)).statusCode).toBe(200);
+        expect(inserted()[5]).toBe(`enc:${IDS.ORG}:Worse\n\nUp at 3am`);
+        const stored = JSON.parse(inserted()[6] as string);
+        expect(Object.keys(stored).sort()).toEqual(['enc', 'v']);
+        expect(stored.enc).toContain(PROMPT_ID);
+        expect(callsMatching("message_type = 'checkin_prompt'")[0]!.values)
+          .toEqual([PROMPT_ID, IDS.THREAD]);
+      });
+
+      it.each([
+        ['malformed', { anything: 'private text' }],
+        ['not an offered option', { ...link, quick_reply_id: 'nope' }],
+        ['missing', undefined],
+      ])('still delivers the text when the link is %s', async (_name, structured) => {
+        expect((await offlineReply('Up at 3am', structured)).statusCode).toBe(200);
+        expect(inserted()[5]).toBe(`enc:${IDS.ORG}:Up at 3am`);
+        expect(inserted()[6]).toBeNull();
+      });
+
+      it('never stores structured data on other message types', async () => {
+        await offlineReply('hi', { note: 'private text' }, 'text');
+        expect(inserted()[6]).toBeNull();
+      });
+
+      it('raises a crisis alert for the note', async () => {
+        await offlineReply('I want to hurt myself', link);
+        expect(callsMatching('INSERT INTO clinical_alerts')).toHaveLength(1);
+      });
     });
 
     it('drops (but never fails on) messaging rows with non-UUID client ids', async () => {

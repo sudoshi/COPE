@@ -184,7 +184,7 @@ final class TodayViewModel: ObservableObject {
     }
 
     private func apply(_ draft: DailyEntryDraft) {
-        moodScore = draft.moodScore
+        if let mood = draft.moodScore { moodScore = mood }
         sleepHours = draft.sleepHours ?? sleepHours
         anxietyScore = draft.anxietyScore ?? anxietyScore
         stressScore = draft.stressScore ?? stressScore

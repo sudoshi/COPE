@@ -235,7 +235,7 @@ private actor MockCareAPI: CareAPIProviding {
         return safetyPlanResponse
     }
 
-    func signMySafetyPlan() async throws -> SafetyPlanAcknowledgement {
+    func signMySafetyPlan(_ plan: SafetyPlan) async throws -> SafetyPlanAcknowledgement {
         safetyPlanSignRequests += 1
         return SafetyPlanAcknowledgement(signedAt: Date(timeIntervalSince1970: 1_782_755_200))
     }

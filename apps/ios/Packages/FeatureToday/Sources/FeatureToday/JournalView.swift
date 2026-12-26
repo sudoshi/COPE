@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import DesignSystem
 
@@ -101,3 +102,4 @@ public struct JournalView: View {
 }
 
 #Preview { JournalView() }
+#endif

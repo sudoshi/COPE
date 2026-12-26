@@ -21,13 +21,15 @@ public struct ApiV1JournalPostRequest: Codable, JSONEncodable, Hashable {
     public var moodAtWriting: Int?
     public var isSharedWithCareTeam: Bool? = false
     public var tags: [String]?
+    public var createOnly: Bool?
 
-    public init(title: String? = nil, body: String, moodAtWriting: Int? = nil, isSharedWithCareTeam: Bool? = false, tags: [String]? = nil) {
+    public init(title: String? = nil, body: String, moodAtWriting: Int? = nil, isSharedWithCareTeam: Bool? = false, tags: [String]? = nil, createOnly: Bool? = nil) {
         self.title = title
         self.body = body
         self.moodAtWriting = moodAtWriting
         self.isSharedWithCareTeam = isSharedWithCareTeam
         self.tags = tags
+        self.createOnly = createOnly
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -36,6 +38,7 @@ public struct ApiV1JournalPostRequest: Codable, JSONEncodable, Hashable {
         case moodAtWriting = "mood_at_writing"
         case isSharedWithCareTeam = "is_shared_with_care_team"
         case tags
+        case createOnly = "create_only"
     }
 
     // Encodable protocol methods
@@ -47,6 +50,7 @@ public struct ApiV1JournalPostRequest: Codable, JSONEncodable, Hashable {
         try container.encodeIfPresent(moodAtWriting, forKey: .moodAtWriting)
         try container.encodeIfPresent(isSharedWithCareTeam, forKey: .isSharedWithCareTeam)
         try container.encodeIfPresent(tags, forKey: .tags)
+        try container.encodeIfPresent(createOnly, forKey: .createOnly)
     }
 }
 

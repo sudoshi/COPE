@@ -18,6 +18,12 @@ struct RootView: View {
 
     var body: some View {
         content
+            .alert("Deletion request received", isPresented: Binding(
+                get: { session.deletionReceipt != nil },
+                set: { if !$0 { session.deletionReceipt = nil } }
+            )) {
+                Button("OK") { session.deletionReceipt = nil }
+            } message: { Text(session.deletionReceipt ?? "") }
             .onOpenURL { url in
                 guard !session.isAuthenticated else { return }
                 session.handleOpenURL(url)
@@ -36,7 +42,14 @@ struct RootView: View {
                 Text("Unable to restore your account. Reconnect and retry, or sign out to clear local drafts.")
                 Button("Retry") { Task { await session.restoreSession() } }
                 Button("Sign out and clear drafts") { Task { await session.signOut() } }
-                FeatureToday.CareView()
+                if let copy = session.offlinePlan {
+                    FeatureToday.CareView().environment(\.personalSafetyPlan, {
+                        AnyView(VStack(alignment: .leading, spacing: 16) {
+                            Text("Saved copy from \(copy.saved.formatted()). It may be out of date.")
+                            PlanDetails(plan: copy.plan)
+                        })
+                    })
+                } else { FeatureToday.CareView() }
             }.padding()
         } else if session.isAuthenticated {
             switch PatientDestination.resolve(consents: session.requiredConsentsSatisfied,

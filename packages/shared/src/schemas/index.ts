@@ -167,7 +167,7 @@ export const CreateDailyEntrySchema = z.object({
   entry_date: IsoDateSchema,
   check_in_mode: CheckInModeSchema.optional(),
   client_mutation_id: UuidSchema.optional(),
-  base_revision: z.number().int().min(1).nullable().optional(),
+  base_revision: z.number().int().min(0).nullable().optional(),
   mood_score: MoodScoreSchema.nullable().optional(),
   sleep_hours: SleepHoursSchema,
   sleep_quality: SleepQualitySchema,
@@ -230,6 +230,47 @@ export const CreateDailyEntrySchema = z.object({
 export type CreateDailyEntryInput = z.infer<typeof CreateDailyEntrySchema>;
 
 // ---------------------------------------------------------------------------
+// Pre-Visit Story & Shared Agenda (Wave 3.1)
+// ---------------------------------------------------------------------------
+
+export const PreVisitAgendaItemSchema = z.object({
+  id: z.string().min(1).max(64),
+  text: z.string().min(1).max(240),
+  included: z.boolean(),
+  source: z.enum(['auto', 'patient']).default('patient'),
+}).strict();
+export type PreVisitAgendaItem = z.infer<typeof PreVisitAgendaItemSchema>;
+
+export const UpdatePreVisitAgendaSchema = z.object({
+  items: z.array(PreVisitAgendaItemSchema).max(20),
+  shared_with_care_team: z.boolean().optional(),
+  base_revision: z.number().int().min(0).optional(),
+}).strict();
+export type UpdatePreVisitAgendaInput = z.infer<typeof UpdatePreVisitAgendaSchema>;
+
+// ---------------------------------------------------------------------------
+// First-Party Zero-PHI Healthy Stickiness Telemetry (Wave 0.5 / 6.3)
+// ---------------------------------------------------------------------------
+
+export const StickinessEventTypeSchema = z.enum([
+  'check_in_completed',
+  'heavy_day_completed',
+  'bad_day_returned',
+  'pre_visit_shared',
+  'micro_sanctuary_used',
+  'reminder_muted',
+  'reminder_auto_tapered',
+]);
+export type StickinessEventType = z.infer<typeof StickinessEventTypeSchema>;
+
+export const RecordStickinessEventSchema = z.object({
+  event_type: StickinessEventTypeSchema,
+  check_in_mode: CheckInModeSchema.optional(),
+  duration_ms: z.number().int().min(0).max(600000).optional(),
+}).strict();
+export type RecordStickinessEventInput = z.infer<typeof RecordStickinessEventSchema>;
+
+// ---------------------------------------------------------------------------
 // Journal
 // ---------------------------------------------------------------------------
 
@@ -239,10 +280,13 @@ export const CreateJournalEntrySchema = z.object({
   mood_at_writing: MoodScoreSchema.nullable().optional(),
   is_shared_with_care_team: z.boolean().default(false),
   tags: z.array(z.string().min(1).max(50)).max(20).optional(),
+  create_only: z.boolean().optional(),
 });
 export type CreateJournalEntryInput = z.infer<typeof CreateJournalEntrySchema>;
 
-export const UpdateJournalEntrySchema = CreateJournalEntrySchema.partial();
+export const UpdateJournalEntrySchema = CreateJournalEntrySchema.omit({ create_only: true }).partial().extend({
+  expected_updated_at: z.string().datetime({ offset: true }).optional(),
+});
 export type UpdateJournalEntryInput = z.infer<typeof UpdateJournalEntrySchema>;
 
 // ---------------------------------------------------------------------------

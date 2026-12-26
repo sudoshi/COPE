@@ -12,6 +12,12 @@ import AnyCodable
 
 public struct ApiV1DailyEntriesPostRequest: Codable, JSONEncodable, Hashable {
 
+    public enum CheckInMode: String, Codable, CaseIterable, CaseIterableDefaultsLast {
+        case heavyDay = "heavy_day"
+        case quick = "quick"
+        case full = "full"
+        case unknownDefaultOpenApi = "unknown_default_open_api"
+    }
     public enum SubstanceUse: String, Codable, CaseIterable, CaseIterableDefaultsLast {
         case _none = "none"
         case alcohol = "alcohol"
@@ -20,11 +26,16 @@ public struct ApiV1DailyEntriesPostRequest: Codable, JSONEncodable, Hashable {
         case unknownDefaultOpenApi = "unknown_default_open_api"
     }
     public static let entryDateRule = StringRule(minLength: nil, maxLength: nil, pattern: "/^\\d{4}-\\d{2}-\\d{2}$/")
+    public static let baseRevisionRule = NumericRule<Int>(minimum: 0, exclusiveMinimum: false, maximum: nil, exclusiveMaximum: false, multipleOf: nil)
     public static let moodScoreRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: 10, exclusiveMaximum: false, multipleOf: nil)
-    public static let sleepHoursRule = NumericRule<Double>(minimum: 0, exclusiveMinimum: false, maximum: 24, exclusiveMaximum: false, multipleOf: nil)
+    public static let sleepHoursRule = NumericRule<Double>(minimum: 0, exclusiveMinimum: false, maximum: 24, exclusiveMaximum: false, multipleOf: 0.25)
     public static let sleepQualityRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: 10, exclusiveMaximum: false, multipleOf: nil)
+    public static let sleepLatencyMinutesRule = NumericRule<Int>(minimum: 0, exclusiveMinimum: false, maximum: 720, exclusiveMaximum: false, multipleOf: nil)
+    public static let energyScoreRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: 10, exclusiveMaximum: false, multipleOf: nil)
     public static let exerciseMinutesRule = NumericRule<Int>(minimum: 0, exclusiveMinimum: false, maximum: 1440, exclusiveMaximum: false, multipleOf: nil)
     public static let notesRule = StringRule(minLength: nil, maxLength: 1000, pattern: nil)
+    public static let feelingCodesRule = ArrayRule(minItems: nil, maxItems: 20, uniqueItems: false)
+    public static let bodyRegionCodesRule = ArrayRule(minItems: nil, maxItems: 20, uniqueItems: false)
     public static let triggersRule = ArrayRule(minItems: nil, maxItems: 20, uniqueItems: false)
     public static let symptomsRule = ArrayRule(minItems: nil, maxItems: 20, uniqueItems: false)
     public static let strategiesRule = ArrayRule(minItems: nil, maxItems: 20, uniqueItems: false)
@@ -39,11 +50,19 @@ public struct ApiV1DailyEntriesPostRequest: Codable, JSONEncodable, Hashable {
     public static let stressScoreRule = NumericRule<Int>(minimum: 1, exclusiveMinimum: false, maximum: 10, exclusiveMaximum: false, multipleOf: nil)
     public static let lifeEventNoteRule = StringRule(minLength: nil, maxLength: 500, pattern: nil)
     public var entryDate: String
-    public var moodScore: Int
+    public var checkInMode: CheckInMode?
+    public var clientMutationId: UUID?
+    public var baseRevision: Int?
+    public var moodScore: Int?
     public var sleepHours: Double?
     public var sleepQuality: Int?
+    public var sleepLatencyMinutes: Int?
+    public var energyScore: Int?
     public var exerciseMinutes: Int?
     public var notes: String?
+    public var feelingCodes: [String]?
+    public var bodyRegionCodes: [String]?
+    public var bodyAllOver: Bool?
     public var triggers: [ApiV1DailyEntriesPostRequestTriggersInner]?
     public var symptoms: [ApiV1DailyEntriesPostRequestSymptomsInner]?
     public var strategies: [ApiV1DailyEntriesPostRequestStrategiesInner]?
@@ -64,13 +83,21 @@ public struct ApiV1DailyEntriesPostRequest: Codable, JSONEncodable, Hashable {
     public var stressScore: Int?
     public var lifeEventNote: String?
 
-    public init(entryDate: String, moodScore: Int, sleepHours: Double? = nil, sleepQuality: Int? = nil, exerciseMinutes: Int? = nil, notes: String? = nil, triggers: [ApiV1DailyEntriesPostRequestTriggersInner]? = nil, symptoms: [ApiV1DailyEntriesPostRequestSymptomsInner]? = nil, strategies: [ApiV1DailyEntriesPostRequestStrategiesInner]? = nil, maniaScore: Int? = nil, racingThoughts: Bool? = nil, decreasedSleepNeed: Bool? = nil, anxietyScore: Int? = nil, somaticAnxiety: Bool? = nil, anhedoniaScore: Int? = nil, suicidalIdeation: Int? = nil, substanceUse: SubstanceUse? = nil, substanceQuantity: Int? = nil, socialScore: Int? = nil, socialAvoidance: Bool? = nil, cognitiveScore: Int? = nil, brainFog: Bool? = nil, appetiteScore: Int? = nil, stressScore: Int? = nil, lifeEventNote: String? = nil) {
+    public init(entryDate: String, checkInMode: CheckInMode? = nil, clientMutationId: UUID? = nil, baseRevision: Int? = nil, moodScore: Int? = nil, sleepHours: Double? = nil, sleepQuality: Int? = nil, sleepLatencyMinutes: Int? = nil, energyScore: Int? = nil, exerciseMinutes: Int? = nil, notes: String? = nil, feelingCodes: [String]? = nil, bodyRegionCodes: [String]? = nil, bodyAllOver: Bool? = nil, triggers: [ApiV1DailyEntriesPostRequestTriggersInner]? = nil, symptoms: [ApiV1DailyEntriesPostRequestSymptomsInner]? = nil, strategies: [ApiV1DailyEntriesPostRequestStrategiesInner]? = nil, maniaScore: Int? = nil, racingThoughts: Bool? = nil, decreasedSleepNeed: Bool? = nil, anxietyScore: Int? = nil, somaticAnxiety: Bool? = nil, anhedoniaScore: Int? = nil, suicidalIdeation: Int? = nil, substanceUse: SubstanceUse? = nil, substanceQuantity: Int? = nil, socialScore: Int? = nil, socialAvoidance: Bool? = nil, cognitiveScore: Int? = nil, brainFog: Bool? = nil, appetiteScore: Int? = nil, stressScore: Int? = nil, lifeEventNote: String? = nil) {
         self.entryDate = entryDate
+        self.checkInMode = checkInMode
+        self.clientMutationId = clientMutationId
+        self.baseRevision = baseRevision
         self.moodScore = moodScore
         self.sleepHours = sleepHours
         self.sleepQuality = sleepQuality
+        self.sleepLatencyMinutes = sleepLatencyMinutes
+        self.energyScore = energyScore
         self.exerciseMinutes = exerciseMinutes
         self.notes = notes
+        self.feelingCodes = feelingCodes
+        self.bodyRegionCodes = bodyRegionCodes
+        self.bodyAllOver = bodyAllOver
         self.triggers = triggers
         self.symptoms = symptoms
         self.strategies = strategies
@@ -94,11 +121,19 @@ public struct ApiV1DailyEntriesPostRequest: Codable, JSONEncodable, Hashable {
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case entryDate = "entry_date"
+        case checkInMode = "check_in_mode"
+        case clientMutationId = "client_mutation_id"
+        case baseRevision = "base_revision"
         case moodScore = "mood_score"
         case sleepHours = "sleep_hours"
         case sleepQuality = "sleep_quality"
+        case sleepLatencyMinutes = "sleep_latency_minutes"
+        case energyScore = "energy_score"
         case exerciseMinutes = "exercise_minutes"
         case notes
+        case feelingCodes = "feeling_codes"
+        case bodyRegionCodes = "body_region_codes"
+        case bodyAllOver = "body_all_over"
         case triggers
         case symptoms
         case strategies
@@ -125,11 +160,19 @@ public struct ApiV1DailyEntriesPostRequest: Codable, JSONEncodable, Hashable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(entryDate, forKey: .entryDate)
-        try container.encode(moodScore, forKey: .moodScore)
+        try container.encodeIfPresent(checkInMode, forKey: .checkInMode)
+        try container.encodeIfPresent(clientMutationId, forKey: .clientMutationId)
+        try container.encodeIfPresent(baseRevision, forKey: .baseRevision)
+        try container.encodeIfPresent(moodScore, forKey: .moodScore)
         try container.encodeIfPresent(sleepHours, forKey: .sleepHours)
         try container.encodeIfPresent(sleepQuality, forKey: .sleepQuality)
+        try container.encodeIfPresent(sleepLatencyMinutes, forKey: .sleepLatencyMinutes)
+        try container.encodeIfPresent(energyScore, forKey: .energyScore)
         try container.encodeIfPresent(exerciseMinutes, forKey: .exerciseMinutes)
         try container.encodeIfPresent(notes, forKey: .notes)
+        try container.encodeIfPresent(feelingCodes, forKey: .feelingCodes)
+        try container.encodeIfPresent(bodyRegionCodes, forKey: .bodyRegionCodes)
+        try container.encodeIfPresent(bodyAllOver, forKey: .bodyAllOver)
         try container.encodeIfPresent(triggers, forKey: .triggers)
         try container.encodeIfPresent(symptoms, forKey: .symptoms)
         try container.encodeIfPresent(strategies, forKey: .strategies)
@@ -155,6 +198,7 @@ public struct ApiV1DailyEntriesPostRequest: Codable, JSONEncodable, Hashable {
 
 extension ApiV1DailyEntriesPostRequest: UnknownCaseCheckable {
     public var containsUnknownDefaultOpenApiCase: Bool {
+        if checkInMode == .unknownDefaultOpenApi { return true }
         if substanceUse == .unknownDefaultOpenApi { return true }
         return false
     }

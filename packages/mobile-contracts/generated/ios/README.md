@@ -39,25 +39,37 @@ Class | Method | HTTP request | Description
 *ConsentAPI* | [**apiV1ConsentGet**](docs/ConsentAPI.md#apiv1consentget) | **GET** /api/v1/consent/ | List latest patient consent records by type
 *ConsentAPI* | [**apiV1ConsentPost**](docs/ConsentAPI.md#apiv1consentpost) | **POST** /api/v1/consent/ | Grant or update a patient consent record
 *ConsentAPI* | [**apiV1ConsentTypeDelete**](docs/ConsentAPI.md#apiv1consenttypedelete) | **DELETE** /api/v1/consent/{type} | Revoke an app-revocable patient consent type
-*DailyEntriesAPI* | [**apiV1DailyEntriesIdSubmitPatch**](docs/DailyEntriesAPI.md#apiv1dailyentriesidsubmitpatch) | **PATCH** /api/v1/daily-entries/{id}/submit | Mark a daily check-in as submitted
-*DailyEntriesAPI* | [**apiV1DailyEntriesPost**](docs/DailyEntriesAPI.md#apiv1dailyentriespost) | **POST** /api/v1/daily-entries/ | Create or upsert a patient daily check-in
-*DailyEntriesAPI* | [**apiV1DailyEntriesTodayGet**](docs/DailyEntriesAPI.md#apiv1dailyentriestodayget) | **GET** /api/v1/daily-entries/today | Get today&#39;s daily check-in
+*DailyEntriesAPI* | [**apiV1DailyEntriesDateDateGet**](docs/DailyEntriesAPI.md#apiv1dailyentriesdatedateget) | **GET** /api/v1/daily-entries/date/{date} | Get canonical daily check-in by patient-local ISO date
+*DailyEntriesAPI* | [**apiV1DailyEntriesIdSubmitPatch**](docs/DailyEntriesAPI.md#apiv1dailyentriesidsubmitpatch) | **PATCH** /api/v1/daily-entries/{id}/submit | Mark a daily check-in as submitted (idempotent)
+*DailyEntriesAPI* | [**apiV1DailyEntriesPost**](docs/DailyEntriesAPI.md#apiv1dailyentriespost) | **POST** /api/v1/daily-entries/ | Create or upsert a patient daily check-in (heavy_day, quick, or full)
+*DailyEntriesAPI* | [**apiV1DailyEntriesTodayGet**](docs/DailyEntriesAPI.md#apiv1dailyentriestodayget) | **GET** /api/v1/daily-entries/today | Get today&#39;s daily check-in in the patient&#39;s local timezone
 *DefaultAPI* | [**apiV1AssessmentsGet**](docs/DefaultAPI.md#apiv1assessmentsget) | **GET** /api/v1/assessments/ | 
 *DefaultAPI* | [**apiV1DailyEntriesGet**](docs/DefaultAPI.md#apiv1dailyentriesget) | **GET** /api/v1/daily-entries/ | 
 *DefaultAPI* | [**apiV1MedicationsGet**](docs/DefaultAPI.md#apiv1medicationsget) | **GET** /api/v1/medications/ | 
 *DefaultAPI* | [**healthGet**](docs/DefaultAPI.md#healthget) | **GET** /health | 
+*HealthDataAPI* | [**apiV1HealthDataMeGet**](docs/HealthDataAPI.md#apiv1healthdatameget) | **GET** /api/v1/health-data/me | Get last 30 patient-local days of passive health snapshots
+*HealthDataAPI* | [**apiV1HealthDataSyncPost**](docs/HealthDataAPI.md#apiv1healthdatasyncpost) | **POST** /api/v1/health-data/sync | Batch upsert opt-in passive health snapshots (HealthKit / Health Connect)
 *JournalAPI* | [**apiV1JournalGet**](docs/JournalAPI.md#apiv1journalget) | **GET** /api/v1/journal/ | List authenticated patient journal entries
+*JournalAPI* | [**apiV1JournalIdGet**](docs/JournalAPI.md#apiv1journalidget) | **GET** /api/v1/journal/{id} | Get a single journal entry
+*JournalAPI* | [**apiV1JournalIdPatch**](docs/JournalAPI.md#apiv1journalidpatch) | **PATCH** /api/v1/journal/{id} | Update a patient journal entry body or sharing state
+*JournalAPI* | [**apiV1JournalIdSharePatch**](docs/JournalAPI.md#apiv1journalidsharepatch) | **PATCH** /api/v1/journal/{id}/share | Toggle care-team sharing for a journal entry
 *JournalAPI* | [**apiV1JournalPost**](docs/JournalAPI.md#apiv1journalpost) | **POST** /api/v1/journal/ | Create or upsert today journal entry
 *MedicationsAPI* | [**apiV1MedicationsIdLogsGet**](docs/MedicationsAPI.md#apiv1medicationsidlogsget) | **GET** /api/v1/medications/{id}/logs | List adherence history for a medication
 *MedicationsAPI* | [**apiV1MedicationsIdLogsPost**](docs/MedicationsAPI.md#apiv1medicationsidlogspost) | **POST** /api/v1/medications/{id}/logs | Log or upsert patient medication adherence
 *MedicationsAPI* | [**apiV1MedicationsPost**](docs/MedicationsAPI.md#apiv1medicationspost) | **POST** /api/v1/medications/ | Add a patient medication
 *MedicationsAPI* | [**apiV1MedicationsTodayGet**](docs/MedicationsAPI.md#apiv1medicationstodayget) | **GET** /api/v1/medications/today | Get today&#39;s active medications and adherence status
+*MetricsAPI* | [**apiV1MetricsStickinessEventPost**](docs/MetricsAPI.md#apiv1metricsstickinesseventpost) | **POST** /api/v1/metrics/stickiness/event | Record a zero-PHI patient product stickiness event
 *NotificationsAPI* | [**apiV1NotificationsPrefsGet**](docs/NotificationsAPI.md#apiv1notificationsprefsget) | **GET** /api/v1/notifications/prefs | Get authenticated patient notification preferences
 *NotificationsAPI* | [**apiV1NotificationsPrefsPut**](docs/NotificationsAPI.md#apiv1notificationsprefsput) | **PUT** /api/v1/notifications/prefs | Update authenticated patient notification preferences and push token
 *NotificationsAPI* | [**apiV1NotificationsPushTokenPost**](docs/NotificationsAPI.md#apiv1notificationspushtokenpost) | **POST** /api/v1/notifications/push-token | Register or replace the authenticated patient push token
+*PatientsAPI* | [**apiV1PatientsMeAccessLogGet**](docs/PatientsAPI.md#apiv1patientsmeaccesslogget) | **GET** /api/v1/patients/me/access-log | List redacted audit access history for the authenticated patient
+*PatientsAPI* | [**apiV1PatientsMeDeleteRequestGet**](docs/PatientsAPI.md#apiv1patientsmedeleterequestget) | **GET** /api/v1/patients/me/delete-request | Get current account deletion request status for the authenticated patient
+*PatientsAPI* | [**apiV1PatientsMeDeleteRequestPost**](docs/PatientsAPI.md#apiv1patientsmedeleterequestpost) | **POST** /api/v1/patients/me/delete-request | Initiate in-app account deletion and token purge (App Store 5.1.1)
+*PatientsAPI* | [**apiV1PatientsMeExportGet**](docs/PatientsAPI.md#apiv1patientsmeexportget) | **GET** /api/v1/patients/me/export | List patient data export requests and statuses
+*PatientsAPI* | [**apiV1PatientsMeExportPost**](docs/PatientsAPI.md#apiv1patientsmeexportpost) | **POST** /api/v1/patients/me/export | Generate a redacted portable patient data export
 *PatientsAPI* | [**apiV1PatientsMeGet**](docs/PatientsAPI.md#apiv1patientsmeget) | **GET** /api/v1/patients/me | Get the authenticated patient profile
 *PatientsAPI* | [**apiV1PatientsMeIntakePatch**](docs/PatientsAPI.md#apiv1patientsmeintakepatch) | **PATCH** /api/v1/patients/me/intake | Update authenticated patient onboarding intake fields
-*PatientsAPI* | [**apiV1PatientsMePatch**](docs/PatientsAPI.md#apiv1patientsmepatch) | **PATCH** /api/v1/patients/me | Update authenticated patient profile preferences
+*PatientsAPI* | [**apiV1PatientsMePatch**](docs/PatientsAPI.md#apiv1patientsmepatch) | **PATCH** /api/v1/patients/me | Update authenticated patient profile and tracking preferences
 *PatientsAPI* | [**apiV1PatientsMeStrategiesGet**](docs/PatientsAPI.md#apiv1patientsmestrategiesget) | **GET** /api/v1/patients/me/strategies | List authenticated patient tracked wellness strategies
 *PatientsAPI* | [**apiV1PatientsMeStrategiesPost**](docs/PatientsAPI.md#apiv1patientsmestrategiespost) | **POST** /api/v1/patients/me/strategies | Add a wellness strategy to authenticated patient tracking
 *PatientsAPI* | [**apiV1PatientsMeStrategiesStrategyIdDelete**](docs/PatientsAPI.md#apiv1patientsmestrategiesstrategyiddelete) | **DELETE** /api/v1/patients/me/strategies/{strategyId} | Remove a wellness strategy from authenticated patient tracking
@@ -67,8 +79,10 @@ Class | Method | HTTP request | Description
 *PatientsAPI* | [**apiV1PatientsMeTriggersGet**](docs/PatientsAPI.md#apiv1patientsmetriggersget) | **GET** /api/v1/patients/me/triggers | List authenticated patient tracked triggers
 *PatientsAPI* | [**apiV1PatientsMeTriggersPost**](docs/PatientsAPI.md#apiv1patientsmetriggerspost) | **POST** /api/v1/patients/me/triggers | Add a trigger to authenticated patient tracking
 *PatientsAPI* | [**apiV1PatientsMeTriggersTriggerIdDelete**](docs/PatientsAPI.md#apiv1patientsmetriggerstriggeriddelete) | **DELETE** /api/v1/patients/me/triggers/{triggerId} | Remove a trigger from authenticated patient tracking
+*PreVisitAPI* | [**apiV1PreVisitCurrentAgendaPut**](docs/PreVisitAPI.md#apiv1previsitcurrentagendaput) | **PUT** /api/v1/pre-visit/current/agenda | Update and optionally share the patient Pre-Visit Story agenda
+*PreVisitAPI* | [**apiV1PreVisitCurrentGet**](docs/PreVisitAPI.md#apiv1previsitcurrentget) | **GET** /api/v1/pre-visit/current | Get patient 14-day Pre-Visit Story digest and editable agenda
 *SafetyAPI* | [**apiV1SafetyMyPlanGet**](docs/SafetyAPI.md#apiv1safetymyplanget) | **GET** /api/v1/safety/my-plan | Get authenticated patient safety plan
-*SafetyAPI* | [**apiV1SafetyMyPlanSignPost**](docs/SafetyAPI.md#apiv1safetymyplansignpost) | **POST** /api/v1/safety/my-plan/sign | Acknowledge authenticated patient safety plan
+*SafetyAPI* | [**apiV1SafetyMyPlanSignPost**](docs/SafetyAPI.md#apiv1safetymyplansignpost) | **POST** /api/v1/safety/my-plan/sign | Acknowledge authenticated patient safety plan (revision-checked)
 *SafetyAPI* | [**apiV1SafetyResourcesGet**](docs/SafetyAPI.md#apiv1safetyresourcesget) | **GET** /api/v1/safety/resources | Get public crisis and safety resources
 *SyncAPI* | [**apiV1SyncPullGet**](docs/SyncAPI.md#apiv1syncpullget) | **GET** /api/v1/sync/pull | Pull WatermelonDB-compatible offline changes
 *SyncAPI* | [**apiV1SyncPushPost**](docs/SyncAPI.md#apiv1syncpushpost) | **POST** /api/v1/sync/push | Push WatermelonDB-compatible offline changes
@@ -106,18 +120,32 @@ Class | Method | HTTP request | Description
  - [ApiV1ConsentGet200Response](docs/ApiV1ConsentGet200Response.md)
  - [ApiV1ConsentGet200ResponseDataInner](docs/ApiV1ConsentGet200ResponseDataInner.md)
  - [ApiV1ConsentPostRequest](docs/ApiV1ConsentPostRequest.md)
+ - [ApiV1DailyEntriesIdSubmitPatchRequest](docs/ApiV1DailyEntriesIdSubmitPatchRequest.md)
  - [ApiV1DailyEntriesPostRequest](docs/ApiV1DailyEntriesPostRequest.md)
  - [ApiV1DailyEntriesPostRequestStrategiesInner](docs/ApiV1DailyEntriesPostRequestStrategiesInner.md)
  - [ApiV1DailyEntriesPostRequestSymptomsInner](docs/ApiV1DailyEntriesPostRequestSymptomsInner.md)
  - [ApiV1DailyEntriesPostRequestTriggersInner](docs/ApiV1DailyEntriesPostRequestTriggersInner.md)
+ - [ApiV1HealthDataMeGet200Response](docs/ApiV1HealthDataMeGet200Response.md)
+ - [ApiV1HealthDataMeGet200ResponseData](docs/ApiV1HealthDataMeGet200ResponseData.md)
+ - [ApiV1HealthDataSyncPost200Response](docs/ApiV1HealthDataSyncPost200Response.md)
+ - [ApiV1HealthDataSyncPost200ResponseData](docs/ApiV1HealthDataSyncPost200ResponseData.md)
+ - [ApiV1HealthDataSyncPostRequest](docs/ApiV1HealthDataSyncPostRequest.md)
+ - [ApiV1HealthDataSyncPostRequestSnapshotsInner](docs/ApiV1HealthDataSyncPostRequestSnapshotsInner.md)
+ - [ApiV1JournalIdPatchRequest](docs/ApiV1JournalIdPatchRequest.md)
+ - [ApiV1JournalIdSharePatchRequest](docs/ApiV1JournalIdSharePatchRequest.md)
  - [ApiV1JournalPostRequest](docs/ApiV1JournalPostRequest.md)
  - [ApiV1MedicationsIdLogsPostRequest](docs/ApiV1MedicationsIdLogsPostRequest.md)
  - [ApiV1MedicationsPostRequest](docs/ApiV1MedicationsPostRequest.md)
+ - [ApiV1MetricsStickinessEventPost202Response](docs/ApiV1MetricsStickinessEventPost202Response.md)
+ - [ApiV1MetricsStickinessEventPost202ResponseData](docs/ApiV1MetricsStickinessEventPost202ResponseData.md)
+ - [ApiV1MetricsStickinessEventPostRequest](docs/ApiV1MetricsStickinessEventPostRequest.md)
  - [ApiV1NotificationsPrefsPutRequest](docs/ApiV1NotificationsPrefsPutRequest.md)
  - [ApiV1NotificationsPushTokenPostRequest](docs/ApiV1NotificationsPushTokenPostRequest.md)
+ - [ApiV1PatientsMeDeleteRequestPostRequest](docs/ApiV1PatientsMeDeleteRequestPostRequest.md)
  - [ApiV1PatientsMeGet200Response](docs/ApiV1PatientsMeGet200Response.md)
  - [ApiV1PatientsMeIntakePatchRequest](docs/ApiV1PatientsMeIntakePatchRequest.md)
  - [ApiV1PatientsMePatchRequest](docs/ApiV1PatientsMePatchRequest.md)
+ - [ApiV1PatientsMePatchRequestTrackingProfile](docs/ApiV1PatientsMePatchRequestTrackingProfile.md)
  - [ApiV1PatientsMeStrategiesGet200Response](docs/ApiV1PatientsMeStrategiesGet200Response.md)
  - [ApiV1PatientsMeStrategiesGet200ResponseDataInner](docs/ApiV1PatientsMeStrategiesGet200ResponseDataInner.md)
  - [ApiV1PatientsMeSymptomsGet200Response](docs/ApiV1PatientsMeSymptomsGet200Response.md)
@@ -127,8 +155,11 @@ Class | Method | HTTP request | Description
  - [ApiV1PatientsMeSymptomsPostRequest](docs/ApiV1PatientsMeSymptomsPostRequest.md)
  - [ApiV1PatientsMeTriggersGet200Response](docs/ApiV1PatientsMeTriggersGet200Response.md)
  - [ApiV1PatientsMeTriggersGet200ResponseDataInner](docs/ApiV1PatientsMeTriggersGet200ResponseDataInner.md)
+ - [ApiV1PreVisitCurrentAgendaPutRequest](docs/ApiV1PreVisitCurrentAgendaPutRequest.md)
+ - [ApiV1PreVisitCurrentAgendaPutRequestItemsInner](docs/ApiV1PreVisitCurrentAgendaPutRequestItemsInner.md)
  - [ApiV1SafetyMyPlanSignPost200Response](docs/ApiV1SafetyMyPlanSignPost200Response.md)
  - [ApiV1SafetyMyPlanSignPost200ResponseData](docs/ApiV1SafetyMyPlanSignPost200ResponseData.md)
+ - [ApiV1SafetyMyPlanSignPostRequest](docs/ApiV1SafetyMyPlanSignPostRequest.md)
  - [ApiV1SyncPullGet200Response](docs/ApiV1SyncPullGet200Response.md)
  - [ApiV1SyncPullGet200ResponseData](docs/ApiV1SyncPullGet200ResponseData.md)
  - [ApiV1SyncPullGet200ResponseDataChanges](docs/ApiV1SyncPullGet200ResponseDataChanges.md)

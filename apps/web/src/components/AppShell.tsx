@@ -17,7 +17,7 @@ import { GlobalSearch } from './GlobalSearch.js';
 import { QuickNotePanel } from './QuickNotePanel.js';
 import { ChangePasswordModal } from './ChangePasswordModal.js';
 import {
-  Globe, Users, Bell, TrendingUp, FileText, Microscope, UserPlus,
+  Globe, Users, Bell, MessageSquare, TrendingUp, FileText, Microscope, UserPlus,
   Settings, LogOut, Search, PenLine, HelpCircle, Check, type LucideIcon,
 } from 'lucide-react';
 import { Icon } from './ui/Icon.js';
@@ -206,6 +206,7 @@ export function AppShell() {
     '/dashboard': { title: 'Population Overview', subtitle: `${formatDate()} · ${snapshot?.total_patients ?? '…'} patients` },
     '/patients': { title: 'All Patients', subtitle: 'Your caseload — filter and sort' },
     '/alerts': { title: 'Clinical Alerts', subtitle: 'Review and action patient alerts' },
+    '/messages': { title: 'Care Team Messages', subtitle: 'Asynchronous patient communication (non-crisis)' },
     '/trends': { title: 'Population Trends', subtitle: 'Aggregate outcomes across your caseload' },
     '/reports': { title: 'Clinical Reports', subtitle: 'Generate PDF reports for patients' },
     '/admin': { title: 'Admin Panel', subtitle: 'System administration and configuration' },
@@ -270,6 +271,10 @@ export function AppShell() {
             badge={criticalCount}
             badgeVariant="critical"
             onClick={() => { setCriticalCount(0); navigate('/alerts'); }}
+          />
+          <NavItem
+            icon={MessageSquare} label="Messages" path="/messages"
+            onClick={() => navigate('/messages')}
           />
         </div>
 

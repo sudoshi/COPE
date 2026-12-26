@@ -4,11 +4,19 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **entryDate** | **String** |  | 
-**moodScore** | **Int** |  | 
+**checkInMode** | **String** |  | [optional] 
+**clientMutationId** | **UUID** |  | [optional] 
+**baseRevision** | **Int** |  | [optional] 
+**moodScore** | **Int** |  | [optional] 
 **sleepHours** | **Double** |  | [optional] 
 **sleepQuality** | **Int** |  | [optional] 
+**sleepLatencyMinutes** | **Int** |  | [optional] 
+**energyScore** | **Int** |  | [optional] 
 **exerciseMinutes** | **Int** |  | [optional] 
 **notes** | **String** |  | [optional] 
+**feelingCodes** | **[String]** |  | [optional] 
+**bodyRegionCodes** | **[String]** |  | [optional] 
+**bodyAllOver** | **Bool** |  | [optional] 
 **triggers** | [ApiV1DailyEntriesPostRequestTriggersInner] |  | [optional] 
 **symptoms** | [ApiV1DailyEntriesPostRequestSymptomsInner] |  | [optional] 
 **strategies** | [ApiV1DailyEntriesPostRequestStrategiesInner] |  | [optional] 

@@ -37,6 +37,7 @@ public struct InsightsModel: Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension InsightsModel {
     static let sample = InsightsModel(
         mood: [4.8, 4.5, 5.0, 4.6, 5.4, 5.0, 5.8, 6.0, 5.6, 6.4, 6.2, 6.6, 6.4, 7.0],
@@ -53,3 +54,4 @@ public extension InsightsModel {
         aiReflection: "Your sleep steadied this week and your mornings trended brighter. Anxiety still rises midweek — worth a word with Dr. Alvarez."
     )
 }
+#endif

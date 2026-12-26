@@ -13,30 +13,30 @@ import AnyCodable
 open class DailyEntriesAPI {
 
     /**
-     Mark a daily check-in as submitted
+     Get canonical daily check-in by patient-local ISO date
      
-     - parameter id: (path)  
+     - parameter date: (path)  
      - returns: ApiV1PatientsMeGet200Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1DailyEntriesIdSubmitPatch(id: UUID) async throws -> ApiV1PatientsMeGet200Response {
-        return try await apiV1DailyEntriesIdSubmitPatchWithRequestBuilder(id: id).execute().body
+    open class func apiV1DailyEntriesDateDateGet(date: String) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1DailyEntriesDateDateGetWithRequestBuilder(date: date).execute().body
     }
 
     /**
-     Mark a daily check-in as submitted
-     - PATCH /api/v1/daily-entries/{id}/submit
+     Get canonical daily check-in by patient-local ISO date
+     - GET /api/v1/daily-entries/date/{date}
      - Bearer Token:
        - type: http
        - name: bearerAuth
-     - parameter id: (path)  
+     - parameter date: (path)  
      - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
      */
-    open class func apiV1DailyEntriesIdSubmitPatchWithRequestBuilder(id: UUID) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
-        var localVariablePath = "/api/v1/daily-entries/{id}/submit"
-        let idPreEscape = "\(APIHelper.mapValueToPathItem(id))"
-        let idPostEscape = idPreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
-        localVariablePath = localVariablePath.replacingOccurrences(of: "{id}", with: idPostEscape, options: .literal, range: nil)
+    open class func apiV1DailyEntriesDateDateGetWithRequestBuilder(date: String) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        var localVariablePath = "/api/v1/daily-entries/date/{date}"
+        let datePreEscape = "\(APIHelper.mapValueToPathItem(date))"
+        let datePostEscape = datePreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        localVariablePath = localVariablePath.replacingOccurrences(of: "{date}", with: datePostEscape, options: .literal, range: nil)
         let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
         let localVariableParameters: [String: Any]? = nil
 
@@ -50,11 +50,54 @@ open class DailyEntriesAPI {
 
         let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
 
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
+     Mark a daily check-in as submitted (idempotent)
+     
+     - parameter id: (path)  
+     - parameter apiV1DailyEntriesIdSubmitPatchRequest: (body)  
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1DailyEntriesIdSubmitPatch(id: UUID, apiV1DailyEntriesIdSubmitPatchRequest: ApiV1DailyEntriesIdSubmitPatchRequest) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1DailyEntriesIdSubmitPatchWithRequestBuilder(id: id, apiV1DailyEntriesIdSubmitPatchRequest: apiV1DailyEntriesIdSubmitPatchRequest).execute().body
+    }
+
+    /**
+     Mark a daily check-in as submitted (idempotent)
+     - PATCH /api/v1/daily-entries/{id}/submit
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - parameter id: (path)  
+     - parameter apiV1DailyEntriesIdSubmitPatchRequest: (body)  
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1DailyEntriesIdSubmitPatchWithRequestBuilder(id: UUID, apiV1DailyEntriesIdSubmitPatchRequest: ApiV1DailyEntriesIdSubmitPatchRequest) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        var localVariablePath = "/api/v1/daily-entries/{id}/submit"
+        let idPreEscape = "\(APIHelper.mapValueToPathItem(id))"
+        let idPostEscape = idPreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        localVariablePath = localVariablePath.replacingOccurrences(of: "{id}", with: idPostEscape, options: .literal, range: nil)
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1DailyEntriesIdSubmitPatchRequest)
+
+        let localVariableUrlComponents = URLComponents(string: localVariableURLString)
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            "Content-Type": "application/json",
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
         return localVariableRequestBuilder.init(method: "PATCH", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
     }
 
     /**
-     Create or upsert a patient daily check-in
+     Create or upsert a patient daily check-in (heavy_day, quick, or full)
      
      - parameter apiV1DailyEntriesPostRequest: (body)  
      - returns: ApiV1PatientsMeGet200Response
@@ -65,7 +108,7 @@ open class DailyEntriesAPI {
     }
 
     /**
-     Create or upsert a patient daily check-in
+     Create or upsert a patient daily check-in (heavy_day, quick, or full)
      - POST /api/v1/daily-entries/
      - Bearer Token:
        - type: http
@@ -92,7 +135,7 @@ open class DailyEntriesAPI {
     }
 
     /**
-     Get today's daily check-in
+     Get today's daily check-in in the patient's local timezone
      
      - returns: ApiV1PatientsMeGet200Response
      */
@@ -102,7 +145,7 @@ open class DailyEntriesAPI {
     }
 
     /**
-     Get today's daily check-in
+     Get today's daily check-in in the patient's local timezone
      - GET /api/v1/daily-entries/today
      - Bearer Token:
        - type: http

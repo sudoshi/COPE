@@ -36,6 +36,7 @@ public struct PreVisitItem: Identifiable, Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension PreVisitModel {
     static let sample = PreVisitModel(
         clinician: "Dr. Alvarez",
@@ -55,3 +56,4 @@ public extension PreVisitModel {
         ]
     )
 }
+#endif

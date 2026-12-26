@@ -40,6 +40,7 @@ struct PrivacyRoot: View {
         }
         .background(PrivacyShield(onActivity: privacy.activity, onResume: privacy.checkDeadline)
             .allowsHitTesting(false))
+        .onOpenURL { QuickLogRouter.shared.accept($0) }
         .onChange(of: phase) { _, newPhase in
             if newPhase == .background { unlockTask?.cancel() }
             if newPhase == .active { privacy.checkDeadline() }

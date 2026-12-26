@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import DesignSystem
 
@@ -161,3 +162,5 @@ public struct OnboardingView: View {
 }
 
 #Preview { OnboardingView() }
+
+#endif

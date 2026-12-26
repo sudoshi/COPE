@@ -69,6 +69,19 @@ final class NotificationRegistrationService: NSObject, ObservableObject, UNUserN
         // Remote lock-screen text must also be neutral at the sender.
         []
     }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let identifier = response.notification.request.identifier
+        await RhythmReminders.opened(identifier: identifier)
+        if response.notification.request.content.categoryIdentifier == "COPE_MOMENT" {
+            await MainActor.run {
+                QuickLogRouter.shared.accept(QuickLogSurface.url)
+            }
+        }
+    }
 }
 
 extension NotificationRegistrationService: NotificationRegistrationProviding {}

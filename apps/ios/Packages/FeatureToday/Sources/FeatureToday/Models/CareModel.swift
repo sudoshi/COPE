@@ -36,6 +36,7 @@ public struct CareMessage: Identifiable, Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension CareModel {
     static let sample = CareModel(
         teamInitials: ["A", "S"],
@@ -58,3 +59,4 @@ public extension CareModel {
         ]
     )
 }
+#endif

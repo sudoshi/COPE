@@ -1,27 +1,29 @@
 import SwiftUI
 import DesignSystem
 
-/// Keep support accessible without implying an active care-team connection.
+/// Public support also works without an authenticated session.
 public struct CareView: View {
-    public init() {}
+    private let messages: (() -> AnyView)?
+    @Environment(\.personalSafetyPlan) private var personalPlan
+    @State private var showPlan = false
+
+    public init(messages: (() -> AnyView)? = nil) { self.messages = messages }
 
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Care").font(CopeFont.sectionTitle).foregroundStyle(CopeColor.ink)
                 CrisisResources()
-                FeatureCard(tint: .teal) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("TestFlight beta").copeSectionLabel(CopeColor.tealInk)
-                        Text("Use fictional answers only. No one monitors your check-ins. Care team messaging and personal safety plans are unavailable in this beta.")
-                            .foregroundStyle(CopeColor.ink)
-                    }
+                if personalPlan != nil {
+                    Button("My safety plan") { showPlan = true }
+                        .buttonStyle(.copeSecondary)
+                        .accessibilityIdentifier("care.plan")
                 }
+                if let messages { messages() }
             }
             .padding(.horizontal, CopeSpacing.screenH)
             .padding(.vertical, 18)
         }
+        .copeFullCover(isPresented: $showPlan) { SafetyPlanView() }
     }
 }
-
-#Preview { CareView() }

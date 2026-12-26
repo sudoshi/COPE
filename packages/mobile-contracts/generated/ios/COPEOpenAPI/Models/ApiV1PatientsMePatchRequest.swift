@@ -16,15 +16,18 @@ public struct ApiV1PatientsMePatchRequest: Codable, JSONEncodable, Hashable {
     public static let timezoneRule = StringRule(minLength: nil, maxLength: 60, pattern: nil)
     public var preferredName: String?
     public var timezone: String?
+    public var trackingProfile: ApiV1PatientsMePatchRequestTrackingProfile?
 
-    public init(preferredName: String? = nil, timezone: String? = nil) {
+    public init(preferredName: String? = nil, timezone: String? = nil, trackingProfile: ApiV1PatientsMePatchRequestTrackingProfile? = nil) {
         self.preferredName = preferredName
         self.timezone = timezone
+        self.trackingProfile = trackingProfile
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
         case preferredName = "preferred_name"
         case timezone
+        case trackingProfile = "tracking_profile"
     }
 
     // Encodable protocol methods
@@ -33,6 +36,7 @@ public struct ApiV1PatientsMePatchRequest: Codable, JSONEncodable, Hashable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(preferredName, forKey: .preferredName)
         try container.encodeIfPresent(timezone, forKey: .timezone)
+        try container.encodeIfPresent(trackingProfile, forKey: .trackingProfile)
     }
 }
 

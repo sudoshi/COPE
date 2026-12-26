@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor
 final class SessionViewModel: ObservableObject {
+    @Published private(set) var offlinePlan: PlanCopy?
     @Published private(set) var restoreFailed = false
     @Published private(set) var isRestoring = true
     @Published private(set) var isAuthenticated = false
@@ -12,6 +13,7 @@ final class SessionViewModel: ObservableObject {
     @Published private(set) var pendingInviteToken: String?
     @Published private(set) var requiredConsentsSatisfied: Bool?
     @Published private(set) var grantedRequiredConsentTypes: Set<PatientConsentType> = []
+    @Published var deletionReceipt: String?
     @Published var errorMessage: String?
 
     let apiClient: APIClient
@@ -38,6 +40,7 @@ final class SessionViewModel: ObservableObject {
     func restoreSession() async {
         isRestoring = true
         restoreFailed = false
+        offlinePlan = nil
         errorMessage = nil
 
         do {
@@ -55,6 +58,9 @@ final class SessionViewModel: ObservableObject {
             }
         } catch {
             // A network outage during restoration must not erase a pending check-in.
+            if APIClient.isNetworkOutage(error), let binding = try? await apiClient.planBinding() {
+                offlinePlan = try? await DailyEntryDraftStore.shared.planCopy(binding: binding, account: nil)
+            }
             restoreFailed = true
             isAuthenticated = false
             profile = nil
@@ -268,7 +274,7 @@ final class SessionViewModel: ObservableObject {
                 )
             }
 
-            profile = try await apiClient.updateIntake(
+            let updated = try await apiClient.updateIntake(
                 PatientIntakeUpdate(
                     primaryConcern: trimmedConcern,
                     emergencyContactName: emergencyContactName.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
@@ -277,6 +283,11 @@ final class SessionViewModel: ObservableObject {
                     markComplete: true
                 )
             )
+            guard updated.id == profile?.id, updated.onboardingComplete == true,
+                  let account = UUID(uuidString: updated.id) else { throw APIClientError.invalidIdentifier }
+            try? await DailyEntryDraftStore.shared.beginWeek(account: account)
+            guard profile?.id == updated.id else { return }
+            profile = updated
         } catch {
             errorMessage = Self.message(for: error)
         }
@@ -289,15 +300,7 @@ final class SessionViewModel: ObservableObject {
 
         do {
             let records = try await apiClient.consentRecords()
-            let grantedTypes = Set(
-                records.compactMap { record -> PatientConsentType? in
-                    guard record.granted else {
-                        return nil
-                    }
-                    return record.type
-                }
-            )
-
+            let grantedTypes = ConsentRecord.activeTypes(records)
             grantedRequiredConsentTypes = grantedTypes.intersection(PatientConsentType.requiredOnboardingConsents)
             requiredConsentsSatisfied = PatientConsentType.requiredOnboardingConsents.allSatisfy {
                 grantedTypes.contains($0)
@@ -356,6 +359,30 @@ final class SessionViewModel: ObservableObject {
         }
     }
 
+    func saveTracking(optIn: Bool, full: Bool, revision: Int) async throws {
+        let update = try await apiClient.updateTrackingProfile(
+            bipolarPoleOptIn: optIn, defaultMode: full ? "full" : "quick", baseRevision: revision
+        )
+        guard update.id == profile?.id, update.trackingProfile != nil else {
+            throw APIClientError.invalidTrackingPreference
+        }
+        profile = update
+    }
+
+    func saveRhythm(_ change: TrackingProfile.RhythmChange, revision: Int) async throws {
+        let body = try change.data(revision: revision)
+        let update = try await apiClient.liveRequest(
+            path: "/api/v1/patients/me",
+            method: "PATCH",
+            body: body,
+            as: PatientProfileSummary.self
+        )
+        guard update.id == profile?.id, update.trackingProfile != nil else {
+            throw APIClientError.invalidTrackingPreference
+        }
+        profile = update
+    }
+
     func refreshProfile() async throws {
         errorMessage = nil
         profile = try await apiClient.currentPatient()
@@ -365,8 +392,11 @@ final class SessionViewModel: ObservableObject {
         isRestoring = true
         defer { isRestoring = false }
         restoreFailed = false
+        offlinePlan = nil
         pendingInviteToken = nil
         try? await apiClient.logout()
+        await RhythmReminders.clear()
+        QuickLogRouter.shared.clear()
         await wipeLocalPatientData()
         isAuthenticated = false
         profile = nil
