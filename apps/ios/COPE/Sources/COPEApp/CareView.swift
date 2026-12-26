@@ -176,7 +176,7 @@ final class CareViewModel: ObservableObject {
     }
 
     func acknowledgeSafetyPlan() async {
-        guard safetyPlan?.isAcknowledged == false else {
+        guard let reviewed = safetyPlan, !reviewed.isAcknowledged else {
             return
         }
 
@@ -185,7 +185,7 @@ final class CareViewModel: ObservableObject {
         successMessage = nil
 
         do {
-            _ = try await apiClient.signMySafetyPlan()
+            _ = try await apiClient.signMySafetyPlan(reviewed)
             if let response = try await apiClient.mySafetyPlan() {
                 safetyPlan = response.plan
                 if !response.resources.isEmpty {

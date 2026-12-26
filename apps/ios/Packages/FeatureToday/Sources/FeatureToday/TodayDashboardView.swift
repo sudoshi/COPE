@@ -7,6 +7,7 @@ import SwiftPieces
 public struct TodayDashboardView: View {
     let model: TodayModel
     let begin: () -> Void
+    let tools: () -> AnyView
     @State private var showSafety = false
 
     public var body: some View {
@@ -14,7 +15,7 @@ public struct TodayDashboardView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 heroCard
-                streakCard
+                tools()
                 FeatureCard(tint: .teal) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("TestFlight · Fictional answers only").font(CopeFont.bodyStrong)
@@ -102,27 +103,4 @@ public struct TodayDashboardView: View {
             }
     }
 
-    // MARK: Stats
-
-    private var streakCard: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("Gentle streak")
-                .font(CopeFont.figtree(12, .medium))
-                .foregroundStyle(CopeColor.ink2)
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                #if os(iOS)
-                Odometer(value: Double(model.streakDays), showsDelta: false, style: .cope)
-                    .font(CopeFont.numberMedium)
-                #else
-                Text("\(model.streakDays)")
-                    .font(CopeFont.numberMedium)
-                    .foregroundStyle(CopeColor.ink)
-                #endif
-                Text(model.streakDetail)
-                    .font(CopeFont.figtree(12))
-                    .foregroundStyle(CopeColor.ink3)
-            }
-        }
-        .copeCard(padding: 14)
-    }
 }

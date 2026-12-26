@@ -14,6 +14,102 @@ import { CreateClinicianNoteSchema, UuidSchema, PaginationSchema } from '@cope/s
 import { auditLog } from '../../middleware/audit.js';
 import { getPublisher } from '../../plugins/websocket.js';
 
+export type ReliableChangeStatus = 'not_on_track' | 'improved' | 'remission' | 'stable';
+
+export interface ReliableChangeSummary {
+  status: ReliableChangeStatus;
+  scale: string;
+  latest_score: number;
+  delta: number | null;
+  /** Latest score is in the scale's published severe band, whatever the trend. */
+  severe: boolean;
+  completed_at: string;
+}
+
+interface ScalePairRow {
+  patient_id: string;
+  scale: string;
+  score: number;
+  completed_at: string | Date;
+  rn: number;
+}
+
+const RELIABLE_CHANGE_RULES: Record<string, { mcid: number; remissionBelow: number; severeFrom?: number; elevationCutoff?: number }> = {
+  'PHQ-9': { mcid: 5, remissionBelow: 5, severeFrom: 20 },
+  'GAD-7': { mcid: 4, remissionBelow: 5, severeFrom: 15 },
+  ASRM: { mcid: 4, remissionBelow: 6, elevationCutoff: 6 },
+};
+
+const STATUS_PRIORITY: Record<ReliableChangeStatus, number> = {
+  not_on_track: 0,
+  stable: 1,
+  improved: 2,
+  remission: 3,
+};
+
+/**
+ * Pure Wave 5.3 Reliable Change Index / Not-On-Track summary across a patient's
+ * latest two completed scores per tracked scale (PHQ-9 MCID 5 / remission <5,
+ * GAD-7 MCID 4 / remission <5, ASRM >=6 elevation or +4 jump).
+ * Non-interruptive caseload triage signal; returns null when no scores exist.
+ */
+export function computeReliableChange(
+  rows: Array<{ scale: string; score: number; completed_at: string | Date }>,
+): ReliableChangeSummary | null {
+  const byScale = new Map<string, Array<{ score: number; completed_at: string }>>();
+  for (const r of rows) {
+    if (!RELIABLE_CHANGE_RULES[r.scale]) continue;
+    const list = byScale.get(r.scale) ?? [];
+    list.push({
+      score: Number(r.score),
+      completed_at: r.completed_at instanceof Date ? r.completed_at.toISOString() : String(r.completed_at),
+    });
+    byScale.set(r.scale, list);
+  }
+
+  let chosen: ReliableChangeSummary | null = null;
+  for (const [scale, scores] of byScale.entries()) {
+    const rule = RELIABLE_CHANGE_RULES[scale]!;
+    // Rows arrive ordered newest-first; sort defensively.
+    scores.sort((a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime());
+    const latest = scores[0]!;
+    const prior = scores[1] ?? null;
+    const delta = prior !== null ? latest.score - prior.score : null;
+
+    let status: ReliableChangeStatus = 'stable';
+    if (
+      (delta !== null && delta >= rule.mcid) ||
+      (rule.elevationCutoff !== undefined && latest.score >= rule.elevationCutoff)
+    ) {
+      status = 'not_on_track';
+    } else if (delta !== null && delta <= -rule.mcid && latest.score < rule.remissionBelow) {
+      status = 'remission';
+    } else if (delta !== null && delta <= -rule.mcid) {
+      status = 'improved';
+    }
+    // A single score has no trend: it is never reported as remission.
+
+    const candidate: ReliableChangeSummary = {
+      status,
+      scale,
+      latest_score: latest.score,
+      delta,
+      severe: rule.severeFrom !== undefined && latest.score >= rule.severeFrom,
+      completed_at: latest.completed_at,
+    };
+
+    // Worst trend first; a severe score outranks any non-severe one that is
+    // not worsening, so it cannot be hidden behind a milder scale.
+    const rank = (c: ReliableChangeSummary) =>
+      c.status === 'not_on_track' ? 0 : c.severe ? 1 : 1 + STATUS_PRIORITY[c.status];
+    if (!chosen || rank(candidate) < rank(chosen)) {
+      chosen = candidate;
+    }
+  }
+
+  return chosen;
+}
+
 export default async function clinicianRoutes(fastify: FastifyInstance): Promise<void> {
   const auth = { preHandler: [fastify.authenticate] };
   const clinicianOnly = { preHandler: [fastify.requireRole(['clinician', 'admin'])] };
@@ -60,7 +156,49 @@ export default async function clinicianRoutes(fastify: FastifyInstance): Promise
       `;
     }
 
-    return reply.send({ success: true, data: rows });
+    // Wave 5.3: attach Reliable Change / Not-On-Track summary in one batched query
+    const patientIds = rows
+      .map((r) => String((r as { patient_id?: unknown }).patient_id ?? ''))
+      .filter(Boolean);
+
+    const rciByPatient = new Map<string, ReliableChangeSummary | null>();
+    if (patientIds.length > 0) {
+      const assessmentRows = await sql<ScalePairRow[]>`
+        SELECT patient_id, scale, score, completed_at, rn
+        FROM (
+          SELECT
+            patient_id,
+            scale,
+            score,
+            completed_at,
+            ROW_NUMBER() OVER (
+              PARTITION BY patient_id, scale
+              ORDER BY completed_at DESC
+            ) AS rn
+          FROM validated_assessments
+          WHERE patient_id = ANY(${patientIds}::UUID[])
+            AND scale IN ('PHQ-9', 'GAD-7', 'ASRM')
+        ) ranked
+        WHERE rn <= 2
+      `;
+
+      const grouped = new Map<string, ScalePairRow[]>();
+      for (const a of assessmentRows) {
+        const list = grouped.get(a.patient_id) ?? [];
+        list.push(a);
+        grouped.set(a.patient_id, list);
+      }
+      for (const [pid, list] of grouped.entries()) {
+        rciByPatient.set(pid, computeReliableChange(list));
+      }
+    }
+
+    const enriched = rows.map((row) => ({
+      ...row,
+      reliable_change: rciByPatient.get(String((row as { patient_id?: unknown }).patient_id ?? '')) ?? null,
+    }));
+
+    return reply.send({ success: true, data: enriched });
   });
 
   // ---------------------------------------------------------------------------

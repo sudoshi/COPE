@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage.js';
 import { PatientsPage } from './pages/PatientsPage.js';
 import { PatientDetailPage } from './pages/PatientDetailPage.js';
 import { AlertsPage } from './pages/AlertsPage.js';
+import { MessagesPage } from './pages/MessagesPage.js';
 import { TrendsPage } from './pages/TrendsPage.js';
 import { ReportsPage } from './pages/ReportsPage.js';
 import { AdminPage } from './pages/AdminPage.js';
@@ -33,6 +34,7 @@ export function App() {
           <Route path="/patients" element={<PatientsPage />} />
           <Route path="/patients/:patientId" element={<PatientDetailPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
+          <Route path="/messages" element={<MessagesPage />} />
           <Route path="/trends" element={<TrendsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/cohort" element={<CohortPage />} />

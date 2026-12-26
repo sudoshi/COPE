@@ -14,42 +14,40 @@ public struct CheckInView: View {
     @State private var isDictating = false
     @State private var sending = false
     @State private var failed = false
+    @State private var failureMessage = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let onSubmit: (CheckInResult) async throws -> Void
 
-    public init(initial: CheckInResult?, onSubmit: @escaping (CheckInResult) async throws -> Void) {
+    public init(
+        initial: CheckInResult?, defaultMode: CheckInMode, bipolarEnabled: Bool,
+        triggerOptions: [String: String], preferredPeriod: CheckInPeriod = .day, onSubmit: @escaping (CheckInResult) async throws -> Void
+    ) {
         self.onSubmit = onSubmit
-        let viewModel = CheckInViewModel(isBipolar: false)
-        if let initial {
-            viewModel.mood = Double(initial.mood)
-            viewModel.sleepHours = initial.sleepHours
-            viewModel.anxiety = Double(initial.anxiety)
-            viewModel.suicidalIdeation = initial.suicidalIdeation
-            viewModel.note = initial.note
-        }
-        _model = State(initialValue: viewModel)
+        _model = State(initialValue: CheckInViewModel(
+            initial: initial, defaultMode: defaultMode,
+            bipolarEnabled: bipolarEnabled, triggerOptions: triggerOptions, preferredPeriod: preferredPeriod
+        ))
     }
 
     public var body: some View {
-        @Bindable var model = model
         VStack(spacing: 0) {
-            topBar.disabled(isDictating)
+            topBar
             ScrollView {
                 stepContent
                     .padding(.horizontal, 24)
                     .padding(.top, 4)
                     .padding(.bottom, 24)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .id(model.stepIndex) // re-trigger entrance animation per step
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
-            footer
+            .id(model.currentStep)
+            .disabled(sending)
+            footer.disabled(sending)
         }
-        .disabled(sending)
         .interactiveDismissDisabled(sending)
         .alert("Submission unconfirmed", isPresented: $failed) {
             Button("Review answers", role: .cancel) {}
         } message: {
-            Text("Your answers are still here. Check your connection and try again. Nobody monitors this beta.")
+            Text(failureMessage)
         }
         .copePhotoBackdrop(reduceMotion: reduceMotion)
         .copeFullCover(isPresented: $showSafety) { SafetyPlanView() }
@@ -61,29 +59,37 @@ public struct CheckInView: View {
         @Bindable var model = model
         return VStack(spacing: 14) {
             HStack(spacing: 14) {
-                circleButton("chevron.left") { if model.goBack() { dismiss() } }
+                circleButton("chevron.left", "Back") { if model.goBack() { dismiss() } }
+                    .disabled(isDictating || sending)
                 Text(model.stepLabel)
                     .copeSectionLabel(CopeColor.ink2)
                     .frame(maxWidth: .infinity)
-                circleButton("xmark") { dismiss() }
+                    .accessibilityIdentifier("checkin.step.\(model.currentStep.rawValue)")
+                    .accessibilityAddTraits(.isHeader)
+                circleButton("heart.circle", "Crisis support") { showSafety = true }
+                circleButton("xmark", "Close") { dismiss() }
+                    .disabled(isDictating || sending)
             }
-            #if os(iOS)
-            StepTrail(steps: model.steps.map(\.title), selection: $model.stepIndex,
-                      reached: furthestStep, showsCaption: false, style: .cope)
-                .accessibilityIdentifier("checkin.trail")
-                .onChange(of: model.stepIndex, initial: true) { _, step in
-                    furthestStep = max(furthestStep, step)
-                }
-            #else
-            CopeProgressBar(progress: model.progress)
-            #endif
+            if model.mode == .full {
+                #if os(iOS)
+                StepTrail(steps: model.steps.map(\.title), selection: $model.stepIndex,
+                          reached: furthestStep, showsCaption: false, style: .cope)
+                    .disabled(isDictating || sending)
+                    .accessibilityIdentifier("checkin.trail")
+                    .onChange(of: model.stepIndex, initial: true) { _, step in
+                        furthestStep = max(furthestStep, step)
+                    }
+                #else
+                CopeProgressBar(progress: Double(model.stepIndex + 1) / Double(model.steps.count))
+                #endif
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 6)
         .padding(.bottom, 12)
     }
 
-    private func circleButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+    private func circleButton(_ systemName: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .semibold))
@@ -94,6 +100,7 @@ public struct CheckInView: View {
                 .overlay(Circle().strokeBorder(CopeColor.line, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private var footer: some View {
@@ -107,12 +114,12 @@ public struct CheckInView: View {
 
     @ViewBuilder
     private var continueButton: some View {
-        let noteTooLong = model.isLastStep && model.note.utf16.count > 1000
+        let disabled = !model.canAdvance || isDictating
         #if os(iOS)
-        CopeCommitButton(model.ctaTitle, isLoading: sending, isDisabled: noteTooLong || isDictating, action: advance)
+        CopeCommitButton(model.ctaTitle, isLoading: sending, isDisabled: disabled, action: advance)
         #else
         Button(sending ? "Submitting…" : model.ctaTitle, action: advance)
-            .disabled(noteTooLong)
+            .disabled(disabled)
             .buttonStyle(.copePrimary)
         #endif
     }
@@ -127,6 +134,8 @@ public struct CheckInView: View {
                     try await onSubmit(model.result)
                     dismiss()
                 } catch {
+                    failureMessage = (error as? LocalizedError)?.errorDescription
+                        ?? "Your answers are still here. Check your connection and try again. Nobody monitors this beta."
                     failed = true
                 }
             }
@@ -138,6 +147,8 @@ public struct CheckInView: View {
     @ViewBuilder
     private var stepContent: some View {
         switch model.currentStep {
+        case .quick: quickStep
+        case .heavyDay: heavyStep
         case .mood: moodStep
         case .feelings: feelingsStep
         case .sleep: sleepStep
@@ -166,133 +177,282 @@ public struct CheckInView: View {
 
     // MARK: Steps
 
+    private func changeMode(_ mode: CheckInMode, _ title: String, id: String) -> some View {
+        Button {
+            furthestStep = 0
+            model.select(mode)
+        } label: {
+            Text(title)
+                .font(CopeFont.bodyStrong)
+                .foregroundStyle(CopeColor.tealInk)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(CopeColor.tealSoft, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("checkin.\(id)")
+    }
+
+    private var heavyLink: some View {
+        changeMode(.heavyDay, "Today feels too heavy for questions", id: "heavy")
+    }
+
+    private var heavyStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            prompt("You can leave it here.", "Log a heavy day without sending any scores or notes. You can add more detail later.")
+            Text("Nobody monitors this beta. Saving a check-in does not request help.")
+                .foregroundStyle(CopeColor.ink).font(CopeFont.body)
+            changeMode(.quick, "Quick check-in", id: "quick")
+            changeMode(.full, "Add more detail", id: "full")
+            CrisisResources()
+        }
+    }
+
+    private var quickStep: some View {
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 12) {
+            heavyLink
+            if model.split {
+                Picker("Check-in period", selection: $model.period) {
+                    Text("AM sleep").tag(CheckInPeriod.am)
+                    Text("PM mood").tag(CheckInPeriod.pm)
+                    Text("Both").tag(CheckInPeriod.day)
+                }.pickerStyle(.segmented).accessibilityIdentifier("checkin.period")
+                if model.period != .day { Text("Only these answers will change for today.").font(.footnote) }
+            }
+            if model.period != .am {
+                rating("Mood", id: "mood", low: "Low", high: "Good", value: $model.mood)
+            }
+            if model.period != .pm { sleepHours }
+            if model.period != .am {
+                rating("Anxiety", id: "anxiety", low: "Calm", high: "Very anxious", value: $model.anxiety)
+                if model.bipolarEnabled { wiredRating }
+            }
+            if model.hasExtraDetails {
+                Text("Saving a quick check-in will leave out your extra answers. Choose Add more detail to include them.")
+                    .font(CopeFont.body).foregroundStyle(CopeColor.ink)
+            }
+            changeMode(.full, "Add more detail", id: "full")
+        }
+    }
+
+    private func rating(_ title: String, id: String, low: String, high: String,
+                        value: Binding<Int?>, maximum: Int = 10) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text("1 · \(low)")
+                Spacer()
+                Text("\(maximum) · \(high)")
+            }
+            .font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
+            LazyVGrid(columns: numberColumns, spacing: 4) {
+                ForEach(1...maximum, id: \.self) { number in
+                    numberButton(number, selected: value.wrappedValue == number) {
+                        value.wrappedValue = number
+                    }
+                    .accessibilityIdentifier("checkin.\(id).\(number)")
+                    .accessibilityLabel("\(title), \(number) of \(maximum)")
+                }
+            }
+        }
+        .copeCard(padding: 12)
+    }
+
+    private var numberColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(minimum: 44), spacing: 4),
+              count: typeSize.isAccessibilitySize ? 3 : 5)
+    }
+
+    private func numberButton(_ number: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text("\(number)")
+                .font(.body.weight(selected ? .bold : .medium))
+                .foregroundStyle(selected ? CopeColor.surface : CopeColor.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? CopeColor.tealInk : CopeColor.surface2, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .bottom) {
+                    if selected { Capsule().fill(CopeColor.surface).frame(width: 14, height: 2).padding(.bottom, 4) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private var moodStep: some View {
         @Bindable var model = model
-        return VStack(alignment: .leading, spacing: 0) {
-            prompt("Where's your mood right now?", "Drag to the place that feels most true. There's no wrong answer.")
-            MoodDial(value: model.moodValue)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-            Text(CopeMood.word(for: model.moodValue))
-                .font(CopeFont.numberMedium).foregroundStyle(CopeColor.ink)
-                .frame(maxWidth: .infinity)
-            Text("\(model.moodValue) out of 10")
-                .font(CopeFont.figtree(13)).foregroundStyle(CopeColor.ink2)
-                .frame(maxWidth: .infinity).padding(.top, 4).padding(.bottom, 20)
-            GradientSlider.mood(value: $model.mood)
-            endLabels("Really low", "Really good")
+        return VStack(alignment: .leading, spacing: 14) {
+            heavyLink
+            changeMode(.quick, "Quick check-in", id: "quick")
+            prompt("Where’s your mood right now?", "Pick the number that feels closest.")
+            rating("Mood", id: "mood", low: "Really low", high: "Really good", value: $model.mood)
+            if let mood = model.mood {
+                MoodDial(value: mood).frame(maxWidth: .infinity).accessibilityHidden(true)
+            }
         }
     }
 
     private var feelingsStep: some View {
-        @Bindable var model = model
-        return VStack(alignment: .leading, spacing: 14) {
-            prompt("When you sit with it, what's there?", "Pick any words that fit — even ones that seem to contradict. Naming it helps your team understand.")
+        VStack(alignment: .leading, spacing: 14) {
+            prompt("What are you feeling?", "Choose any words that fit, or continue without choosing.")
             FlowLayout(spacing: 9) {
-                ForEach(CheckInViewModel.feelingWords, id: \.self) { word in
-                    ChoiceChip(word, isSelected: model.feelings.contains(word)) { toggle(word, in: \.feelings) }
+                ForEach(CheckInViewModel.feelingWords, id: \.key) { word in
+                    ChoiceChip(word.label, isSelected: model.feelings.contains(word.key)) {
+                        toggle(word.key, in: \.feelings)
+                    }
                 }
             }
-            hint("Can't find the word? You can write it your own way at the end.")
         }
+    }
+
+    private func duration(_ hours: Double) -> String {
+        let minutes = Int((hours * 60).rounded())
+        return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h \(minutes % 60)m"
+    }
+
+    private var sleepHours: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Hours slept").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
+                Spacer()
+                Menu {
+                    ForEach(0...24, id: \.self) { hour in
+                        if hour == 24 {
+                            Button("24h") { model.sleepHours = 24 }
+                        } else {
+                            Menu("\(hour)h") {
+                                ForEach(0..<4, id: \.self) { quarter in
+                                    let hours = Double(hour) + Double(quarter) / 4
+                                    Button(duration(hours)) { model.sleepHours = hours }
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label(model.sleepHours.map(duration) ?? "Other", systemImage: "chevron.down")
+                        .frame(minHeight: 44)
+                }
+                .tint(CopeColor.tealInk)
+                .accessibilityIdentifier("checkin.sleep.precise")
+                .accessibilityHint("Choose sleep in 15-minute intervals.")
+            }
+            LazyVGrid(columns: numberColumns, spacing: 4) {
+                ForEach(5...9, id: \.self) { hour in
+                    numberButton(hour, selected: model.sleepHours == Double(hour)) {
+                        model.sleepHours = Double(hour)
+                    }
+                    .accessibilityIdentifier("checkin.sleep.\(hour)")
+                    .accessibilityLabel("\(hour) hours of sleep")
+                }
+            }
+        }
+        .copeCard(padding: 12)
     }
 
     private var sleepStep: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 14) {
-            prompt("How did you sleep?", "Sleep is one of the strongest signals for how the days ahead may go.")
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Hours slept").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
-                    Spacer()
-                    Text(sleepText).font(CopeFont.numberMedium).foregroundStyle(CopeColor.teal)
+            prompt("How did you sleep?", "Choose your hours. The remaining questions are optional.")
+            sleepHours
+            rating("Sleep quality", id: "sleepQuality", low: "Restless", high: "Restful",
+                   value: $model.sleepQuality, maximum: 5)
+            VStack(alignment: .leading, spacing: 8) {
+                Stepper {
+                    Text(model.sleepLatencyMinutes.map { "Time to fall asleep · \($0) min" } ?? "Time to fall asleep")
+                        .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
+                } onIncrement: {
+                    model.sleepLatencyMinutes = min(720, (model.sleepLatencyMinutes ?? 0) + 5)
+                } onDecrement: {
+                    model.sleepLatencyMinutes = model.sleepLatencyMinutes.map { max(0, $0 - 5) }
                 }
-                GradientSlider.teal(value: $model.sleepHours, in: 0...24, step: 0.5)
+                Button(model.sleepLatencyMinutes == nil ? "Right away (0 min)" : "Clear time") {
+                    model.sleepLatencyMinutes = model.sleepLatencyMinutes == nil ? 0 : nil
+                }
+                .tint(CopeColor.tealInk)
             }
-            .copeCard(padding: 20)
+            .copeCard(padding: 16)
         }
     }
 
     private var energyStep: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 14) {
-            prompt("Energy & interest", "How much do things feel within reach today?")
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    Text("Energy").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
-                    Spacer()
-                    Text(model.energyWord).font(CopeFont.body).foregroundStyle(CopeColor.ink2)
-                }
-                GradientSlider.teal(value: $model.energy, in: 0...10, step: 1)
-            }
-            .copeCard(padding: 20)
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Did things you usually enjoy still feel good?")
-                    .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                SegmentedChoice([(0, "Yes, mostly"), (1, "A little less"), (2, "Not really")], selection: $model.anhedonia)
-            }
-            .copeCard(padding: 20)
+            prompt("Energy & interest", "Answer either question or skip both.")
+            rating("Energy", id: "energy", low: "Depleted", high: "Abundant", value: $model.energy)
+            rating("Loss of interest in things you enjoy", id: "anhedonia",
+                   low: "None", high: "Very strong", value: $model.anhedonia)
         }
     }
 
     private var anxietyStep: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 14) {
-            prompt("How anxious are you feeling?", "Including any worry, restlessness, or tension in your body.")
-            VStack(spacing: 20) {
-                Text(model.anxietyWord)
-                    .font(CopeFont.numberMedium).foregroundStyle(CopeColor.ink)
-                    .frame(maxWidth: .infinity)
-                GradientSlider.clay(value: $model.anxiety, in: 1...10, step: 1)
-                endLabels("Calm", "Very anxious")
-            }
-            .copeCard(padding: 22)
+            prompt("How anxious are you feeling?", "Include any worry, restlessness, or tension.")
+            rating("Anxiety", id: "anxiety", low: "Calm", high: "Very anxious", value: $model.anxiety)
         }
     }
 
     private var bodyStep: some View {
         @Bindable var model = model
         return VStack(alignment: .leading, spacing: 14) {
-            prompt("Where do you feel it?", "Hard feelings often live in the body. Tap anywhere you notice tension, heaviness, or unease.")
+            prompt("Where do you feel it?", "Tap the figure or select any areas below. This is optional.")
             BodyMapView(selected: $model.bodyRegions)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            Text(model.bodySummary)
-                .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.tealInk)
-                .frame(maxWidth: .infinity)
-            HStack {
-                Spacer()
-                ChoiceChip("It's all over", isSelected: model.bodyAllOver) { model.bodyAllOver.toggle() }
-                Spacer()
+                .accessibilityHidden(true)
+            FlowLayout(spacing: 9) {
+                ForEach(CheckInViewModel.bodyOrder, id: \.self) { region in
+                    ChoiceChip(region.capitalized, isSelected: model.bodyRegions.contains(region)) {
+                        toggle(region, in: \.bodyRegions)
+                    }
+                }
+                ChoiceChip("All over", isSelected: model.bodyAllOver == true) {
+                    model.bodyAllOver = model.bodyAllOver != true
+                }
             }
-            .padding(.top, 6)
         }
     }
 
+    private var wiredRating: some View {
+        @Bindable var model = model
+        return rating("Wired energy", id: "mania", low: "Usual pace", high: "Very wired", value: $model.mania)
+    }
+
     private var maniaStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Tailored to your care plan")
-                .font(CopeFont.figtree(11.5, .semibold))
-                .foregroundStyle(CopeColor.clay)
-                .padding(.horizontal, 11).padding(.vertical, 5)
-                .background(CopeColor.claySoft)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            prompt("Any racing or speeding up?", "Thoughts moving fast, less need for sleep, or feeling unusually energized.")
-            VStack(spacing: 10) {
-                StackedOption("Not at all", subtitle: "Steady, like usual", isSelected: model.mania == 0) { model.mania = 0 }
-                StackedOption("A little", subtitle: "Noticing some speed", isSelected: model.mania == 1) { model.mania = 1 }
-                StackedOption("Quite a bit", subtitle: "Hard to slow down", isSelected: model.mania == 2) { model.mania = 2 }
-            }
+        @Bindable var model = model
+        return VStack(alignment: .leading, spacing: 14) {
+            prompt("Any speeding up?", "Choose a number for wired energy. The other questions are optional.")
+            wiredRating
+            Text("Were your thoughts racing?").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
+            SegmentedChoice([(true, "Yes"), (false, "No")], selection: $model.racingThoughts)
+            Text("Did you need less sleep than usual?").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
+            SegmentedChoice([(true, "Yes"), (false, "No")], selection: $model.decreasedSleepNeed)
         }
     }
 
     private var triggersStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            prompt("What's weighing on today?", "Tap anything present. This stays between you and your care team.")
+            prompt("What’s weighing on today?", "Optional. Choose any that fit, then rate their impact.")
+            if model.triggerOptions.isEmpty && model.triggers.isEmpty {
+                Text("No options available right now. You can continue.")
+                    .font(CopeFont.body).foregroundStyle(CopeColor.ink)
+            }
             FlowLayout(spacing: 9) {
-                ForEach(CheckInViewModel.triggerWords, id: \.self) { word in
-                    ChoiceChip(word, isSelected: model.triggers.contains(word)) { toggle(word, in: \.triggers) }
+                ForEach(model.triggerOptions.keys.sorted(), id: \.self) { id in
+                    ChoiceChip(model.triggerOptions[id] ?? "Trigger", isSelected: model.triggers.contains(id)) {
+                        toggle(id, in: \.triggers)
+                    }
+                    .disabled(model.triggers.count >= 20 && !model.triggers.contains(id))
+                }
+            }
+            ForEach(model.triggers.sorted(), id: \.self) { id in
+                rating(model.triggerOptions[id] ?? "Saved trigger", id: "trigger.\(id)",
+                       low: "Slight", high: "Strong", value: Binding(
+                        get: { model.triggerSeverities[id] },
+                        set: { model.triggerSeverities[id] = $0 }
+                       ))
+                if model.triggerOptions[id] == nil {
+                    Button("Remove saved trigger") { model.triggers.remove(id) }
                 }
             }
         }
@@ -303,35 +463,28 @@ public struct CheckInView: View {
             prompt("One gentle, important question", "Over the past day, have you had thoughts that you'd be better off not alive, or of hurting yourself?")
             VStack(spacing: 9) {
                 StackedOption("Not at all", isSelected: model.suicidalIdeation == 0) { model.suicidalIdeation = 0 }
+                    .accessibilityIdentifier("checkin.safety.0")
                 StackedOption("Fleeting, passing thoughts", isSelected: model.suicidalIdeation == 1) { model.suicidalIdeation = 1 }
+                    .accessibilityIdentifier("checkin.safety.1")
                 StackedOption("Some of the time", isSelected: model.suicidalIdeation == 2) { model.suicidalIdeation = 2 }
+                    .accessibilityIdentifier("checkin.safety.2")
                 StackedOption("A lot of the time", isSelected: model.suicidalIdeation == 3) { model.suicidalIdeation = 3 }
+                    .accessibilityIdentifier("checkin.safety.3")
             }
             if model.siElevated {
                 escalationCard
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.25), value: model.siElevated)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: model.siElevated)
     }
 
     private var escalationCard: some View {
-        FeatureCard(tint: .clay) {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Thank you for telling us.")
-                        .font(CopeFont.sectionTitle).foregroundStyle(CopeColor.ink)
-                    Text("This beta is unmonitored. You can open support resources without submitting.")
-                        .font(CopeFont.callout).foregroundStyle(CopeColor.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Button("View crisis support") { showSafety = true }
-                    .buttonStyle(.plain)
-                    .font(CopeFont.bodyStrong).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    .background(CopeColor.clay)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Thank you for telling us. This beta is unmonitored. Support is available without submitting.")
+                .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            CrisisResources()
         }
     }
 
@@ -361,15 +514,12 @@ public struct CheckInView: View {
     private var recapCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Your check-in").copeSectionLabel(CopeColor.ink2)
-            recapRow("Mood") {
-                HStack(spacing: 8) {
-                    Circle().fill(CopeMood.color(for: model.moodValue)).frame(width: 13, height: 13)
-                    Text("\(model.moodValue) · \(CopeMood.word(for: model.moodValue))")
-                        .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
-                }
+            if let mood = model.mood { recapRow("Mood") { Text("\(mood) / 10") } }
+            if let sleep = model.sleepHours { recapRow("Sleep") { Text(duration(sleep)) } }
+            if let anxiety = model.anxiety { recapRow("Anxiety") { Text("\(anxiety) / 10") } }
+            if model.bipolarEnabled, let mania = model.mania {
+                recapRow("Wired energy") { Text("\(mania) / 10") }
             }
-            recapRow("Sleep") { Text(sleepText).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink) }
-            recapRow("Anxiety") { Text(model.anxietyWord).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink) }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -387,31 +537,6 @@ public struct CheckInView: View {
     }
 
     // MARK: Bits
-
-    private func endLabels(_ left: String, _ right: String) -> some View {
-        HStack {
-            Text(left)
-            Spacer()
-            Text(right)
-        }
-        .font(CopeFont.figtree(11.5))
-        .foregroundStyle(CopeColor.ink2)
-        .padding(.top, 10)
-    }
-
-    private func hint(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "square.and.pencil").font(.system(size: 13))
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
-        .padding(.top, 10)
-    }
-
-    private var sleepText: String {
-        let h = model.sleepHours
-        return h.rounded() == h ? "\(Int(h))h" : String(format: "%.1fh", h)
-    }
 
     private func toggle(_ value: String, in keyPath: ReferenceWritableKeyPath<CheckInViewModel, Set<String>>) {
         if model[keyPath: keyPath].contains(value) {

@@ -6,6 +6,9 @@ import SwiftPieces
 
 public struct ProfileView: View {
     let model: ProfileModel
+    let rhythm: () -> AnyView
+    let onTrust: () -> Void
+    let onTracking: () -> Void
     let onPrivacy: () -> Void
     let onSignOut: () -> Void
     @State private var confirming = false
@@ -19,6 +22,13 @@ public struct ProfileView: View {
                     Text("Test account · Use fictional answers only. Nobody monitors this beta.")
                         .foregroundStyle(CopeColor.ink)
                 }
+                rhythm()
+                Button("Data & consent", action: onTrust)
+                    .buttonStyle(.copeSecondary)
+                    .accessibilityIdentifier("trust.settings")
+                Button("Check-in preferences", action: onTracking)
+                    .buttonStyle(.copeSecondary)
+                    .accessibilityIdentifier("tracking.settings")
                 Button("Privacy & app lock", action: onPrivacy)
                     .buttonStyle(.copeSecondary)
                     .accessibilityIdentifier("privacy.settings")

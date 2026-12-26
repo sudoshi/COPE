@@ -72,7 +72,7 @@ public struct WelcomeView: View {
                 .font(CopeFont.display).foregroundStyle(CopeColor.ink)
                 .multilineTextAlignment(.center)
                 .padding(.top, 7)
-            Text("This beta is for testing daily check-ins. Use your assigned test account and fictional answers only.")
+            Text("Short check-ins build a story for your next visit. Choose questions for your care team. Use fictional answers only in this beta.")
                 .font(CopeFont.body).foregroundStyle(CopeColor.ink)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("welcome.beta-notice")
@@ -161,5 +161,8 @@ public struct WelcomeView: View {
     }
 }
 
+#if DEBUG
 #Preview("First run") { WelcomeView(mode: .firstRun) }
 #Preview("Returning") { WelcomeView(mode: .returning, userName: "Maya") }
+
+#endif

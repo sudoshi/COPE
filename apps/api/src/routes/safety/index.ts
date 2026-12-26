@@ -295,8 +295,10 @@ export default async function safetyRoutes(fastify: FastifyInstance): Promise<vo
 
       const [plan] = await sql`
         SELECT
-          csp.id, csp.warning_signs, csp.internal_coping_strategies,
+          csp.id, csp.version, csp.warning_signs, csp.internal_coping_strategies,
           csp.support_contacts, csp.social_distractions,
+          csp.professional_contact_name, csp.professional_contact_phone,
+          csp.professional_contact_agency, csp.means_restriction_notes,
           csp.crisis_line_phone, csp.crisis_line_name, csp.er_address,
           csp.emergency_steps, csp.reasons_for_living,
           csp.patient_signature_at, csp.clinician_signature_at,
@@ -322,29 +324,111 @@ export default async function safetyRoutes(fastify: FastifyInstance): Promise<vo
     },
   );
 
-  // ── POST /safety/my-plan/sign — Patient acknowledges plan ────────────────
+  // ── POST /safety/my-plan/sign — Patient acknowledges active plan revision ─
   fastify.post(
     '/my-plan/sign',
     { ...patientOnly, schema: signMySafetyPlanRouteSchema },
     async (request, reply) => {
       const patientId = (request.user as { sub: string; org_id: string }).sub;
+      const body = z.object({
+        plan_id: z.string().uuid().optional(),
+        updated_at: z.string().datetime({ offset: true }).optional(),
+      }).strict().nullable().optional().parse(request.body);
 
-      const [plan] = await sql<{ id: string }[]>`
-        SELECT id FROM crisis_safety_plans
-        WHERE patient_id = ${patientId}::UUID AND is_active = TRUE LIMIT 1
-      `;
+      const outcome = await sql.begin(async (trx) => {
+        const tx = trx as unknown as typeof sql;
+        const [activePlan] = await tx<{
+          id: string;
+          version: number;
+          updated_at: string | Date;
+          patient_signature_at: string | Date | null;
+        }[]>`
+          SELECT
+            csp.id, csp.version, csp.warning_signs, csp.internal_coping_strategies,
+            csp.support_contacts, csp.social_distractions,
+            csp.professional_contact_name, csp.professional_contact_phone,
+            csp.professional_contact_agency, csp.means_restriction_notes,
+            csp.crisis_line_phone, csp.crisis_line_name, csp.er_address,
+            csp.emergency_steps, csp.reasons_for_living,
+            csp.patient_signature_at, csp.clinician_signature_at,
+            csp.updated_at
+          FROM crisis_safety_plans csp
+          WHERE csp.patient_id = ${patientId}::UUID
+            AND csp.is_active = TRUE
+          LIMIT 1
+          FOR UPDATE
+        `;
 
-      if (!plan) {
+        if (!activePlan) {
+          return { kind: 'not_found' as const };
+        }
+
+        const activeUpdatedIso =
+          activePlan.updated_at instanceof Date
+            ? activePlan.updated_at.toISOString()
+            : new Date(activePlan.updated_at).toISOString();
+
+        const planIdMatches = !body?.plan_id || activePlan.id.toLowerCase() === body.plan_id.toLowerCase();
+        const updatedAtMatches =
+          !body?.updated_at ||
+          new Date(body.updated_at).getTime() === new Date(activeUpdatedIso).getTime();
+
+        if (!planIdMatches || !updatedAtMatches) {
+          return { kind: 'conflict' as const, plan: activePlan };
+        }
+
+        const [signed] = await tx<{ id: string; patient_signature_at: string | Date; updated_at: string | Date }[]>`
+          UPDATE crisis_safety_plans
+          SET patient_signature_at = NOW()
+          WHERE id = ${activePlan.id}::UUID
+            AND patient_id = ${patientId}::UUID
+            AND is_active = TRUE
+          RETURNING id, patient_signature_at, updated_at
+        `;
+
+        const signedIso =
+          signed?.patient_signature_at instanceof Date
+            ? signed.patient_signature_at.toISOString()
+            : (signed?.patient_signature_at ?? new Date().toISOString());
+
+        // The table's BEFORE UPDATE trigger bumps updated_at, so the pre-sign
+        // value is already stale. Return the stored one.
+        const signedUpdatedAt = signed?.updated_at ?? activeUpdatedIso;
+
+        return {
+          kind: 'ok' as const,
+          plan_id: activePlan.id,
+          updated_at:
+            signedUpdatedAt instanceof Date
+              ? signedUpdatedAt.toISOString()
+              : new Date(signedUpdatedAt).toISOString(),
+          signed_at: signedIso,
+        };
+      });
+
+      if (outcome.kind === 'not_found') {
         return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'No safety plan found' } });
       }
 
-      await sql`
-        UPDATE crisis_safety_plans
-        SET patient_signature_at = NOW()
-        WHERE id = ${plan.id}::UUID
-      `;
+      if (outcome.kind === 'conflict') {
+        return reply.status(409).send({
+          success: false,
+          error: {
+            code: 'CONFLICT',
+            message: 'Your safety plan was updated. Please review the latest version before signing.',
+            canonical: { plan: outcome.plan },
+          },
+        });
+      }
 
-      return reply.send({ success: true, data: { signed_at: new Date().toISOString() } });
+      return reply.send({
+        success: true,
+        data: {
+          plan_id: outcome.plan_id,
+          updated_at: outcome.updated_at,
+          signed_at: outcome.signed_at,
+        },
+      });
     },
   );
 }

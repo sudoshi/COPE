@@ -49,32 +49,34 @@ open class SafetyAPI {
     }
 
     /**
-     Acknowledge authenticated patient safety plan
+     Acknowledge authenticated patient safety plan (revision-checked)
      
+     - parameter apiV1SafetyMyPlanSignPostRequest: (body)  
      - returns: ApiV1SafetyMyPlanSignPost200Response
      */
     @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
-    open class func apiV1SafetyMyPlanSignPost() async throws -> ApiV1SafetyMyPlanSignPost200Response {
-        return try await apiV1SafetyMyPlanSignPostWithRequestBuilder().execute().body
+    open class func apiV1SafetyMyPlanSignPost(apiV1SafetyMyPlanSignPostRequest: ApiV1SafetyMyPlanSignPostRequest) async throws -> ApiV1SafetyMyPlanSignPost200Response {
+        return try await apiV1SafetyMyPlanSignPostWithRequestBuilder(apiV1SafetyMyPlanSignPostRequest: apiV1SafetyMyPlanSignPostRequest).execute().body
     }
 
     /**
-     Acknowledge authenticated patient safety plan
+     Acknowledge authenticated patient safety plan (revision-checked)
      - POST /api/v1/safety/my-plan/sign
      - Bearer Token:
        - type: http
        - name: bearerAuth
+     - parameter apiV1SafetyMyPlanSignPostRequest: (body)  
      - returns: RequestBuilder<ApiV1SafetyMyPlanSignPost200Response> 
      */
-    open class func apiV1SafetyMyPlanSignPostWithRequestBuilder() -> RequestBuilder<ApiV1SafetyMyPlanSignPost200Response> {
+    open class func apiV1SafetyMyPlanSignPostWithRequestBuilder(apiV1SafetyMyPlanSignPostRequest: ApiV1SafetyMyPlanSignPostRequest) -> RequestBuilder<ApiV1SafetyMyPlanSignPost200Response> {
         let localVariablePath = "/api/v1/safety/my-plan/sign"
         let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
-        let localVariableParameters: [String: Any]? = nil
+        let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1SafetyMyPlanSignPostRequest)
 
         let localVariableUrlComponents = URLComponents(string: localVariableURLString)
 
         let localVariableNillableHeaders: [String: Any?] = [
-            :
+            "Content-Type": "application/json",
         ]
 
         let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)

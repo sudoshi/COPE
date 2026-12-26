@@ -25,6 +25,7 @@ import {
   listMedicationLogsRouteSchema,
   logMedicationAdherenceRouteSchema,
 } from '../mobile-openapi-schemas.js';
+import { formatDateInTimezone } from '../daily-entries/index.js';
 
 // ---------------------------------------------------------------------------
 // Local helpers
@@ -88,7 +89,10 @@ export default async function medicationRoutes(fastify: FastifyInstance): Promis
     }
 
     const patientId = request.user.sub;
-    const today = new Date().toISOString().split('T')[0]!;
+    const [patientTz] = await sql<{ timezone: string | null }[]>`
+      SELECT timezone FROM patients WHERE id = ${patientId} AND is_active = TRUE LIMIT 1
+    `;
+    const today = formatDateInTimezone(patientTz?.timezone);
 
     const rows = await sql<{
       id: string;
@@ -391,7 +395,13 @@ export default async function medicationRoutes(fastify: FastifyInstance): Promis
     const patientId = request.user.sub;
     const body = LogAdherenceSchema.parse(request.body);
 
-    const entryDate = body.entry_date ?? new Date().toISOString().split('T')[0]!;
+    let entryDate = body.entry_date;
+    if (!entryDate) {
+      const [patientTz] = await sql<{ timezone: string | null }[]>`
+        SELECT timezone FROM patients WHERE id = ${patientId} AND is_active = TRUE LIMIT 1
+      `;
+      entryDate = formatDateInTimezone(patientTz?.timezone);
+    }
 
     // Verify medication belongs to patient and is active
     const [med] = await sql<{ id: string; medication_name: string }[]>`

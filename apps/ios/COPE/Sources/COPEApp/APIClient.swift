@@ -104,6 +104,38 @@ struct OnboardingCatalogueItem: Equatable, Hashable, Identifiable {
     let hasQualityRating: Bool
 }
 
+struct TrackingProfile: Decodable, Equatable {
+    let bipolarPoleEnabled: Bool
+    let bipolarPoleSource: String
+    let bipolarPoleOptIn: Bool
+    let checkInModeDefault: String
+    let amPmSplitEnabled: Bool
+    let remindersPausedUntil: String?
+    let revision: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case bipolarPoleEnabled = "bipolar_pole_enabled"
+        case bipolarPoleSource = "bipolar_pole_source"
+        case bipolarPoleOptIn = "bipolar_pole_opt_in"
+        case checkInModeDefault = "check_in_mode_default"
+        case amPmSplitEnabled = "am_pm_split_enabled"
+        case remindersPausedUntil = "reminders_paused_until"
+        case revision
+    }
+
+    // The server owns effective flags and their source. Never round-trip those
+    // or unrelated settings in a patient's preference update.
+    static func patch(bipolarPoleOptIn: Bool, defaultMode: String, baseRevision: Int) throws -> ApiV1PatientsMePatchRequest {
+        guard let mode = ApiV1PatientsMePatchRequestTrackingProfile.CheckInModeDefault(rawValue: defaultMode),
+              mode != .unknownDefaultOpenApi, baseRevision > 0 else {
+            throw APIClientError.invalidTrackingPreference
+        }
+        return .init(trackingProfile: .init(
+            bipolarPoleOptIn: bipolarPoleOptIn, checkInModeDefault: mode, baseRevision: baseRevision
+        ))
+    }
+}
+
 struct PatientProfileSummary: Decodable, Equatable {
     let id: String
     let firstName: String
@@ -118,6 +150,7 @@ struct PatientProfileSummary: Decodable, Equatable {
     let timezone: String
     let onboardingComplete: Bool
     let role: String
+    var trackingProfile: TrackingProfile? = nil
 
     var displayName: String {
         if let preferredName, !preferredName.isEmpty {
@@ -139,6 +172,7 @@ struct PatientProfileSummary: Decodable, Equatable {
         case lastCheckinAt = "last_checkin_at"
         case timezone
         case onboardingComplete = "onboarding_complete"
+        case trackingProfile = "tracking_profile"
         case role
     }
 }
@@ -154,6 +188,9 @@ struct DailyEntrySummary: Decodable, Equatable, Identifiable {
     let triggersComplete: Bool?
     let symptomsComplete: Bool?
     let journalComplete: Bool?
+    var revision: Int? = nil
+    var checkInMode: String? = nil
+    var sleepHours: Double? = nil
 
     var isSubmitted: Bool {
         submittedAt != nil
@@ -170,6 +207,9 @@ struct DailyEntrySummary: Decodable, Equatable, Identifiable {
         case triggersComplete = "triggers_complete"
         case symptomsComplete = "symptoms_complete"
         case journalComplete = "journal_complete"
+        case revision
+        case checkInMode = "check_in_mode"
+        case sleepHours = "sleep_hours"
     }
 }
 
@@ -177,7 +217,10 @@ struct DailyEntryWriteResult: Decodable, Equatable {
     let id: String
     let entryDate: String
 
+    var revision: Int? = nil
+
     private enum CodingKeys: String, CodingKey {
+        case revision
         case id
         case entryDate = "entry_date"
     }
@@ -187,7 +230,10 @@ struct DailyEntrySubmitResult: Decodable, Equatable {
     let id: String
     let submittedAt: String?
 
+    var revision: Int? = nil
+
     private enum CodingKeys: String, CodingKey {
+        case revision
         case id
         case submittedAt = "submitted_at"
     }
@@ -195,28 +241,70 @@ struct DailyEntrySubmitResult: Decodable, Equatable {
 
 struct DailyEntryDraft: Codable, Equatable {
     let entryDate: String
-    let moodScore: Int
+    let moodScore: Int?
     let sleepHours: Double?
     let anxietyScore: Int?
     let stressScore: Int?
     let suicidalIdeation: Int?
     let notes: String?
+    // Missing keys decode to nil for encrypted drafts from earlier releases.
+    var checkInMode: String?
+    var clientMutationId: UUID?
+    var baseRevision: Int?
+    var sleepQuality: Int?
+    var sleepLatencyMinutes: Int?
+    var energyScore: Int?
+    var anhedoniaScore: Int?
+    var maniaScore: Int?
+    var racingThoughts: Bool?
+    var decreasedSleepNeed: Bool?
+    var feelingCodes: [String]?
+    var bodyRegionCodes: [String]?
+    var bodyAllOver: Bool?
+    var triggerSeverities: [String: Int]?
 
-    /// The server persists sleep in quarter hours and measures text in UTF-16 code units.
-    /// Never silently round, truncate or reinterpret an answer during submission or replay.
+    private static func validCodes(_ codes: [String]?) -> Bool {
+        guard let codes else { return true }
+        return codes.count <= 20 && codes.allSatisfy { $0.wholeMatch(of: /[a-z0-9_]{1,40}/) != nil }
+    }
+
+    /// Never silently round, truncate or reinterpret an answer during replay.
     func makeRequest() throws -> ApiV1DailyEntriesPostRequest {
-        guard (1...10).contains(moodScore),
-              anxietyScore.map({ (1...10).contains($0) }) ?? true,
-              stressScore.map({ (1...10).contains($0) }) ?? true,
+        let mode = checkInMode.flatMap(ApiV1DailyEntriesPostRequest.CheckInMode.init(rawValue:))
+        let scores = [moodScore, anxietyScore, stressScore, energyScore, anhedoniaScore, maniaScore]
+        let modeSatisfied: Bool = switch mode {
+        case .heavyDay: moodScore == nil
+        case .quick: moodScore != nil || sleepHours != nil
+        default: moodScore != nil
+        }
+        guard checkInMode == nil || (mode != nil && mode != .unknownDefaultOpenApi),
+              modeSatisfied,
+              scores.compactMap({ $0 }).allSatisfy({ (1...10).contains($0) }),
+              baseRevision.map({ $0 >= 0 }) ?? true,
               suicidalIdeation.map({ (0...3).contains($0) }) ?? true,
               sleepHours.map({ (0...24).contains($0) && $0.truncatingRemainder(dividingBy: 0.25) == 0 }) ?? true,
+              sleepQuality.map({ (1...5).contains($0) }) ?? true,
+              sleepLatencyMinutes.map({ (0...720).contains($0) }) ?? true,
+              Self.validCodes(feelingCodes), Self.validCodes(bodyRegionCodes),
+              (triggerSeverities?.count ?? 0) <= 20,
               (notes?.utf16.count ?? 0) <= 1000 else {
             throw APIClientError.invalidDailyEntry
         }
+        var seen = Set<UUID>()
+        let triggers = try triggerSeverities?.sorted(by: { $0.key < $1.key }).map { pair in
+            guard let id = UUID(uuidString: pair.key), seen.insert(id).inserted,
+                  (1...10).contains(pair.value) else { throw APIClientError.invalidDailyEntry }
+            return ApiV1DailyEntriesPostRequestTriggersInner(triggerId: id, severity: pair.value)
+        }
         return ApiV1DailyEntriesPostRequest(
-            entryDate: entryDate, moodScore: moodScore, sleepHours: sleepHours,
-            notes: notes, anxietyScore: anxietyScore, suicidalIdeation: suicidalIdeation,
-            stressScore: stressScore
+            entryDate: entryDate, checkInMode: mode, clientMutationId: clientMutationId,
+            baseRevision: baseRevision, moodScore: moodScore, sleepHours: sleepHours,
+            sleepQuality: sleepQuality, sleepLatencyMinutes: sleepLatencyMinutes,
+            energyScore: energyScore, notes: notes, feelingCodes: feelingCodes,
+            bodyRegionCodes: bodyRegionCodes, bodyAllOver: bodyAllOver, triggers: triggers,
+            maniaScore: maniaScore, racingThoughts: racingThoughts, decreasedSleepNeed: decreasedSleepNeed,
+            anxietyScore: anxietyScore, anhedoniaScore: anhedoniaScore,
+            suicidalIdeation: suicidalIdeation, stressScore: stressScore
         )
     }
 
@@ -228,6 +316,20 @@ struct DailyEntryDraft: Codable, Equatable {
         case stressScore = "stress_score"
         case suicidalIdeation = "suicidal_ideation"
         case notes
+        case checkInMode = "check_in_mode"
+        case clientMutationId = "client_mutation_id"
+        case baseRevision = "base_revision"
+        case sleepQuality = "sleep_quality"
+        case sleepLatencyMinutes = "sleep_latency_minutes"
+        case energyScore = "energy_score"
+        case anhedoniaScore = "anhedonia_score"
+        case maniaScore = "mania_score"
+        case racingThoughts = "racing_thoughts"
+        case decreasedSleepNeed = "decreased_sleep_need"
+        case feelingCodes = "feeling_codes"
+        case bodyRegionCodes = "body_region_codes"
+        case bodyAllOver = "body_all_over"
+        case triggerSeverities = "trigger_severities"
     }
 }
 
@@ -428,7 +530,7 @@ struct SafetyResourcesResponse: Codable, Equatable {
     let disclaimer: String?
 }
 
-struct SafetyPlanContact: Decodable, Equatable, Hashable {
+struct SafetyPlanContact: Codable, Equatable, Hashable {
     let name: String?
     let phone: String?
     let relationship: String?
@@ -444,8 +546,12 @@ struct SafetyPlanContact: Decodable, Equatable, Hashable {
     }
 }
 
-struct SafetyPlan: Decodable, Equatable, Identifiable {
+struct SafetyPlan: Codable, Equatable, Identifiable {
     let id: String
+    var professionalContactName: String?
+    var professionalContactPhone: String?
+    var professionalContactAgency: String?
+    var meansRestrictionNotes: String?
     let warningSigns: [String]
     let internalCopingStrategies: [String]
     let supportContacts: [SafetyPlanContact]
@@ -465,6 +571,10 @@ struct SafetyPlan: Decodable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id
+        case professionalContactName = "professional_contact_name"
+        case professionalContactPhone = "professional_contact_phone"
+        case professionalContactAgency = "professional_contact_agency"
+        case meansRestrictionNotes = "means_restriction_notes"
         case warningSigns = "warning_signs"
         case internalCopingStrategies = "internal_coping_strategies"
         case supportContacts = "support_contacts"
@@ -480,7 +590,7 @@ struct SafetyPlan: Decodable, Equatable, Identifiable {
     }
 }
 
-struct SafetyPlanResponse: Decodable, Equatable {
+struct SafetyPlanResponse: Codable, Equatable {
     let plan: SafetyPlan
     let resources: [SafetyResource]
     let disclaimer: String?
@@ -626,6 +736,19 @@ protocol DailyEntryAPIProviding: Sendable {
     func todayDailyEntry() async throws -> DailyEntrySummary?
     func saveDailyEntry(_ draft: DailyEntryDraft) async throws -> DailyEntryWriteResult
     func submitDailyEntry(id: String) async throws -> DailyEntrySubmitResult
+    func submitDailyEntry(id: String, clientMutationId: UUID, baseRevision: Int?) async throws -> DailyEntrySubmitResult
+    func dailyEntry(on date: String) async throws -> DailyEntrySummary?
+}
+
+extension DailyEntryAPIProviding {
+    func submitDailyEntry(id: String, clientMutationId: UUID, baseRevision: Int?) async throws -> DailyEntrySubmitResult {
+        try await submitDailyEntry(id: id)
+    }
+
+    func dailyEntry(on date: String) async throws -> DailyEntrySummary? {
+        let entry = try await todayDailyEntry()
+        return entry?.entryDate == date ? entry : nil
+    }
 }
 
 protocol CareAPIProviding: Sendable {
@@ -633,7 +756,7 @@ protocol CareAPIProviding: Sendable {
     func updateConsent(type: PatientConsentType, granted: Bool) async throws
     func safetyResources() async throws -> SafetyResourcesResponse
     func mySafetyPlan() async throws -> SafetyPlanResponse?
-    func signMySafetyPlan() async throws -> SafetyPlanAcknowledgement
+    func signMySafetyPlan(_ plan: SafetyPlan) async throws -> SafetyPlanAcknowledgement
     func notificationPreferences() async throws -> NotificationPreferences
     func updateNotificationPreferences(_ update: NotificationPreferenceUpdate) async throws -> NotificationPreferences
     func registerPushToken(_ token: String) async throws -> PushTokenRegistration
@@ -643,10 +766,28 @@ actor APIClient {
     private let configuration: AppConfiguration
     private let tokenStore: TokenStore
     private var retired = false
+    private var generation = UUID()
+    private var refresh: Task<AuthTokens, Error>?
+
+    deinit { liveSession.invalidateAndCancel() }
+
+    private func changeSession() {
+        generation = UUID()
+        refresh?.cancel()
+        refresh = nil
+    }
+
+    private func validateSession(_ expected: UUID) throws {
+        try requireActiveClient()
+        guard expected == generation else { throw CancellationError() }
+    }
+    private let liveSession = LiveTransport.makeSession()
 
     // A discarded screen must never resume a request under a new account.
     func retireForPrivacyLock() {
         retired = true
+        changeSession()
+        liveSession.invalidateAndCancel()
         clearAuthorizationHeader()
     }
 
@@ -738,6 +879,20 @@ actor APIClient {
         }
 
         return try Self.decodeData(from: response, as: PatientProfileSummary.self)
+    }
+
+    func updateTrackingProfile(bipolarPoleOptIn: Bool, defaultMode: String, baseRevision: Int) async throws -> PatientProfileSummary {
+        let patch = try TrackingProfile.patch(
+            bipolarPoleOptIn: bipolarPoleOptIn, defaultMode: defaultMode, baseRevision: baseRevision
+        )
+        let response = try await executeRevisioned {
+            try await PatientsAPI.apiV1PatientsMePatch(apiV1PatientsMePatchRequest: patch)
+        }
+        let profile = try Self.decodeData(from: response, as: PatientProfileSummary.self)
+        guard response.success, let tracking = profile.trackingProfile, tracking.revision > baseRevision else {
+            throw APIClientError.invalidTrackingPreference
+        }
+        return profile
     }
 
     func updateIntake(_ update: PatientIntakeUpdate) async throws -> PatientProfileSummary {
@@ -846,45 +1001,49 @@ actor APIClient {
         }
     }
 
-    // /today uses UTC. The server redirects /date/YYYY-MM-DD to the patient's
-    // entry detail, whose data object includes all DailyEntrySummary fields.
-    static func entryLookupPath(at now: Date, timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.timeZone = timeZone
-        let day = formatter.string(from: now)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        return "/api/v1/daily-entries/" + (day == formatter.string(from: now) ? "today" : "date/\(day)")
+    // /today uses the patient profile timezone; replay always uses the
+    // original local entry_date, even after midnight or a timezone change.
+    func todayDailyEntry() async throws -> DailyEntrySummary? {
+        try await fetchDailyEntry(date: nil)
     }
 
-    func todayDailyEntry() async throws -> DailyEntrySummary? {
-        let path = Self.entryLookupPath(at: Date(), timeZone: .current)
-        let url = configuration.apiBaseURL.absoluteString + path
+    func dailyEntry(on date: String) async throws -> DailyEntrySummary? {
+        guard date.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil else {
+            throw APIClientError.invalidDailyEntry
+        }
+        return try await fetchDailyEntry(date: date)
+    }
+
+    private func fetchDailyEntry(date: String?) async throws -> DailyEntrySummary? {
         do {
-            return try await executeAuthorized {
-                let builder: RequestBuilder<APIResponseDataEnvelope<DailyEntrySummary>>.Type =
-                    COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
-                return try await builder.init(
-                    method: "GET", URLString: url, parameters: nil, requiresAuthentication: true
-                ).execute().body.data
+            let response = try await executeAuthorized {
+                if let date { return try await DailyEntriesAPI.apiV1DailyEntriesDateDateGet(date: date) }
+                return try await DailyEntriesAPI.apiV1DailyEntriesTodayGet()
             }
+            let entry = try Self.decodeData(from: response, as: DailyEntrySummary.self)
+            guard response.success, date == nil || entry.entryDate == date else {
+                throw APIClientError.unconfirmedDailyEntry
+            }
+            return entry
         } catch {
-            if isStatus(error, 404) {
-                return nil
-            }
+            if isStatus(error, 404) { return nil }
+            throw error
+        }
+    }
+
+    private func executeRevisioned<T>(_ operation: () async throws -> T) async throws -> T {
+        do { return try await executeAuthorized(operation) }
+        catch {
+            if isStatus(error, 409) { throw APIClientError.revisionConflict }
             throw error
         }
     }
 
     func saveDailyEntry(_ draft: DailyEntryDraft) async throws -> DailyEntryWriteResult {
         let request = try draft.makeRequest()
-
-        let response = try await executeAuthorized {
+        let response = try await executeRevisioned {
             try await DailyEntriesAPI.apiV1DailyEntriesPost(apiV1DailyEntriesPostRequest: request)
         }
-
         let saved = try Self.decodeData(from: response, as: DailyEntryWriteResult.self)
         guard response.success, saved.entryDate == draft.entryDate, UUID(uuidString: saved.id) != nil else {
             throw APIClientError.unconfirmedDailyEntry
@@ -892,15 +1051,23 @@ actor APIClient {
         return saved
     }
 
+    static func submitRequest(clientMutationId: UUID, baseRevision: Int?) throws -> ApiV1DailyEntriesIdSubmitPatchRequest {
+        if let baseRevision, baseRevision < 1 { throw APIClientError.invalidDailyEntry }
+        return .init(clientMutationId: clientMutationId, baseRevision: baseRevision)
+    }
+
     func submitDailyEntry(id: String) async throws -> DailyEntrySubmitResult {
-        guard let uuid = UUID(uuidString: id) else {
-            throw APIClientError.invalidIdentifier
-        }
+        try await submitDailyEntry(id: id, clientMutationId: UUID(), baseRevision: nil)
+    }
 
-        let response = try await executeAuthorized {
-            try await DailyEntriesAPI.apiV1DailyEntriesIdSubmitPatch(id: uuid)
+    func submitDailyEntry(id: String, clientMutationId: UUID, baseRevision: Int?) async throws -> DailyEntrySubmitResult {
+        guard let uuid = UUID(uuidString: id) else { throw APIClientError.invalidIdentifier }
+        let request = try Self.submitRequest(clientMutationId: clientMutationId, baseRevision: baseRevision)
+        let response = try await executeRevisioned {
+            try await DailyEntriesAPI.apiV1DailyEntriesIdSubmitPatch(
+                id: uuid, apiV1DailyEntriesIdSubmitPatchRequest: request
+            )
         }
-
         let submitted = try Self.decodeData(from: response, as: DailyEntrySubmitResult.self)
         guard response.success, UUID(uuidString: submitted.id) == uuid,
               let timestamp = submitted.submittedAt, !timestamp.isEmpty else {
@@ -999,12 +1166,20 @@ actor APIClient {
         }
     }
 
-    func signMySafetyPlan() async throws -> SafetyPlanAcknowledgement {
-        let response = try await executeAuthorized {
-            try await SafetyAPI.apiV1SafetyMyPlanSignPost()
-        }
+    func signMySafetyPlan(_ plan: SafetyPlan) async throws -> SafetyPlanAcknowledgement {
+        guard let updated = plan.updatedAt else { throw LiveRequestError.invalidResponse }
+        return try await submitSignature(id: plan.id, updated: updated)
+    }
 
-        return SafetyPlanAcknowledgement(signedAt: response.data.signedAt)
+    private func submitSignature(id: String, updated: String) async throws -> SafetyPlanAcknowledgement {
+        struct Receipt: Decodable { let signed_at: String }
+        let payload = try JSONEncoder().encode(["plan_id": id, "updated_at": updated])
+        let receipt = try await liveRequest(path: "/api/v1/safety/my-plan/sign", method: "POST", body: payload, as: Receipt.self)
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = fractional.date(from: receipt.signed_at) ?? ISO8601DateFormatter().date(from: receipt.signed_at)
+        else { throw LiveRequestError.invalidResponse }
+        return SafetyPlanAcknowledgement(signedAt: date)
     }
 
     func notificationPreferences() async throws -> NotificationPreferences {
@@ -1044,6 +1219,7 @@ actor APIClient {
     func logout() throws {
         try requireActiveClient()
         clearAuthorizationHeader()
+        changeSession()
         try tokenStore.deleteTokens()
     }
 
@@ -1105,7 +1281,8 @@ actor APIClient {
             throw APIClientError.invalidAuthResponse
         }
 
-        let tokens = AuthTokens(accessToken: accessToken, refreshToken: data.refreshToken)
+        changeSession()
+        let tokens = AuthTokens(accessToken: accessToken, refreshToken: data.refreshToken, planSession: UUID())
         try tokenStore.saveTokens(tokens)
         applyAuthorizationHeader(accessToken: tokens.accessToken)
 
@@ -1120,8 +1297,9 @@ actor APIClient {
         )
     }
 
-    private func executeAuthorized<T>(_ operation: () async throws -> T) async throws -> T {
-        try requireActiveClient()
+    func executeAuthorized<T>(_ operation: () async throws -> T) async throws -> T {
+        let expected = generation
+        try validateSession(expected)
         guard let tokens = try tokenStore.loadTokens() else {
             throw APIClientError.missingSession
         }
@@ -1130,34 +1308,47 @@ actor APIClient {
 
         do {
             let result = try await operation()
-            try requireActiveClient()
+            try validateSession(expected)
             return result
         } catch {
-            try requireActiveClient()
+            try validateSession(expected)
             guard isUnauthorized(error), let refreshToken = tokens.refreshToken else {
                 throw error
             }
 
-            let refreshed = try await refreshTokens(refreshToken: refreshToken)
-            try requireActiveClient()
+            let refreshed = try await sharedRefresh(tokens, refreshToken, expected)
+            try validateSession(expected)
             applyAuthorizationHeader(accessToken: refreshed.accessToken)
             let result = try await operation()
-            try requireActiveClient()
+            try validateSession(expected)
             return result
         }
     }
 
-    private func refreshTokens(refreshToken: String) async throws -> AuthTokens {
+    // Home, safety and messaging can receive 401 together. Rotate credentials once.
+    private func sharedRefresh(_ original: AuthTokens, _ refreshToken: String, _ expected: UUID) async throws -> AuthTokens {
+        guard let latest = try tokenStore.loadTokens() else { throw APIClientError.missingSession }
+        if latest.accessToken != original.accessToken { return latest }
+        if let refresh { return try await refresh.value }
+        let task = Task { try await refreshTokens(refreshToken: refreshToken, expected: expected) }
+        refresh = task
+        defer { if generation == expected { refresh = nil } }
+        return try await task.value
+    }
+
+    private func refreshTokens(refreshToken: String, expected: UUID) async throws -> AuthTokens {
+        try validateSession(expected)
         clearAuthorizationHeader()
 
         let request = ApiV1AuthRefreshPostRequest(refreshToken: refreshToken)
         let response = try await AuthAPI.apiV1AuthRefreshPost(apiV1AuthRefreshPostRequest: request)
-        try requireActiveClient()
+        try validateSession(expected)
         let data = response.data
         guard let accessToken = data.accessToken else {
             throw APIClientError.invalidAuthResponse
         }
-        let tokens = AuthTokens(accessToken: accessToken, refreshToken: data.refreshToken ?? refreshToken)
+        let tokens = AuthTokens(accessToken: accessToken, refreshToken: data.refreshToken ?? refreshToken,
+                                planSession: try tokenStore.loadTokens()?.planSession)
 
         try tokenStore.saveTokens(tokens)
         return tokens
@@ -1172,7 +1363,8 @@ actor APIClient {
     }
 
     private func isUnauthorized(_ error: Error) -> Bool {
-        isStatus(error, 401)
+        if case LiveRequestError.status(401) = error { return true }
+        return isStatus(error, 401)
     }
 
     private func isStatus(_ error: Error, _ statusCode: Int) -> Bool {
@@ -1182,7 +1374,7 @@ actor APIClient {
         return status == statusCode
     }
 
-    private static func decodeData<Response: Encodable, Value: Decodable>(from response: Response, as type: Value.Type) throws -> Value {
+    static func decodeData<Response: Encodable, Value: Decodable>(from response: Response, as type: Value.Type) throws -> Value {
         let encoded = try JSONEncoder().encode(response)
         return try JSONDecoder().decode(APIResponseDataEnvelope<Value>.self, from: encoded).data
     }
@@ -1197,6 +1389,8 @@ enum APIClientError: Error, LocalizedError {
     case patientRoleRequired
     case invalidIdentifier
     case invalidDailyEntry
+    case invalidTrackingPreference
+    case revisionConflict
     case unconfirmedDailyEntry
     case invalidAuthResponse
     case invalidURL
@@ -1217,6 +1411,10 @@ enum APIClientError: Error, LocalizedError {
             return "The iOS app currently supports patient accounts only."
         case .invalidIdentifier:
             return "The selected record is no longer valid."
+        case .revisionConflict:
+            return "This was updated elsewhere. Review the latest version before trying again."
+        case .invalidTrackingPreference:
+            return "Your tracking preferences could not be confirmed. Refresh and try again."
         case .invalidDailyEntry:
             return "Review your check-in answers and keep your note within 1,000 characters."
         case .unconfirmedDailyEntry:
@@ -1238,5 +1436,108 @@ enum APIClientError: Error, LocalizedError {
         case .unsupportedConsentType:
             return "This consent option is not supported by the mobile contract yet."
         }
+    }
+}
+
+enum LiveRequestError: Error, Equatable {
+    case status(Int)
+    case invalidResponse
+}
+
+private final class LiveTransport: NSObject, URLSessionTaskDelegate {
+    static func makeSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 40
+        return URLSession(configuration: config, delegate: LiveTransport(), delegateQueue: nil)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private struct LiveEnvelope<Value: Decodable>: Decodable {
+    let success: Bool
+    let data: Value
+}
+
+extension APIClient {
+    // For endpoints without a generated typed response. Never send credentials
+    // outside this build's configured service or include server text in errors.
+    static func liveURL(_ path: String, relativeTo base: URL) throws -> URL {
+        guard path.hasPrefix("/api/v1/"), let url = URL(string: path, relativeTo: base)?.absoluteURL,
+              url.scheme == base.scheme, url.host == base.host, url.port == base.port,
+              url.fragment == nil, url.path.hasPrefix("/api/v1/"), !url.pathComponents.contains("..")
+        else { throw APIClientError.invalidURL }
+        return url
+    }
+
+    static func liveValue<T: Decodable>(_ data: Data, as type: T.Type) throws -> T {
+        guard let response = try? JSONDecoder().decode(LiveEnvelope<T>.self, from: data), response.success
+        else { throw LiveRequestError.invalidResponse }
+        return response.data
+    }
+
+    func liveRequest<T: Decodable & Sendable>(path: String, method: String = "GET", body: Data? = nil,
+                                              as type: T.Type) async throws -> T {
+        let url = try Self.liveURL(path, relativeTo: configuration.apiBaseURL)
+        return try await executeAuthorized {
+            try Task.checkCancellation()
+            guard let token = try tokenStore.loadTokens()?.accessToken else { throw APIClientError.missingSession }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.httpMethod = method
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            if let body {
+                request.httpBody = body
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
+            let (data, response) = try await liveSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw LiveRequestError.invalidResponse }
+            guard (200...299).contains(http.statusCode) else { throw LiveRequestError.status(http.statusCode) }
+            return try Self.liveValue(data, as: type)
+        }
+    }
+}
+
+extension APIClient: PersonalPlanAPI {
+    func planBinding() throws -> Data {
+        try requireActiveClient()
+        guard var tokens = try tokenStore.loadTokens(), !tokens.accessToken.isEmpty else { throw APIClientError.missingSession }
+        if let existing = tokens.planSession { return Data(existing.uuidString.utf8) }
+        let session = UUID()
+        tokens.planSession = session
+        try tokenStore.saveTokens(tokens)
+        return Data(session.uuidString.utf8)
+    }
+
+    static func isNetworkOutage(_ error: Error) -> Bool {
+        if case let ErrorResponse.error(_, _, _, cause) = error { return isNetworkOutage(cause) }
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(code)
+    }
+
+    /// True for network outages OR transient 5xx server failures so a saved
+    /// offline Safety Plan stays visible when the backend is unavailable.
+    /// Strictly false for 401/403/404 and TLS errors.
+    static func isTransientOutage(_ error: Error) -> Bool {
+        if isNetworkOutage(error) { return true }
+        if case let LiveRequestError.status(status) = error { return (500...599).contains(status) }
+        if case let ErrorResponse.error(status, _, _, _) = error { return (500...599).contains(status) }
+        return false
+    }
+
+    func fetchPlan() async throws -> SafetyPlan {
+        struct Payload: Decodable { let plan: SafetyPlan }
+        return try await liveRequest(path: "/api/v1/safety/my-plan", as: Payload.self).plan
+    }
+
+    func signPlan(id: String, updated: String) async throws {
+        _ = try await submitSignature(id: id, updated: updated)
     }
 }

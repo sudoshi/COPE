@@ -10,6 +10,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
+import {
+  getHealthDataMeRouteSchema,
+  syncHealthDataRouteSchema,
+} from '../mobile-openapi-schemas.js';
+import { formatDateInTimezone } from '../daily-entries/index.js';
 
 // ---------------------------------------------------------------------------
 // Validation schemas
@@ -40,7 +45,7 @@ export default async function healthDataRoutes(fastify: FastifyInstance): Promis
   const auth = { preHandler: [fastify.authenticate] };
 
   // ── POST /health-data/sync ─────────────────────────────────────────────────
-  fastify.post('/sync', auth, async (request, reply) => {
+  fastify.post('/sync', { ...auth, schema: syncHealthDataRouteSchema }, async (request, reply) => {
     if (request.user.role !== 'patient') {
       return reply.status(403).send({
         success: false,
@@ -86,7 +91,7 @@ export default async function healthDataRoutes(fastify: FastifyInstance): Promis
   });
 
   // ── GET /health-data/me ────────────────────────────────────────────────────
-  fastify.get('/me', auth, async (request, reply) => {
+  fastify.get('/me', { ...auth, schema: getHealthDataMeRouteSchema }, async (request, reply) => {
     if (request.user.role !== 'patient') {
       return reply.status(403).send({
         success: false,
@@ -96,26 +101,37 @@ export default async function healthDataRoutes(fastify: FastifyInstance): Promis
 
     const patientId = request.user.sub;
 
+    const [patientRow] = await sql<{ timezone: string | null }[]>`
+      SELECT timezone FROM patients WHERE id = ${patientId} LIMIT 1
+    `;
+    const now = new Date();
+    const todayLocal = formatDateInTimezone(patientRow?.timezone, now);
+    const startDate = formatDateInTimezone(
+      patientRow?.timezone,
+      new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000),
+    );
+
     const rows = await sql<{
       snapshot_date: string;
       source: string;
       step_count: number | null;
       active_calories: number | null;
       resting_hr: number | null;
-      hrv_ms: string | null;
-      sleep_hours: string | null;
-      sleep_deep_pct: string | null;
-      sleep_rem_pct: string | null;
-      o2_saturation: string | null;
+      hrv_ms: number | null;
+      sleep_hours: number | null;
+      sleep_deep_pct: number | null;
+      sleep_rem_pct: number | null;
+      o2_saturation: number | null;
     }[]>`
       SELECT
-        snapshot_date, source,
+        snapshot_date::TEXT AS snapshot_date, source,
         step_count, active_calories, resting_hr,
         hrv_ms::float, sleep_hours::float,
         sleep_deep_pct::float, sleep_rem_pct::float, o2_saturation::float
       FROM passive_health_snapshots
       WHERE patient_id = ${patientId}
-        AND snapshot_date >= CURRENT_DATE - INTERVAL '30 days'
+        AND snapshot_date >= ${startDate}::DATE
+        AND snapshot_date <= ${todayLocal}::DATE
       ORDER BY snapshot_date DESC, source
     `;
 

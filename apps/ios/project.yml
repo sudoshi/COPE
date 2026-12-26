@@ -16,6 +16,8 @@ settings:
 packages:
   COPEOpenAPI:
     path: ../../packages/mobile-contracts/generated/ios
+  CopeCore:
+    path: Packages/CopeCore
   DesignSystem:
     path: Packages/DesignSystem
   FeatureToday:
@@ -31,7 +33,12 @@ targets:
       - path: COPE/Sources
       - path: COPE/Resources/Assets.xcassets
     dependencies:
+      - target: COPEMoment
+        embed: true
+      - target: COPENoteService
+        embed: true
       - package: COPEOpenAPI
+      - package: CopeCore
       - package: DesignSystem
       - package: FeatureToday
       - package: SwiftPieces
@@ -59,12 +66,55 @@ targets:
     scheme:
       testTargets:
         - COPETests
+  COPEMoment:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Extensions/MomentWidget/MomentWidget.swift
+      - path: COPE/Sources/COPEApp/QuickLog.swift
+    settings:
+      base:
+        INFOPLIST_FILE: Extensions/MomentWidget/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) COPE_WIDGET"
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.cope.app.dev.Moment
+        Staging:
+          PRODUCT_BUNDLE_IDENTIFIER: com.cope.app.staging.Moment
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: com.acumenus-cope.app.Moment
+  COPENoteService:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Extensions/NoteService/NoteService.swift
+    settings:
+      base:
+        INFOPLIST_FILE: Extensions/NoteService/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.cope.app.dev.NoteService
+        Staging:
+          PRODUCT_BUNDLE_IDENTIFIER: com.cope.app.staging.NoteService
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: com.acumenus-cope.app.NoteService
   COPETests:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "18.0"
     sources:
       - path: COPE/Tests
+      - path: Extensions/NoteService/NoteService.swift
     dependencies:
       - target: COPE
     settings:

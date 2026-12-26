@@ -7,7 +7,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
+import { config } from '../../config.js';
 import { aiGate } from '../../middleware/aiGate.js';
+import { formatDateInTimezone } from '../daily-entries/index.js';
 import {
   aiInsightsQueue,
   HIPAA_PREAMBLE,
@@ -42,6 +44,43 @@ const DiscussionsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+/**
+ * Evaluates whether patient-facing AI reflections are permitted (fail-closed).
+ * Requires ALL THREE:
+ *   1. AI insights globally enabled
+ *   2. Explicit signed BAA flag (strictly required, including local Ollama)
+ *   3. Latest patient ai_insights consent is granted, not revoked, and not expired
+ */
+export async function evaluateAiReflectionAllowed(patientId: string): Promise<boolean> {
+  if (!config.aiInsightsEnabled || !config.anthropicBaaSigned) {
+    return false;
+  }
+
+  const [consent] = await sql<{
+    granted: boolean;
+    revoked_at: string | Date | null;
+    expires_at: string | Date | null;
+  }[]>`
+    SELECT granted, revoked_at, expires_at
+    FROM consent_records
+    WHERE patient_id   = ${patientId}
+      AND consent_type = 'ai_insights'
+    ORDER BY granted_at DESC
+    LIMIT 1
+  `;
+
+  if (!consent || !consent.granted || consent.revoked_at != null) {
+    return false;
+  }
+  if (consent.expires_at != null) {
+    const expiry = new Date(consent.expires_at);
+    if (Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export default async function insightsRoutes(fastify: FastifyInstance): Promise<void> {
   const auth = { preHandler: [fastify.authenticate] };
 
@@ -56,16 +95,22 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
     const { days } = InsightsQuerySchema.parse(request.query);
     const patientId = request.user.sub;
 
-    // Compute cutoff date in JS to avoid postgres.js type ambiguity
-    // with `CURRENT_DATE - integer` expressions
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .split('T')[0]!;
+    const [[patientRow], aiReflectionAllowed] = await Promise.all([
+      sql<{ timezone: string | null }[]>`
+        SELECT timezone FROM patients WHERE id = ${patientId} AND is_active = TRUE LIMIT 1
+      `,
+      evaluateAiReflectionAllowed(patientId),
+    ]);
+
+    // Patient-local IANA day window
+    const sinceDate = new Date(Date.now() - (days - 1) * 24 * 60 * 60 * 1000);
+    const since = formatDateInTimezone(patientRow?.timezone, sinceDate);
 
     // ── Core daily stats ──────────────────────────────────────────────────────
     const [stats] = await sql<{
       check_in_days: string;
       avg_mood: number | null;
+      avg_anxiety: number | null;
       avg_coping: number | null;
       min_mood: number | null;
       max_mood: number | null;
@@ -75,6 +120,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       SELECT
         COUNT(de.id)                                    AS check_in_days,
         ROUND(AVG(de.mood)::numeric, 1)                 AS avg_mood,
+        ROUND(AVG(de.anxiety_score)::numeric, 1)        AS avg_anxiety,
         ROUND(AVG(de.coping)::numeric, 1)               AS avg_coping,
         MIN(de.mood)                                    AS min_mood,
         MAX(de.mood)                                    AS max_mood,
@@ -88,10 +134,13 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
         AND de.submitted_at IS NOT NULL
     `;
 
-    // ── Mood trend — last N days, 1 row per day ───────────────────────────────
+    // ── Mood + mania + anxiety + anhedonia trend — submitted entries only ─────
     const moodTrend = await sql<{
       entry_date: string;
       mood: number | null;
+      mania_score: number | null;
+      anxiety_score: number | null;
+      anhedonia_score: number | null;
       coping: number | null;
       sleep_minutes: number | null;
       exercise_minutes: number | null;
@@ -99,6 +148,9 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       SELECT
         de.entry_date,
         de.mood,
+        de.mania_score,
+        de.anxiety_score,
+        de.anhedonia_score,
         de.coping,
         sl.total_minutes   AS sleep_minutes,
         el.duration_minutes AS exercise_minutes
@@ -107,11 +159,11 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       LEFT JOIN exercise_logs el ON el.daily_entry_id = de.id
       WHERE de.patient_id  = ${patientId}
         AND de.entry_date >= ${since}
+        AND de.submitted_at IS NOT NULL
       ORDER BY de.entry_date ASC
     `;
 
-    // ── Sleep × mood correlation (Pearson-style: slope of linear fit) ─────────
-    // Only computed when we have ≥ 7 days with both sleep and mood data
+    // ── Sleep × mood correlation (submitted entries only) ─────────────────────
     const [sleepCorr] = await sql<{
       n: string;
       corr: number | null;
@@ -123,11 +175,12 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       JOIN sleep_logs sl ON sl.daily_entry_id = de.id
       WHERE de.patient_id  = ${patientId}
         AND de.entry_date >= ${since}
+        AND de.submitted_at IS NOT NULL
         AND de.mood IS NOT NULL
         AND sl.total_minutes IS NOT NULL
     `;
 
-    // ── Exercise × mood correlation ───────────────────────────────────────────
+    // ── Exercise × mood correlation (submitted entries only) ──────────────────
     const [exerciseCorr] = await sql<{
       n: string;
       corr: number | null;
@@ -139,11 +192,12 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       JOIN exercise_logs el ON el.daily_entry_id = de.id
       WHERE de.patient_id  = ${patientId}
         AND de.entry_date >= ${since}
+        AND de.submitted_at IS NOT NULL
         AND de.mood IS NOT NULL
         AND el.duration_minutes IS NOT NULL
     `;
 
-    // ── Top triggers (most frequently fired) ─────────────────────────────────
+    // ── Top triggers (submitted entries only) ─────────────────────────────────
     const topTriggers = await sql<{
       trigger_id: string;
       name: string;
@@ -160,13 +214,14 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       JOIN daily_entries de     ON de.id = tl.daily_entry_id
       WHERE tl.patient_id  = ${patientId}
         AND de.entry_date >= ${since}
+        AND de.submitted_at IS NOT NULL
         AND tl.is_active = TRUE
       GROUP BY tc.id, tc.name
       ORDER BY count DESC, avg_severity DESC
       LIMIT 5
     `;
 
-    // ── Top symptoms (most frequently reported) ───────────────────────────────
+    // ── Top symptoms (submitted entries only) ─────────────────────────────────
     const topSymptoms = await sql<{
       symptom_id: string;
       name: string;
@@ -183,13 +238,14 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       JOIN daily_entries de     ON de.id = sl2.daily_entry_id
       WHERE sl2.patient_id  = ${patientId}
         AND de.entry_date  >= ${since}
+        AND de.submitted_at IS NOT NULL
         AND sl2.is_present = TRUE
       GROUP BY sc.id, sc.name
       ORDER BY count DESC, avg_intensity DESC
       LIMIT 5
     `;
 
-    // ── Most effective wellness strategies (highest avg mood days when used) ──
+    // ── Most effective wellness strategies (submitted entries only) ───────────
     const topStrategies = await sql<{
       strategy_id: string;
       name: string;
@@ -206,6 +262,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       JOIN daily_entries de       ON de.id = wl.daily_entry_id
       WHERE wl.patient_id  = ${patientId}
         AND de.entry_date >= ${since}
+        AND de.submitted_at IS NOT NULL
         AND wl.state = 'yes'
         AND de.mood IS NOT NULL
       GROUP BY ws.id, ws.name
@@ -221,9 +278,11 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       success: true,
       data: {
         period_days: days,
+        ai_reflection_allowed: aiReflectionAllowed,
         summary: {
           check_in_days: Number(stats?.check_in_days ?? 0),
           avg_mood: stats?.avg_mood ?? null,
+          avg_anxiety: stats?.avg_anxiety ?? null,
           avg_coping: stats?.avg_coping ?? null,
           min_mood: stats?.min_mood ?? null,
           max_mood: stats?.max_mood ?? null,
@@ -247,28 +306,32 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
   });
 
   // ---------------------------------------------------------------------------
-  // GET /insights/me/ai — patient's latest AI insight (gated)
-  // Requires: authenticated patient + AI enabled + BAA signed + consent
+  // GET /insights/me/ai — patient's latest AI insight (strictly fail-closed)
+  // Requires: authenticated patient + AI enabled + BAA signed (incl. Ollama) +
+  // active non-revoked, non-expired ai_insights consent
   // ---------------------------------------------------------------------------
   fastify.get('/me/ai', { preHandler: [fastify.authenticate, aiGate] }, async (request, reply) => {
     if (request.user.role !== 'patient') {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access only' } });
     }
 
+    if (!config.aiInsightsEnabled || !config.anthropicBaaSigned) {
+      return reply.status(503).send({
+        success: false,
+        error: {
+          code: 'BAA_REQUIRED',
+          message: 'A signed Business Associate Agreement is required before AI reflections may be shown.',
+        },
+      });
+    }
+
     const patientId = request.user.sub;
 
-    // Verify patient has consented to AI insights
-    const [consent] = await sql<{ granted: boolean }[]>`
-      SELECT granted FROM consent_records
-      WHERE patient_id   = ${patientId}
-        AND consent_type = 'ai_insights'
-      ORDER BY granted_at DESC LIMIT 1
-    `;
-
-    if (!consent?.granted) {
+    const allowed = await evaluateAiReflectionAllowed(patientId);
+    if (!allowed) {
       return reply.status(403).send({
         success: false,
-        error: { code: 'CONSENT_REQUIRED', message: 'AI insights consent is required. Please update your privacy settings.' },
+        error: { code: 'CONSENT_REQUIRED', message: 'Active AI insights consent is required. Please update your privacy settings.' },
       });
     }
 
@@ -299,10 +362,11 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
     return reply.send({
       success: true,
       data: {
+        ai_reflection_allowed: true,
         risk_score:         patient?.risk_score ?? null,
         risk_score_factors: patient?.risk_score_factors ?? null,
         latest_insight:     latest ?? null,
-        disclaimer: 'This AI-generated summary is a clinical decision support tool. It does not constitute a diagnosis. Always apply clinical judgment.',
+        disclaimer: 'Reflection aid — not a clinical diagnosis. Always apply clinical judgment.',
       },
     });
   });

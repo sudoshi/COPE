@@ -49,6 +49,7 @@ import { api } from '../services/api.js';
 import { useAuthStore } from '../stores/auth.js';
 import { uiActions } from '../stores/ui.js';
 import { AssessmentRequestModal } from '../components/AssessmentRequestModal.js';
+import { PreVisitAgendaCard } from '../components/PreVisitAgendaCard.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -521,6 +522,13 @@ function OverviewTab({
           </div>
         </div>
       )}
+
+      {/* Shared Pre-Visit Agenda (patient-controlled) */}
+      <PreVisitAgendaCard
+        patientId={patientId}
+        token={token}
+        onOpenMessages={() => navigate(`/messages?patientId=${patientId}`)}
+      />
 
       {/* Care team — full width */}
       <div className="tab-card span-full">

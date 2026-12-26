@@ -28,6 +28,8 @@ import { sql } from '@cope/db';
 import { detectCrisisLanguage, type CrisisDetection } from './crisis-language.js';
 import { encryptField } from './field-encryption.js';
 import { publishAlert, publishMessageCreated } from '../plugins/websocket.js';
+import { buildSecureMessagePushPayload } from './pushPayloadPolicy.js';
+import { dispatchPushToPatient } from './push-delivery.js';
 
 // PHI-free by design: alert title/body must never include message content.
 // Single source of truth — both the REST and sync paths route through here.
@@ -48,6 +50,8 @@ export interface MessageRow {
   client_message_id: string | null;
   supersedes_message_id: string | null;
   crisis_language_detected: boolean;
+  acknowledged_at?: string | null;
+  acknowledged_by?: string | null;
   created_at: string;
 }
 
@@ -56,7 +60,7 @@ export interface MessageRow {
 const MESSAGE_COLUMNS =
   'id, thread_id, sender_type, sender_id, message_type, body_encrypted, ' +
   'structured_data, client_message_id, supersedes_message_id, ' +
-  'crisis_language_detected, created_at';
+  'crisis_language_detected, acknowledged_at, acknowledged_by, created_at';
 
 /** Composable fragment carrying the canonical 11-column message list. */
 export function selectMessageColumns() {
@@ -159,6 +163,17 @@ export async function publishMessageDelivered(
     log.warn(
       { err },
       '[message-delivery] message WS publish failed (message already delivered)',
+    );
+  }
+  if (event.senderType === 'clinician') {
+    // Not awaited: a slow push provider must not delay the clinician's response.
+    void dispatchPushToPatient(event.patientId, buildSecureMessagePushPayload()).catch(
+      (err: unknown) => {
+        log.warn(
+          { err },
+          '[message-delivery] patient push dispatch failed (message already delivered)',
+        );
+      },
     );
   }
 }

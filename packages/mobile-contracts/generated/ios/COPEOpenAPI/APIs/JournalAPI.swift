@@ -57,6 +57,133 @@ open class JournalAPI {
     }
 
     /**
+     Get a single journal entry
+     
+     - parameter id: (path)  
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1JournalIdGet(id: UUID) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1JournalIdGetWithRequestBuilder(id: id).execute().body
+    }
+
+    /**
+     Get a single journal entry
+     - GET /api/v1/journal/{id}
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - parameter id: (path)  
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1JournalIdGetWithRequestBuilder(id: UUID) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        var localVariablePath = "/api/v1/journal/{id}"
+        let idPreEscape = "\(APIHelper.mapValueToPathItem(id))"
+        let idPostEscape = idPreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        localVariablePath = localVariablePath.replacingOccurrences(of: "{id}", with: idPostEscape, options: .literal, range: nil)
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters: [String: Any]? = nil
+
+        let localVariableUrlComponents = URLComponents(string: localVariableURLString)
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
+     Update a patient journal entry body or sharing state
+     
+     - parameter id: (path)  
+     - parameter apiV1JournalIdPatchRequest: (body)  
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1JournalIdPatch(id: UUID, apiV1JournalIdPatchRequest: ApiV1JournalIdPatchRequest) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1JournalIdPatchWithRequestBuilder(id: id, apiV1JournalIdPatchRequest: apiV1JournalIdPatchRequest).execute().body
+    }
+
+    /**
+     Update a patient journal entry body or sharing state
+     - PATCH /api/v1/journal/{id}
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - parameter id: (path)  
+     - parameter apiV1JournalIdPatchRequest: (body)  
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1JournalIdPatchWithRequestBuilder(id: UUID, apiV1JournalIdPatchRequest: ApiV1JournalIdPatchRequest) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        var localVariablePath = "/api/v1/journal/{id}"
+        let idPreEscape = "\(APIHelper.mapValueToPathItem(id))"
+        let idPostEscape = idPreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        localVariablePath = localVariablePath.replacingOccurrences(of: "{id}", with: idPostEscape, options: .literal, range: nil)
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1JournalIdPatchRequest)
+
+        let localVariableUrlComponents = URLComponents(string: localVariableURLString)
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            "Content-Type": "application/json",
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "PATCH", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
+     Toggle care-team sharing for a journal entry
+     
+     - parameter id: (path)  
+     - parameter apiV1JournalIdSharePatchRequest: (body)  
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1JournalIdSharePatch(id: UUID, apiV1JournalIdSharePatchRequest: ApiV1JournalIdSharePatchRequest) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1JournalIdSharePatchWithRequestBuilder(id: id, apiV1JournalIdSharePatchRequest: apiV1JournalIdSharePatchRequest).execute().body
+    }
+
+    /**
+     Toggle care-team sharing for a journal entry
+     - PATCH /api/v1/journal/{id}/share
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - parameter id: (path)  
+     - parameter apiV1JournalIdSharePatchRequest: (body)  
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1JournalIdSharePatchWithRequestBuilder(id: UUID, apiV1JournalIdSharePatchRequest: ApiV1JournalIdSharePatchRequest) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        var localVariablePath = "/api/v1/journal/{id}/share"
+        let idPreEscape = "\(APIHelper.mapValueToPathItem(id))"
+        let idPostEscape = idPreEscape.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+        localVariablePath = localVariablePath.replacingOccurrences(of: "{id}", with: idPostEscape, options: .literal, range: nil)
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1JournalIdSharePatchRequest)
+
+        let localVariableUrlComponents = URLComponents(string: localVariableURLString)
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            "Content-Type": "application/json",
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "PATCH", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
      Create or upsert today journal entry
      
      - parameter apiV1JournalPostRequest: (body)  

@@ -4,6 +4,8 @@
 <dict>
     <key>NSFaceIDUsageDescription</key>
     <string>Use Face ID to unlock COPE and protect your private check-ins on this iPhone.</string>
+    <key>NSHealthShareUsageDescription</key>
+    <string>COPE optionally reads sleep, activity, and recovery summaries you choose so you can spend less time typing and notice rhythm shifts earlier. You can change or revoke access anytime.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>COPE uses the microphone when you tap Dictate to turn speech into editable text. COPE does not save audio.</string>
     <key>NSSpeechRecognitionUsageDescription</key>

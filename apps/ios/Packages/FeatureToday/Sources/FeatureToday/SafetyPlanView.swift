@@ -1,7 +1,12 @@
 import SwiftUI
 import DesignSystem
 
+public extension EnvironmentValues {
+    @Entry var personalSafetyPlan: (@MainActor @Sendable () -> AnyView)? = nil
+}
+
 public struct SafetyPlanView: View {
+    @Environment(\.personalSafetyPlan) private var personalPlan
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -26,9 +31,9 @@ public struct SafetyPlanView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     CrisisResources()
-                    Text("This beta is for fictional answers only. No one monitors your check-ins. Your personal safety plan is unavailable here.")
+                    if let personalPlan { personalPlan() }
+                    Text("Use fictional answers only. Nobody monitors this beta.")
                         .foregroundStyle(CopeColor.ink)
-                        .copeCard(padding: 16)
                 }
                 .padding(.horizontal, CopeSpacing.screenH).padding(.bottom, 30)
             }
@@ -44,7 +49,8 @@ public struct CrisisResources: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showActions = false
     @State private var showFailure = false
-    @State private var texting = false
+    @State private var destination = "tel:988"
+    private var texting: Bool { destination.hasPrefix("sms:") }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -56,9 +62,10 @@ public struct CrisisResources: View {
                 ? AnyLayout(VStackLayout(spacing: 9))
                 : AnyLayout(HStackLayout(spacing: 9))
             layout {
-                action("Call 988", text: false)
-                action("Text 988", text: true)
+                action("Call 988", url: "tel:988")
+                action("Text 988", url: "sms:988")
             }
+            action("Text HOME to 741741", url: "sms:741741")
         }
         .foregroundStyle(.white)
         .padding(18)
@@ -67,10 +74,10 @@ public struct CrisisResources: View {
         .clipShape(RoundedRectangle(cornerRadius: CopeRadius.cardLarge, style: .continuous))
         .shadow(color: CopeColor.clay.opacity(0.4), radius: 16, y: 12)
         .accessibilityIdentifier("safety.resources")
-        .alert(texting ? "Text 988?" : "Call 988?", isPresented: $showActions) {
+        .alert(destination == "sms:741741" ? "Text HOME to 741741?" : (texting ? "Text 988?" : "Call 988?"), isPresented: $showActions) {
             Button("Cancel", role: .cancel) {}
             Button(texting ? "Open Messages" : "Continue to call") {
-                openURL(URL(string: texting ? "sms:988" : "tel:988")!) { accepted in
+                openURL(URL(string: destination)!) { accepted in
                     showFailure = !accepted
                 }
             }
@@ -84,9 +91,9 @@ public struct CrisisResources: View {
         }
     }
 
-    private func action(_ title: String, text: Bool) -> some View {
+    private func action(_ title: String, url: String) -> some View {
         Button {
-            texting = text
+            destination = url
             showActions = true
         } label: {
             Text(title)

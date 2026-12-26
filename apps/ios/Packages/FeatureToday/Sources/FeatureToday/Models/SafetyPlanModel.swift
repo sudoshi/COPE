@@ -28,6 +28,7 @@ public struct SafetyContact: Identifiable, Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension SafetyPlanModel {
     static let sample = SafetyPlanModel(
         crisisHeadline: "If you're in crisis right now",
@@ -40,3 +41,4 @@ public extension SafetyPlanModel {
         saferSpace: "Medications stored with Nora · Crisis numbers saved to favorites"
     )
 }
+#endif

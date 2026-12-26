@@ -119,9 +119,11 @@ const store = vi.hoisted(() => {
       return tz ? [{ timezone: tz }] : [];
     }
 
-    if (/SELECT id FROM daily_entries WHERE patient_id = \$\? AND last_client_mutation_id = \$\?/.test(text)) {
+    if (/SELECT id FROM daily_entries WHERE patient_id = \$\? AND LOWER\(last_client_mutation_id::text\) = \$\?/.test(text)) {
       const [pid, mutId] = vals as [string, string];
-      const found = [...entries.values()].find((e) => e.patient_id === pid && e.last_client_mutation_id === mutId);
+      const found = [...entries.values()].find(
+        (e) => e.patient_id === pid && e.last_client_mutation_id?.toLowerCase() === mutId.toLowerCase(),
+      );
       return found ? [{ id: found.id }] : [];
     }
 
@@ -199,6 +201,7 @@ const store = vi.hoisted(() => {
       e.check_in_mode = vals[0] as StoredEntry['check_in_mode'];
       e.revision = vals[1] as number;
       e.last_client_mutation_id = vals[2] as string | null;
+      e.last_submit_mutation_id = null;
       e.mood = vals[3] as number | null;
       e.notes = vals[4] as string | null;
       e.core_complete = vals[5] as boolean;
@@ -592,7 +595,7 @@ describe('dailyEntryRoutes (Wave 1.1 Three-Gear Contract)', () => {
     expect(legacy.json().data.check_in_mode).toBe('quick');
     expect(legacy.json().data.core_complete).toBe(true);
 
-    // Non-quarter-hour sleep rejected cleanly
+    // Non-quarter-hour sleep rejected cleanly (400 AJV or 422 Zod)
     const badSleep = await app.inject({
       method: 'POST',
       url: '/api/v1/daily-entries',
@@ -603,6 +606,136 @@ describe('dailyEntryRoutes (Wave 1.1 Three-Gear Contract)', () => {
         sleep_hours: 7.1,
       },
     });
-    expect(badSleep.statusCode).toBe(400);
+    expect([400, 422]).toContain(badSleep.statusCode);
+  });
+
+  it('enforces create-only base_revision=0, normalizes uppercase UUID replay, and clears stale submit id on revision bump while preserving submitted_at', async () => {
+    const app = await buildApp(PATIENT_A);
+
+    // First writer with base_revision: 0 succeeds (using uppercase Swift UUID)
+    const upperMut = MUT_1.toUpperCase();
+    const upperSubmitMut = SUBMIT_MUT.toUpperCase();
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/v1/daily-entries',
+      payload: {
+        entry_date: '2026-12-26',
+        check_in_mode: 'quick',
+        base_revision: 0,
+        client_mutation_id: upperMut,
+        mood_score: 7,
+      },
+    });
+    expect(first.statusCode).toBe(201);
+    const entryId = first.json().data.id;
+
+    // Replay with lowercase UUID dedupes cleanly
+    const replayLower = await app.inject({
+      method: 'POST',
+      url: '/api/v1/daily-entries',
+      payload: {
+        entry_date: '2026-12-26',
+        check_in_mode: 'quick',
+        base_revision: 0,
+        client_mutation_id: MUT_1.toLowerCase(),
+        mood_score: 7,
+      },
+    });
+    expect(replayLower.statusCode).toBe(200);
+    expect(replayLower.json().data.revision).toBe(1);
+
+    // Concurrent second first-writer with base_revision: 0 and different mutation id gets 409 + canonical
+    const concurrentFirst = await app.inject({
+      method: 'POST',
+      url: '/api/v1/daily-entries',
+      payload: {
+        entry_date: '2026-12-26',
+        check_in_mode: 'quick',
+        base_revision: 0,
+        client_mutation_id: MUT_2,
+        mood_score: 4,
+      },
+    });
+    expect(concurrentFirst.statusCode).toBe(409);
+    expect(concurrentFirst.json().error.canonical.revision).toBe(1);
+
+    // Submit with uppercase UUID and replay with lowercase UUID
+    const sub1 = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/daily-entries/${entryId}/submit`,
+      payload: { client_mutation_id: upperSubmitMut, base_revision: 1 },
+    });
+    expect(sub1.statusCode).toBe(200);
+    const submittedAt = sub1.json().data.submitted_at;
+    expect(submittedAt).toBeTruthy();
+
+    const subReplay = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/daily-entries/${entryId}/submit`,
+      payload: { client_mutation_id: SUBMIT_MUT.toLowerCase(), base_revision: 1 },
+    });
+    expect(subReplay.statusCode).toBe(200);
+
+    // Subsequent revision update preserves submitted_at and clears stale last_submit_mutation_id
+    const rev2 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/daily-entries',
+      payload: {
+        entry_date: '2026-12-26',
+        check_in_mode: 'quick',
+        base_revision: 1,
+        mood_score: 8,
+      },
+    });
+    expect(rev2.statusCode).toBe(201);
+    expect(rev2.json().data.revision).toBe(2);
+    expect(rev2.json().data.submitted_at).toBe(submittedAt);
+    expect(store.entries.get(entryId)?.last_submit_mutation_id).toBeNull();
+  });
+
+  it('supports AM sleep-only quick check-in followed by PM mood+anxiety omitting sleep via base_revision', async () => {
+    const app = await buildApp(PATIENT_A);
+
+    // AM: quick sleep-only (no mood_score)
+    const am = await app.inject({
+      method: 'POST',
+      url: '/api/v1/daily-entries',
+      payload: {
+        entry_date: '2026-12-26',
+        check_in_mode: 'quick',
+        base_revision: 0,
+        sleep_hours: 7.5,
+        sleep_quality: 4,
+      },
+    });
+    expect(am.statusCode).toBe(201);
+    const amData = am.json().data;
+    expect(amData.revision).toBe(1);
+    expect(amData.mood_score).toBeNull();
+    expect(amData.sleep_hours).toBe(7.5);
+    expect(amData.sleep_quality).toBe(4);
+    expect(amData.core_complete).toBe(false);
+
+    // PM: quick mood + anxiety omitting sleep_hours/sleep_quality via base_revision: 1
+    const pm = await app.inject({
+      method: 'POST',
+      url: '/api/v1/daily-entries',
+      payload: {
+        entry_date: '2026-12-26',
+        check_in_mode: 'quick',
+        base_revision: 1,
+        mood_score: 7,
+        anxiety_score: 4,
+      },
+    });
+    expect(pm.statusCode).toBe(201);
+    const pmData = pm.json().data;
+    expect(pmData.id).toBe(amData.id);
+    expect(pmData.revision).toBe(2);
+    expect(pmData.mood_score).toBe(7);
+    expect(pmData.anxiety_score).toBe(4);
+    expect(pmData.sleep_hours).toBe(7.5);
+    expect(pmData.sleep_quality).toBe(4);
+    expect(pmData.core_complete).toBe(true);
   });
 });

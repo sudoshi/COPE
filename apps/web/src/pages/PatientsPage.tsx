@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Flame, Hourglass, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Flame, Hourglass, TrendingDown, UserPlus, Users } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuthStore } from '../stores/auth.js';
 import { Icon } from '../components/ui/Icon.js';
@@ -24,6 +24,15 @@ interface PendingInvite {
   resend_count: number;
 }
 
+interface ReliableChangeSummary {
+  status: 'not_on_track' | 'improved' | 'remission' | 'stable';
+  scale: string;
+  latest_score: number;
+  delta: number | null;
+  severe?: boolean;
+  completed_at: string;
+}
+
 interface CaseloadRow {
   patient_id: string;
   mrn: string;
@@ -37,6 +46,7 @@ interface CaseloadRow {
   unacknowledged_alert_count: number;
   highest_alert_severity: 'critical' | 'warning' | 'info' | null;
   last_checkin_at?: string | null;
+  reliable_change?: ReliableChangeSummary | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -60,9 +70,10 @@ function fmtDate(iso: string | null | undefined): string {
 }
 
 const RISK_ORDER: Record<string, number> = { critical: 0, high: 1, moderate: 2, low: 3 };
+const RCI_ORDER: Record<string, number> = { not_on_track: 0, stable: 1, improved: 2, remission: 3 };
 
-type FilterType = 'all' | 'crisis' | 'high' | 'not-logged' | 'streak';
-type SortType = 'risk' | 'mood' | 'streak' | 'last-checkin' | 'name';
+type FilterType = 'all' | 'crisis' | 'not-on-track' | 'high' | 'not-logged' | 'streak';
+type SortType = 'risk' | 'not-on-track' | 'mood' | 'streak' | 'last-checkin' | 'name';
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -97,6 +108,43 @@ function RiskBadge({ level }: { level: string | null }) {
 function StatusBadge({ status }: { status: string }) {
   const cls = `badge badge-${status}`;
   return <span className={cls}>{status}</span>;
+}
+
+function ReliableChangeBadge({ rci }: { rci: ReliableChangeSummary | null | undefined }) {
+  if (!rci) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
+  const deltaText =
+    rci.delta === null ? '' : rci.delta > 0 ? ` (+${rci.delta})` : ` (${rci.delta})`;
+  const palette: Record<ReliableChangeSummary['status'], { label: string; color: string; bg: string }> = {
+    not_on_track: { label: 'Not on track', color: 'var(--warning)', bg: 'var(--warning-bg)' },
+    improved: { label: 'Improved', color: 'var(--safe)', bg: 'rgba(104,211,145,0.12)' },
+    remission: { label: 'Remission', color: 'var(--safe)', bg: 'rgba(104,211,145,0.12)' },
+    stable: { label: 'No reliable change', color: 'var(--text-muted)', bg: 'rgba(255,255,255,0.06)' },
+  };
+  // Trend words must never make a severe score look reassuring.
+  const style = {
+    ...palette[rci.status],
+    ...(rci.severe ? { color: 'var(--warning)', bg: 'var(--warning-bg)' } : {}),
+    ...(rci.delta === null && rci.status === 'stable' ? { label: 'First score' } : {}),
+  };
+  return (
+    <span
+      title={`${rci.scale}: ${rci.latest_score}${deltaText}`}
+      style={{
+        background: style.bg,
+        color: style.color,
+        borderRadius: 'var(--r-xs)',
+        padding: '2px 8px',
+        fontSize: 'var(--text-xs)',
+        fontWeight: 600,
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {rci.severe ? 'Severe · ' : ''}{style.label} · {rci.scale} {rci.latest_score}{deltaText}
+    </span>
+  );
 }
 
 function AlertBadge({ count, severity }: { count: number; severity: string | null }) {
@@ -271,6 +319,7 @@ export function PatientsPage() {
 
   // Compute filter counts
   const crisisCount = rows.filter((r) => r.status === 'crisis').length;
+  const notOnTrackCount = rows.filter((r) => r.reliable_change?.status === 'not_on_track').length;
   const highCount = rows.filter((r) => r.risk_level === 'high').length;
   const notLoggedCount = rows.filter((r) => r.todays_submitted_at === null).length;
   const streakCount = rows.filter((r) => r.tracking_streak >= 7).length;
@@ -286,6 +335,7 @@ export function PatientsPage() {
       ) return false;
     }
     if (filter === 'crisis') return r.status === 'crisis';
+    if (filter === 'not-on-track') return r.reliable_change?.status === 'not_on_track';
     if (filter === 'high') return r.risk_level === 'high' || r.risk_level === 'critical';
     if (filter === 'not-logged') return r.todays_submitted_at === null;
     if (filter === 'streak') return r.tracking_streak >= 7;
@@ -294,6 +344,12 @@ export function PatientsPage() {
 
   // Apply sort
   const sorted = [...filtered].sort((a, b) => {
+    if (sort === 'not-on-track') {
+      const ra = a.reliable_change ? (RCI_ORDER[a.reliable_change.status] ?? 4) : 5;
+      const rb = b.reliable_change ? (RCI_ORDER[b.reliable_change.status] ?? 4) : 5;
+      if (ra !== rb) return ra - rb;
+      return (b.reliable_change?.delta ?? -999) - (a.reliable_change?.delta ?? -999);
+    }
     if (sort === 'risk') {
       const ra = RISK_ORDER[a.risk_level ?? 'low'] ?? 4;
       const rb = RISK_ORDER[b.risk_level ?? 'low'] ?? 4;
@@ -394,6 +450,16 @@ export function PatientsPage() {
             testId="filter-crisis"
           />
           <FilterChip
+            label={
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Icon icon={TrendingDown} size="sm" /> Not on track ({notOnTrackCount})
+              </span>
+            }
+            active={filter === 'not-on-track'}
+            onClick={() => setFilter(filter === 'not-on-track' ? 'all' : 'not-on-track')}
+            testId="filter-not-on-track"
+          />
+          <FilterChip
             label={`High risk (${highCount})`}
             active={filter === 'high'}
             onClick={() => setFilter(filter === 'high' ? 'all' : 'high')}
@@ -433,6 +499,7 @@ export function PatientsPage() {
             data-testid="patient-sort"
           >
             <option value="risk">Sort: Risk level</option>
+            <option value="not-on-track">Sort: Not on track first</option>
             <option value="mood">Sort: Mood (worst first)</option>
             <option value="streak">Sort: Streak</option>
             <option value="last-checkin">Sort: Last check-in</option>
@@ -509,6 +576,7 @@ export function PatientsPage() {
               <tr>
                 <th onClick={() => setSort('name')}>Patient {sort === 'name' ? '↕' : ''}</th>
                 <th onClick={() => setSort('risk')}>Risk {sort === 'risk' ? '↕' : ''}</th>
+                <th onClick={() => setSort('not-on-track')}>Trajectory {sort === 'not-on-track' ? '↕' : ''}</th>
                 <th>Status</th>
                 <th onClick={() => setSort('mood')}>Today's Mood {sort === 'mood' ? '↕' : ''}</th>
                 <th onClick={() => setSort('streak')}>Streak {sort === 'streak' ? '↕' : ''}</th>
@@ -536,6 +604,9 @@ export function PatientsPage() {
 
                   {/* Risk badge */}
                   <td><RiskBadge level={row.risk_level} /></td>
+
+                  {/* Reliable Change / Not-On-Track */}
+                  <td><ReliableChangeBadge rci={row.reliable_change} /></td>
 
                   {/* Status badge */}
                   <td><StatusBadge status={row.status} /></td>

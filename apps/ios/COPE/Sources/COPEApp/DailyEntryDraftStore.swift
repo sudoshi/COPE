@@ -10,7 +10,7 @@ actor DailyEntryDraftStore {
     static let shared = DailyEntryDraftStore()
 
     private let fileManager: FileManager
-    private let secureStore: EncryptedLocalFileStore
+    let secureStore: EncryptedLocalFileStore
     private let baseDirectory: URL?
 
     init(
@@ -54,7 +54,7 @@ actor DailyEntryDraftStore {
         try storageDirectory().appendingPathComponent("\(entryDate).json", isDirectory: false)
     }
 
-    private func storageDirectory() throws -> URL {
+    func storageDirectory() throws -> URL {
         let supportDirectory = try supportDirectory()
         let directory = supportDirectory
             .appendingPathComponent("COPE", isDirectory: true)
@@ -79,23 +79,43 @@ actor DailyEntryDraftStore {
     }
 }
 
-// One explicitly retried submission per account. Keep its original local day
-// across midnight and never replay a different user's legacy unscoped drafts.
+// One durable transaction per patient. Acknowledging the save and advancing
+// to submit is an atomic encrypted file replacement, even across relaunch.
+struct PendingCheckIn: Codable, Equatable {
+    var draft: DailyEntryDraft
+    var submitID = UUID()
+    var savedID: String?
+    var savedRevision: Int?
+    var needsReview = false
+}
+
 extension DailyEntryDraftStore {
     private func pendingURL(_ account: UUID) throws -> URL {
         try storageDirectory().appendingPathComponent("pending-\(account.uuidString).json")
     }
 
+    func transaction(for account: UUID) throws -> PendingCheckIn? {
+        let url = try pendingURL(account)
+        do {
+            return try secureStore.load(PendingCheckIn.self, from: url, allowPlaintextMigration: false)
+        } catch is DecodingError {
+            // Legacy encrypted drafts have no idempotency keys. Ask before sending.
+            let old = try secureStore.load(DailyEntryDraft.self, from: url, allowPlaintextMigration: false)
+            return old.map { PendingCheckIn(draft: $0, needsReview: true) }
+        }
+    }
+
+    func write(_ record: PendingCheckIn?, for account: UUID) throws {
+        let url = try pendingURL(account)
+        if let record { try secureStore.save(record, to: url) }
+        else { try secureStore.deleteFile(at: url) }
+    }
+
     func pending(for account: UUID) throws -> DailyEntryDraft? {
-        try secureStore.load(DailyEntryDraft.self, from: pendingURL(account), allowPlaintextMigration: false)
+        try transaction(for: account)?.draft
     }
 
     func setPending(_ draft: DailyEntryDraft?, for account: UUID) throws {
-        let url = try pendingURL(account)
-        if let draft {
-            try secureStore.save(draft, to: url)
-        } else {
-            try secureStore.deleteFile(at: url)
-        }
+        try write(draft.map { PendingCheckIn(draft: $0, needsReview: true) }, for: account)
     }
 }

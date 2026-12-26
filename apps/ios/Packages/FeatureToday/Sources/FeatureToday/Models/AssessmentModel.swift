@@ -24,6 +24,7 @@ public struct AssessmentModel: Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension AssessmentModel {
     static let phq9 = AssessmentModel(
         scaleName: "Mood check-in",
@@ -49,28 +50,61 @@ public extension AssessmentModel {
         priorComparison: "Compared to 14 two weeks ago — you're trending toward milder symptoms."
     )
 }
+#endif
 
-/// The data a completed check-in emits for persistence (the app maps this to the
-/// daily-entry API + outbox).
+public enum CheckInMode: String, Codable, Sendable {
+    case heavyDay = "heavy_day"
+    case quick, full
+}
+
+/// Nil means unanswered. In particular, a Heavy Day is a real entry without
+/// implying a mood, a sleep duration, or a negative safety response.
 public struct CheckInResult: Sendable, Equatable {
-    public var mood: Int
+    public var mood: Int?
     public var feelings: [String]
-    public var sleepHours: Double
+    public var sleepHours: Double?
     public var sleepQuality: Int?
-    public var energy: Int
+    public var energy: Int?
     public var anhedonia: Int?
-    public var anxiety: Int
+    public var anxiety: Int?
     public var bodyRegions: [String]
-    public var bodyAllOver: Bool
+    public var bodyAllOver: Bool?
     public var mania: Int?
     public var triggers: [String]
     public var suicidalIdeation: Int?
     public var note: String
+    public var mode: CheckInMode
+    public var sleepLatencyMinutes: Int?
+    public var racingThoughts: Bool?
+    public var decreasedSleepNeed: Bool?
+    public var triggerSeverities: [String: Int]
 
-    public init(mood: Int, feelings: [String], sleepHours: Double, sleepQuality: Int?, energy: Int, anhedonia: Int?, anxiety: Int, bodyRegions: [String], bodyAllOver: Bool, mania: Int?, triggers: [String], suicidalIdeation: Int?, note: String) {
-        self.mood = mood; self.feelings = feelings; self.sleepHours = sleepHours; self.sleepQuality = sleepQuality
-        self.energy = energy; self.anhedonia = anhedonia; self.anxiety = anxiety
-        self.bodyRegions = bodyRegions; self.bodyAllOver = bodyAllOver; self.mania = mania
-        self.triggers = triggers; self.suicidalIdeation = suicidalIdeation; self.note = note
+    public init(
+        mood: Int? = nil, feelings: [String] = [], sleepHours: Double? = nil,
+        sleepQuality: Int? = nil, energy: Int? = nil, anhedonia: Int? = nil,
+        anxiety: Int? = nil, bodyRegions: [String] = [], bodyAllOver: Bool? = nil,
+        mania: Int? = nil, triggers: [String] = [], suicidalIdeation: Int? = nil,
+        note: String = "", mode: CheckInMode = .quick, sleepLatencyMinutes: Int? = nil,
+        racingThoughts: Bool? = nil, decreasedSleepNeed: Bool? = nil,
+        triggerSeverities: [String: Int] = [:]
+    ) {
+        self.mood = mood
+        self.feelings = feelings
+        self.sleepHours = sleepHours
+        self.sleepQuality = sleepQuality
+        self.energy = energy
+        self.anhedonia = anhedonia
+        self.anxiety = anxiety
+        self.bodyRegions = bodyRegions
+        self.bodyAllOver = bodyAllOver
+        self.mania = mania
+        self.triggers = triggers
+        self.suicidalIdeation = suicidalIdeation
+        self.note = note
+        self.mode = mode
+        self.sleepLatencyMinutes = sleepLatencyMinutes
+        self.racingThoughts = racingThoughts
+        self.decreasedSleepNeed = decreasedSleepNeed
+        self.triggerSeverities = triggerSeverities
     }
 }

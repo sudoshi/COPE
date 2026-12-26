@@ -10,6 +10,7 @@ import { useAlertSocket } from '../hooks/useAlertSocket.js';
 import { useAuthStore } from '../stores/auth.js';
 import { DrilldownModal } from '../components/DrilldownModal.js';
 import type { DrilldownConfig } from '../components/DrilldownModal.js';
+import { StickinessSummaryCard } from '../components/StickinessSummaryCard.js';
 import { Icon } from '../components/ui/Icon.js';
 import {
   BarChart3, Smile, SmilePlus, Meh, Frown, Moon, TrendingUp,
@@ -719,6 +720,9 @@ export function DashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Healthy Stickiness & Engagement (zero-PHI first-party org aggregates) */}
+      <StickinessSummaryCard token={token} />
 
       {/* Snapshot age footnote */}
       {snapshot && !snapshot.is_live && snapshot.snapshot_date && (

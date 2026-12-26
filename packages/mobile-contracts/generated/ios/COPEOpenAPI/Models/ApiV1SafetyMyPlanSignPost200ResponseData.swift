@@ -12,21 +12,62 @@ import AnyCodable
 
 public struct ApiV1SafetyMyPlanSignPost200ResponseData: Codable, JSONEncodable, Hashable {
 
+    public var planId: UUID?
+    public var updatedAt: Date?
     public var signedAt: Date
 
-    public init(signedAt: Date) {
+    public init(planId: UUID? = nil, updatedAt: Date? = nil, signedAt: Date) {
+        self.planId = planId
+        self.updatedAt = updatedAt
         self.signedAt = signedAt
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
+        case planId = "plan_id"
+        case updatedAt = "updated_at"
         case signedAt = "signed_at"
+    }
+
+    public var additionalProperties: [String: AnyCodable] = [:]
+
+    public subscript(key: String) -> AnyCodable? {
+        get {
+            if let value = additionalProperties[key] {
+                return value
+            }
+            return nil
+        }
+
+        set {
+            additionalProperties[key] = newValue
+        }
     }
 
     // Encodable protocol methods
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(planId, forKey: .planId)
+        try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
         try container.encode(signedAt, forKey: .signedAt)
+        var additionalPropertiesContainer = encoder.container(keyedBy: String.self)
+        try additionalPropertiesContainer.encodeMap(additionalProperties)
+    }
+
+    // Decodable protocol methods
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        planId = try container.decodeIfPresent(UUID.self, forKey: .planId)
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
+        signedAt = try container.decode(Date.self, forKey: .signedAt)
+        var nonAdditionalPropertyKeys = Set<String>()
+        nonAdditionalPropertyKeys.insert("plan_id")
+        nonAdditionalPropertyKeys.insert("updated_at")
+        nonAdditionalPropertyKeys.insert("signed_at")
+        let additionalPropertiesContainer = try decoder.container(keyedBy: String.self)
+        additionalProperties = try additionalPropertiesContainer.decodeMap(AnyCodable.self, excludedKeys: nonAdditionalPropertyKeys)
     }
 }
 

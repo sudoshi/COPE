@@ -82,6 +82,9 @@ const ws = vi.hoisted(() => ({
 }));
 vi.mock('../plugins/websocket.js', () => ws);
 
+const push = vi.hoisted(() => ({ dispatchPushToPatient: vi.fn(() => Promise.resolve({})) }));
+vi.mock('./push-delivery.js', () => push);
+
 import { deliverPatientMessage, findReplayedMessage } from './message-delivery.js';
 
 // ---------------------------------------------------------------------------
@@ -211,6 +214,17 @@ describe('deliverPatientMessage', () => {
       expect.objectContaining({ alertId: ALERT_ID, severity: 'critical', ruleKey: 'MSG-CRISIS' }),
     );
     expect(ws.publishMessageCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for a stalled push provider, and logs a failed push', async () => {
+    db.handlers.push({ match: /INSERT INTO messages/, result: (values) => [insertedRow(values)] });
+    push.dispatchPushToPatient.mockReturnValueOnce(new Promise(() => {})); // never settles
+    const result = await deliverPatientMessage({ ...baseOpts(), senderType: 'clinician' });
+    expect(result.replayed).toBe(false);
+
+    push.dispatchPushToPatient.mockRejectedValueOnce(new Error('provider down'));
+    await deliverPatientMessage({ ...baseOpts(), senderType: 'clinician' });
+    await vi.waitFor(() => expect(log.warn).toHaveBeenCalled());
   });
 
   it('never screens clinician-authored bodies for crisis language', async () => {

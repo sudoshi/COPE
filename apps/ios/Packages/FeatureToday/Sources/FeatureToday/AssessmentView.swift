@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import DesignSystem
 
@@ -163,3 +164,4 @@ public struct AssessmentView: View {
 }
 
 #Preview { AssessmentView() }
+#endif

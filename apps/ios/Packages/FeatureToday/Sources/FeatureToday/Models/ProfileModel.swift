@@ -19,6 +19,7 @@ public struct ProfileModel: Sendable, Equatable {
     public var avatarInitial: String { String(name.first ?? "·") }
 }
 
+#if DEBUG
 public extension ProfileModel {
     static let sample = ProfileModel(
         name: "Maya Thompson",
@@ -28,3 +29,4 @@ public extension ProfileModel {
         versionFooter: "COPE v1.1 · 988 Suicide & Crisis Lifeline built in"
     )
 }
+#endif

@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import DesignSystem
 
@@ -151,3 +152,4 @@ public struct PreVisitView: View {
 }
 
 #Preview { PreVisitView() }
+#endif

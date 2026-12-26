@@ -23,6 +23,7 @@ public struct JournalEntry: Identifiable, Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension JournalModel {
     static let sample = JournalModel(
         prompt: "What's one small thing that felt okay today?",
@@ -36,3 +37,4 @@ public extension JournalModel {
         ]
     )
 }
+#endif

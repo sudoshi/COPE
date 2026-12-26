@@ -30,6 +30,8 @@ import adminRoutes from './admin/index.js';
 import fhirRoutes from './fhir/index.js';
 import researchRoutes from './research/index.js';
 import searchRoutes from './search/index.js';
+import preVisitRoutes from './pre-visit/index.js';
+import stickinessMetricsRoutes from './metrics/stickiness.js';
 
 export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
   // Health check — no prefix, no auth
@@ -67,6 +69,9 @@ export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
       await api.register(researchRoutes, { prefix: '/research' });
       // Phase 5 — Global search
       await api.register(searchRoutes,   { prefix: '/search' });
+      // ACUM-COPE-DEV-002 — Pre-Visit Story & Zero-PHI Healthy Stickiness Metrics
+      await api.register(preVisitRoutes, { prefix: '/pre-visit' });
+      await api.register(stickinessMetricsRoutes, { prefix: '/metrics/stickiness' });
     },
     { prefix: API_PREFIX },
   );

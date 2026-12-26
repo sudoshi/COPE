@@ -107,6 +107,9 @@ const ws = vi.hoisted(() => ({
 vi.mock('../../plugins/websocket.js', () => ws);
 
 import messageRoutes from './index.js';
+import { PROMPT_TEMPLATES } from './structured-prompts.js';
+import { detectCrisisLanguage } from '../../services/crisis-language.js';
+import errorHandlerPlugin from '../../plugins/error-handler.js';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -183,8 +186,9 @@ function deliveredMessageRow(values: unknown[]) {
   };
 }
 
-async function makeApp(user: JwtPayload): Promise<FastifyInstance> {
+async function makeApp(user: JwtPayload, withErrorHandler = false): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
+  if (withErrorHandler) await app.register(errorHandlerPlugin);
   app.decorate('authenticate', async (request: FastifyRequest) => {
     (request as unknown as { user: JwtPayload }).user = user;
   });
@@ -258,6 +262,7 @@ describe('GET /messages', () => {
     const listCall = db.calls.find((c) => c.text.includes('CROSS JOIN LATERAL'))!;
     expect(listCall.text).toContain('JOIN care_team_members');
     expect(listCall.text).toContain('t.organisation_id = $?::UUID');
+    expect(listCall.text).toContain('p.first_name AS patient_first_name');
     await app.close();
   });
 });
@@ -631,5 +636,346 @@ describe('POST /messages/:threadId/read', () => {
     const upsert = db.calls.find((c) => c.text.includes('INSERT INTO message_read_receipts'))!;
     expect(upsert.text).toContain('ON CONFLICT (thread_id, reader_type, reader_id) DO UPDATE');
     await app.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Structured between-visit prompts (Wave 4.5)
+// ---------------------------------------------------------------------------
+
+describe('structured check-in prompts', () => {
+  const PROMPT_ID = '77777777-7777-4777-8777-777777777777';
+  const template = PROMPT_TEMPLATES[0]!;
+  const seal = (payload: unknown) => ({ v: 1, enc: `enc:${ORG_ID}:${JSON.stringify(payload)}` });
+  const promptPayload = { template_key: template.key, quick_replies: template.quick_replies };
+
+  function promptRow(overrides: Record<string, unknown> = {}) {
+    return {
+      id: PROMPT_ID, thread_id: THREAD_ID, sender_type: 'clinician', sender_id: CLINICIAN_ID,
+      message_type: 'checkin_prompt', body_encrypted: `enc:${ORG_ID}:${template.suggested_body}`,
+      structured_data: seal(promptPayload), client_message_id: null, supersedes_message_id: null,
+      crisis_language_detected: false, created_at: '2026-07-02T12:00:00Z', ...overrides,
+    };
+  }
+  /** Stored structured_data bind of the delivery-service INSERT. */
+  const insertCall = () => db.calls.find((c) => c.text.includes('INSERT INTO messages'));
+
+  function asClinician() {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
+      { match: /JOIN care_team_members/, result: () => [threadRow()] },
+      { match: /INSERT INTO messages/, result: (values) => [deliveredMessageRow(values)] },
+    );
+  }
+  function asPatient(prompts: unknown[] = [promptRow()]) {
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      { match: /message_type = 'checkin_prompt'/, result: () => prompts },
+      { match: /INSERT INTO messages/, result: (values) => [deliveredMessageRow(values)] },
+      { match: /INSERT INTO clinical_alerts/, result: () => [{ id: ALERT_ID }] },
+    );
+  }
+  async function post(user: JwtPayload, payload: Record<string, unknown>, url?: string) {
+    const app = await makeApp(user, true);
+    const res = await app.inject({
+      method: 'POST', url: url ?? `/messages/${THREAD_ID}/messages`, payload,
+    });
+    await app.close();
+    return res;
+  }
+  const reply = (body: string, extra: Record<string, unknown> = {}) => ({
+    body, message_type: 'checkin_response',
+    structured_data: { prompt_message_id: PROMPT_ID, quick_reply_id: 'side_effects', ...extra },
+  });
+
+  it('sends a clinician prompt with the template chips, sealed at rest', async () => {
+    asClinician();
+    const res = await post(clinicianUser, {
+      body: 'How is the new dose feeling this week?',
+      message_type: 'checkin_prompt',
+      structured_data: { template_key: template.key },
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.message).toMatchObject({
+      message_type: 'checkin_prompt', structured_data: promptPayload,
+    });
+    const stored = insertCall()!.values;
+    expect(stored[5]).toBe(`enc:${ORG_ID}:How is the new dose feeling this week?`);
+    const structured = JSON.parse(stored[6] as string);
+    expect(Object.keys(structured).sort()).toEqual(['enc', 'v']);
+    expect(structured).toEqual(seal(promptPayload));
+  });
+
+  it('can open a new thread with a prompt, still care-team-scoped', async () => {
+    const payload = {
+      subject: 'Checking in', patient_id: PATIENT_ID, body: 'How is it going?',
+      message_type: 'checkin_prompt', structured_data: { template_key: template.key },
+    };
+    const patient = {
+      match: /FROM patients WHERE id/,
+      result: () => [{ id: PATIENT_ID, organisation_id: ORG_ID }],
+    };
+    db.handlers.push(patient);
+    const outsider = await post(clinicianUser, payload, '/messages');
+    expect(outsider.statusCode).toBe(403);
+    expect(insertCall()).toBeUndefined();
+
+    db.handlers.push(
+      { match: /SELECT id FROM care_team_members/, result: () => [{ id: 'm' }] },
+      { match: /INSERT INTO message_threads/, result: () => [threadRow()] },
+      { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
+    );
+    const res = await post(clinicianUser, payload, '/messages');
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.message.structured_data).toEqual(promptPayload);
+    expect(res.json().data.thread.response_expectation_copy).toContain('988');
+    expect(JSON.parse(insertCall()!.values[5] as string)).toEqual(seal(promptPayload));
+  });
+
+  it('refuses a prompt from a patient and an answer from a clinician', async () => {
+    asPatient();
+    const prompt = await post(patientUser, {
+      body: 'x', message_type: 'checkin_prompt', structured_data: { template_key: template.key },
+    });
+    expect(prompt.statusCode).toBe(403);
+    db.handlers.length = 0;
+    asClinician();
+    const answer = await post(clinicianUser, reply('Feeling better'));
+    expect(answer.statusCode).toBe(403);
+    expect(insertCall()).toBeUndefined();
+  });
+
+  it('rejects unknown templates and malformed payloads', async () => {
+    asClinician();
+    const send = (structured_data: Record<string, unknown>) =>
+      post(clinicianUser, { body: 'x', message_type: 'checkin_prompt', structured_data });
+    const unknown = await send({ template_key: 'nope' });
+    expect(unknown.statusCode).toBe(422);
+    expect(unknown.json().error.code).toBe('UNKNOWN_PROMPT_TEMPLATE');
+    // Extra keys would otherwise be a way to park unencrypted text in the column.
+    expect((await send({ template_key: template.key, note: 'x' })).statusCode).toBe(422);
+    expect(insertCall()).toBeUndefined();
+  });
+
+  it('stores a quick reply with its note, linked to the prompt and sealed at rest', async () => {
+    asPatient();
+    const res = await post(patientUser, reply('Dry mouth mostly'));
+
+    expect(res.statusCode).toBe(201);
+    const { message, crisis_resources } = res.json().data;
+    expect(message.message_type).toBe('checkin_response');
+    expect(message.body).toBe('Noticing side effects\n\nDry mouth mostly');
+    expect(message.structured_data).toEqual({
+      prompt_message_id: PROMPT_ID, quick_reply_id: 'side_effects',
+      quick_reply_label: 'Noticing side effects',
+    });
+    expect(crisis_resources).toBeUndefined();
+
+    const stored = insertCall()!.values;
+    expect(stored[5]).toBe(`enc:${ORG_ID}:${message.body}`);
+    expect(Object.keys(JSON.parse(stored[6] as string)).sort()).toEqual(['enc', 'v']);
+    const lookup = db.calls.find((c) => c.text.includes("message_type = 'checkin_prompt'"))!;
+    expect(lookup.text).toContain('AND thread_id = $?::UUID');
+    expect(lookup.values).toEqual([PROMPT_ID, THREAD_ID]);
+  });
+
+  it('accepts a reply when the driver returns the stored prompt as a JSON string', async () => {
+    asPatient([promptRow({ structured_data: JSON.stringify(seal(promptPayload)) })]);
+    const res = await post(patientUser, reply('Noticing side effects'));
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.message.structured_data.quick_reply_id).toBe('side_effects');
+  });
+
+  it('does not repeat the label when there is no note', async () => {
+    asPatient();
+    const res = await post(patientUser, reply('Noticing side effects'));
+    expect(res.json().data.message.body).toBe('Noticing side effects');
+  });
+
+  it('rejects a reply to a prompt outside the thread or with an option not offered', async () => {
+    asPatient([]);
+    const missing = await post(patientUser, reply('x'));
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error.code).toBe('PROMPT_NOT_FOUND');
+    db.handlers.length = 0;
+    asPatient();
+    const bad = await post(patientUser, reply('x', { quick_reply_id: 'helping' }));
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().error.code).toBe('INVALID_QUICK_REPLY');
+    expect(insertCall()).toBeUndefined();
+  });
+
+  it('screens the note on a prompt reply for crisis language and still delivers it', async () => {
+    asPatient();
+    const res = await post(patientUser, reply('I want to hurt myself'));
+    expect(res.statusCode).toBe(201);
+    expect(res.json().data.message.crisis_language_detected).toBe(true);
+    const resources = JSON.stringify(res.json().data.crisis_resources);
+    expect(resources).toContain('988');
+    expect(resources).toContain('741741');
+    expect(ws.publishAlert).toHaveBeenCalledTimes(1);
+    const alert = db.calls.find((c) => c.text.includes('INSERT INTO clinical_alerts'))!;
+    expect(JSON.stringify(alert.values)).not.toContain('hurt myself');
+  });
+
+  it('replays an already delivered reply without inserting again', async () => {
+    const answered = { prompt_message_id: PROMPT_ID, quick_reply_id: 'side_effects' };
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      {
+        match: /AND client_message_id = \$\?::UUID LIMIT 1/,
+        result: () => [promptRow({
+          id: MESSAGE_ID, sender_type: 'patient', message_type: 'checkin_response',
+          structured_data: seal(answered), client_message_id: CLIENT_MSG_ID,
+        })],
+      },
+    );
+    const res = await post(patientUser, { ...reply('x'), client_message_id: CLIENT_MSG_ID });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.idempotent_replay).toBe(true);
+    expect(res.json().data.message.structured_data).toEqual(answered);
+    expect(insertCall()).toBeUndefined();
+  });
+
+  it('opens sealed data when reading a thread and leaves other messages alone', async () => {
+    const lookalike = { v: 1, enc: 'not-an-envelope' };
+    db.handlers.push(
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+      {
+        match: /ORDER BY created_at ASC/,
+        result: () => [promptRow(), promptRow({ message_type: 'text', structured_data: lookalike })],
+      },
+      { match: /SELECT COUNT/, result: () => [{ count: '2' }] },
+    );
+    const app = await makeApp(patientUser);
+    const res = await app.inject({ method: 'GET', url: `/messages/${THREAD_ID}` });
+    await app.close();
+    const { messages } = res.json().data;
+    expect(messages[0].structured_data).toEqual(promptPayload);
+    expect(messages[1].structured_data).toEqual(lookalike);
+  });
+
+  it('lists templates for clinicians only, and no chip trips the crisis screen', async () => {
+    const get = async (user: JwtPayload) => {
+      const app = await makeApp(user);
+      const res = await app.inject({ method: 'GET', url: '/messages/prompt-templates' });
+      await app.close();
+      return res;
+    };
+    expect((await get(patientUser)).statusCode).toBe(403);
+    expect((await get(clinicianUser)).json().data.items).toHaveLength(PROMPT_TEMPLATES.length);
+    for (const t of PROMPT_TEMPLATES) {
+      expect(new Set(t.quick_replies.map((q) => q.id)).size).toBe(t.quick_replies.length);
+      for (const q of t.quick_replies) expect(detectCrisisLanguage(q.label).detected).toBe(false);
+    }
+  });
+
+  it('refuses with 409 when a message id was already used for another patient', async () => {
+    db.handlers.push(
+      { match: /SELECT id, organisation_id FROM patients/, result: () => [{ id: PATIENT_ID, organisation_id: ORG_ID }] },
+      {
+        match: /LOWER\(client_message_id::text\)/,
+        result: () => [{ id: MESSAGE_ID, thread_id: THREAD_ID, body_encrypted: `enc:${ORG_ID}:x` }],
+      },
+      // FROM message_threads ... AND patient_id = <this patient> finds nothing
+    );
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/messages',
+      payload: { subject: 's', body: 'hello', client_message_id: CLIENT_MSG_ID },
+    });
+    await app.close();
+    expect(res.statusCode).toBe(409);
+    expect(db.calls.some((c) => /INSERT INTO message/.test(c.text))).toBe(false);
+  });
+
+  it('replays POST /messages thread creation idempotently on client_message_id', async () => {
+    const clientMsgId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    db.handlers.push(
+      { match: /SELECT id, organisation_id FROM patients/, result: () => [{ id: PATIENT_ID, organisation_id: ORG_ID }] },
+      {
+        match: /LOWER\(client_message_id::text\)/,
+        result: () => [
+          {
+            id: MESSAGE_ID,
+            thread_id: THREAD_ID,
+            sender_type: 'patient',
+            sender_id: PATIENT_ID,
+            message_type: 'text',
+            body_encrypted: `enc:${ORG_ID}:Hello team`,
+            structured_data: null,
+            client_message_id: clientMsgId,
+            supersedes_message_id: null,
+            crisis_language_detected: false,
+            acknowledged_at: null,
+            acknowledged_by: null,
+            created_at: '2026-12-26T09:00:00.000Z',
+          },
+        ],
+      },
+      { match: /FROM message_threads WHERE id/, result: () => [threadRow()] },
+    );
+
+    const app = await makeApp(patientUser);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/messages',
+      payload: { subject: 'Question for care team', body: 'Hello team', client_message_id: clientMsgId },
+    });
+    await app.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.idempotent_replay).toBe(true);
+    expect(res.json().data.thread.id).toBe(THREAD_ID);
+    expect(res.json().data.message.acknowledged_at).toBeNull();
+    expect(db.calls.some((c) => /INSERT INTO message_threads/.test(c.text))).toBe(false);
+  });
+
+  it('acknowledges a message explicitly for clinicians only and sets canonical acknowledged_at', async () => {
+    const patientApp = await makeApp(patientUser);
+    const denied = await patientApp.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages/${MESSAGE_ID}/acknowledge`,
+    });
+    await patientApp.close();
+    expect(denied.statusCode).toBe(403);
+
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'clinician' }] },
+      { match: /FROM message_threads t JOIN care_team_members/, result: () => [threadRow()] },
+      {
+        match: /UPDATE messages SET acknowledged_at/,
+        result: () => [
+          {
+            id: MESSAGE_ID,
+            thread_id: THREAD_ID,
+            sender_type: 'patient',
+            sender_id: PATIENT_ID,
+            message_type: 'text',
+            body_encrypted: `enc:${ORG_ID}:Checking in`,
+            structured_data: null,
+            client_message_id: null,
+            supersedes_message_id: null,
+            crisis_language_detected: false,
+            acknowledged_at: '2026-12-26T09:52:00.000Z',
+            acknowledged_by: CLINICIAN_ID,
+            created_at: '2026-12-26T09:00:00.000Z',
+          },
+        ],
+      },
+    );
+
+    const clinicianApp = await makeApp(clinicianUser);
+    const res = await clinicianApp.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages/${MESSAGE_ID}/acknowledge`,
+    });
+    await clinicianApp.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.message.acknowledged_at).toBe('2026-12-26T09:52:00.000Z');
+    expect(res.json().data.message.acknowledged_by).toBe(CLINICIAN_ID);
   });
 });

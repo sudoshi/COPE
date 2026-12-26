@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 import DesignSystem
 
@@ -104,3 +105,4 @@ public struct MedicationsView: View {
 }
 
 #Preview { MedicationsView() }
+#endif

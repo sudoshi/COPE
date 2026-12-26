@@ -256,7 +256,7 @@ export const createDailyEntryRouteSchema = {
       entry_date: isoDate,
       check_in_mode: { type: 'string', enum: ['heavy_day', 'quick', 'full'] },
       client_mutation_id: uuid,
-      base_revision: { type: ['integer', 'null'], minimum: 1 },
+      base_revision: { type: ['integer', 'null'], minimum: 0 },
       mood_score: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
       sleep_hours: { type: ['number', 'null'], minimum: 0, maximum: 24, multipleOf: 0.25 },
       sleep_quality: { type: ['integer', 'null'], minimum: 1, maximum: 10 },
@@ -945,12 +945,14 @@ export const createJournalEntryRouteSchema = {
         maxItems: 20,
         items: { type: 'string', minLength: 1, maxLength: 50 },
       },
+      create_only: { type: 'boolean' },
     },
   },
   response: {
     201: successResponse,
     400: errorResponse,
     401: errorResponse,
+    409: errorResponse,
   },
 } as const;
 
@@ -1346,8 +1348,16 @@ export const getMySafetyPlanRouteSchema = {
 
 export const signMySafetyPlanRouteSchema = {
   tags: ['safety'],
-  summary: 'Acknowledge authenticated patient safety plan',
+  summary: 'Acknowledge authenticated patient safety plan (revision-checked)',
   security: authHeader,
+  body: {
+    type: ['object', 'null'],
+    additionalProperties: false,
+    properties: {
+      plan_id: uuid,
+      updated_at: isoDateTime,
+    },
+  },
   response: {
     200: {
       type: 'object',
@@ -1358,8 +1368,10 @@ export const signMySafetyPlanRouteSchema = {
         data: {
           type: 'object',
           required: ['signed_at'],
-          additionalProperties: false,
+          additionalProperties: true,
           properties: {
+            plan_id: uuid,
+            updated_at: isoDateTime,
             signed_at: isoDateTime,
           },
         },
@@ -1367,6 +1379,7 @@ export const signMySafetyPlanRouteSchema = {
     },
     403: errorResponse,
     404: errorResponse,
+    409: errorResponse,
   },
 } as const;
 
@@ -1418,6 +1431,260 @@ export const registerPushTokenRouteSchema = {
   response: {
     200: successResponse,
     400: errorResponse,
+    403: errorResponse,
+  },
+} as const;
+
+export const getJournalEntryRouteSchema = {
+  tags: ['journal'],
+  summary: 'Get a single journal entry',
+  security: authHeader,
+  params: {
+    type: 'object',
+    required: ['id'],
+    additionalProperties: false,
+    properties: { id: uuid },
+  },
+  response: {
+    200: successResponse,
+    401: errorResponse,
+    404: errorResponse,
+  },
+} as const;
+
+export const updateJournalEntryRouteSchema = {
+  tags: ['journal'],
+  summary: 'Update a patient journal entry body or sharing state',
+  security: authHeader,
+  params: {
+    type: 'object',
+    required: ['id'],
+    additionalProperties: false,
+    properties: { id: uuid },
+  },
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      body: { type: 'string', minLength: 1, maxLength: 10000 },
+      is_shared_with_care_team: { type: 'boolean' },
+      expected_updated_at: isoDateTime,
+    },
+  },
+  response: {
+    200: successResponse,
+    400: errorResponse,
+    401: errorResponse,
+    404: errorResponse,
+    409: errorResponse,
+  },
+} as const;
+
+export const shareJournalEntryRouteSchema = {
+  tags: ['journal'],
+  summary: 'Toggle care-team sharing for a journal entry',
+  security: authHeader,
+  params: {
+    type: 'object',
+    required: ['id'],
+    additionalProperties: false,
+    properties: { id: uuid },
+  },
+  body: {
+    type: 'object',
+    required: ['shared'],
+    additionalProperties: false,
+    properties: {
+      shared: { type: 'boolean' },
+      expected_updated_at: isoDateTime,
+    },
+  },
+  response: {
+    200: successResponse,
+    400: errorResponse,
+    401: errorResponse,
+    404: errorResponse,
+    409: errorResponse,
+  },
+} as const;
+
+export const getPreVisitCurrentRouteSchema = {
+  tags: ['pre-visit'],
+  summary: 'Get patient 14-day Pre-Visit Story digest and editable agenda',
+  security: authHeader,
+  response: {
+    200: successResponse,
+    403: errorResponse,
+  },
+} as const;
+
+export const updatePreVisitAgendaRouteSchema = {
+  tags: ['pre-visit'],
+  summary: 'Update and optionally share the patient Pre-Visit Story agenda',
+  security: authHeader,
+  body: {
+    type: 'object',
+    required: ['items'],
+    additionalProperties: false,
+    properties: {
+      items: {
+        type: 'array',
+        maxItems: 20,
+        items: {
+          type: 'object',
+          required: ['id', 'text', 'included'],
+          additionalProperties: false,
+          properties: {
+            id: { type: 'string', minLength: 1, maxLength: 64 },
+            text: { type: 'string', minLength: 1, maxLength: 240 },
+            included: { type: 'boolean' },
+            source: { type: 'string', enum: ['auto', 'patient'] },
+          },
+        },
+      },
+      shared_with_care_team: { type: 'boolean' },
+      base_revision: { type: 'integer', minimum: 0 },
+    },
+  },
+  response: {
+    200: successResponse,
+    400: errorResponse,
+    403: errorResponse,
+    409: errorResponse,
+  },
+} as const;
+
+export const recordStickinessEventRouteSchema = {
+  tags: ['metrics'],
+  summary: 'Record a zero-PHI patient product stickiness event',
+  security: authHeader,
+  body: {
+    type: 'object',
+    required: ['event_type'],
+    // Keep additionalProperties: true in Fastify's AJV layer so unknown/PHI
+    // keys are not silently stripped before Zod's .strict() rejects them (422).
+    additionalProperties: true,
+    properties: {
+      event_type: {
+        type: 'string',
+        enum: [
+          'check_in_completed',
+          'heavy_day_completed',
+          'bad_day_returned',
+          'pre_visit_shared',
+          'micro_sanctuary_used',
+          'reminder_muted',
+          'reminder_auto_tapered',
+        ],
+      },
+      check_in_mode: { type: 'string', enum: ['heavy_day', 'quick', 'full'] },
+      duration_ms: { type: 'integer', minimum: 0, maximum: 600000 },
+    },
+  },
+  response: {
+    202: {
+      type: 'object',
+      required: ['success', 'data'],
+      additionalProperties: true,
+      properties: {
+        success: { type: 'boolean' },
+        data: {
+          type: 'object',
+          required: ['recorded'],
+          additionalProperties: false,
+          properties: {
+            recorded: { type: 'boolean' },
+          },
+        },
+      },
+    },
+    400: errorResponse,
+    403: errorResponse,
+    422: errorResponse,
+  },
+} as const;
+
+const passiveHealthSnapshotSchema = {
+  type: 'object',
+  required: ['snapshot_date', 'source'],
+  additionalProperties: false,
+  properties: {
+    snapshot_date: isoDate,
+    source: { type: 'string', enum: ['healthkit', 'health_connect', 'manual'] },
+    step_count: { type: ['integer', 'null'], minimum: 0 },
+    active_calories: { type: ['integer', 'null'], minimum: 0 },
+    resting_hr: { type: ['integer', 'null'], minimum: 20, maximum: 300 },
+    hrv_ms: { type: ['number', 'null'], minimum: 0 },
+    sleep_hours: { type: ['number', 'null'], minimum: 0, maximum: 24 },
+    sleep_deep_pct: { type: ['number', 'null'], minimum: 0, maximum: 100 },
+    sleep_rem_pct: { type: ['number', 'null'], minimum: 0, maximum: 100 },
+    o2_saturation: { type: ['number', 'null'], minimum: 50, maximum: 100 },
+  },
+} as const;
+
+export const syncHealthDataRouteSchema = {
+  tags: ['health-data'],
+  summary: 'Batch upsert opt-in passive health snapshots (HealthKit / Health Connect)',
+  security: authHeader,
+  body: {
+    type: 'object',
+    required: ['snapshots'],
+    additionalProperties: false,
+    properties: {
+      snapshots: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 60,
+        items: passiveHealthSnapshotSchema,
+      },
+    },
+  },
+  response: {
+    200: {
+      type: 'object',
+      required: ['success', 'data'],
+      additionalProperties: true,
+      properties: {
+        success: { type: 'boolean' },
+        data: {
+          type: 'object',
+          required: ['synced'],
+          additionalProperties: false,
+          properties: {
+            synced: { type: 'integer', minimum: 0 },
+          },
+        },
+      },
+    },
+    400: errorResponse,
+    403: errorResponse,
+  },
+} as const;
+
+export const getHealthDataMeRouteSchema = {
+  tags: ['health-data'],
+  summary: 'Get last 30 patient-local days of passive health snapshots',
+  security: authHeader,
+  response: {
+    200: {
+      type: 'object',
+      required: ['success', 'data'],
+      additionalProperties: true,
+      properties: {
+        success: { type: 'boolean' },
+        data: {
+          type: 'object',
+          required: ['snapshots'],
+          additionalProperties: false,
+          properties: {
+            snapshots: {
+              type: 'array',
+              items: passiveHealthSnapshotSchema,
+            },
+          },
+        },
+      },
+    },
     403: errorResponse,
   },
 } as const;

@@ -34,6 +34,7 @@ public struct Medication: Identifiable, Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension MedicationsModel {
     static let sample = MedicationsModel(
         summaryNote: "Keeping a steady rhythm helps your levels stay even.",
@@ -48,3 +49,4 @@ public extension MedicationsModel {
         ]
     )
 }
+#endif

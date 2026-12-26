@@ -89,8 +89,13 @@ export const config = {
   ollamaBaseUrl: optional('OLLAMA_BASE_URL', 'http://localhost:11434'),
   ollamaModel: optional('OLLAMA_MODEL', 'alibayram/medgemma:27b'),
 
-  // Notifications — Expo Push + Resend email
+  // Notifications — Native APNs (HTTP/2 .p8 token auth), Expo Push, + Resend email
   expoPushAccessToken: process.env['EXPO_PUSH_ACCESS_TOKEN'] ?? process.env['EXPO_ACCESS_TOKEN'] ?? '',
+  apnsKeyId: process.env['APNS_KEY_ID'] ?? '',
+  apnsTeamId: process.env['APNS_TEAM_ID'] ?? '',
+  apnsBundleId: optional('APNS_BUNDLE_ID', 'com.cope.mobile'),
+  apnsPrivateKey: (process.env['APNS_PRIVATE_KEY'] ?? '').replace(/\\n/g, '\n'),
+  apnsUseSandbox: optionalBool('APNS_USE_SANDBOX', (process.env['NODE_ENV'] ?? 'development') !== 'production'),
   resendApiKey: process.env['RESEND_API_KEY'] ?? '',
   emailFrom: optional('EMAIL_FROM', 'alerts@cope.app'),
   webAppUrl: optional('WEB_APP_URL', 'http://localhost:5173'),

@@ -78,6 +78,7 @@ interface PatientMeRow {
   last_checkin_at: string | null;
   timezone: string;
   onboarding_complete: boolean;
+  created_at?: string | Date | null;
   bipolar_pole_care_plan?: boolean | null;
   bipolar_pole_opt_in?: boolean | null;
   check_in_mode_default?: 'quick' | 'full' | null;
@@ -139,6 +140,7 @@ function formatPatientMeResponse(row: PatientMeRow) {
     last_checkin_at: row.last_checkin_at,
     timezone: row.timezone,
     onboarding_complete: row.onboarding_complete,
+    created_at: toRfc3339OrNull(row.created_at),
     tracking_profile: resolveTrackingProfile(row),
     role: 'patient' as const,
   };
@@ -187,7 +189,7 @@ export default async function patientMeRoutes(fastify: FastifyInstance): Promise
     const [patient] = await sql<PatientMeRow[]>`
       SELECT id, first_name, last_name, preferred_name, email, date_of_birth,
              status, risk_level, tracking_streak, longest_streak,
-             last_checkin_at, timezone, onboarding_complete,
+             last_checkin_at, timezone, onboarding_complete, created_at,
              bipolar_pole_care_plan, bipolar_pole_opt_in,
              check_in_mode_default, am_pm_split_enabled,
              reminders_paused_until, tracking_profile_revision
@@ -231,7 +233,7 @@ export default async function patientMeRoutes(fastify: FastifyInstance): Promise
     const [current] = await sql<PatientMeRow[]>`
       SELECT id, first_name, last_name, preferred_name, email, date_of_birth,
              status, risk_level, tracking_streak, longest_streak,
-             last_checkin_at, timezone, onboarding_complete,
+             last_checkin_at, timezone, onboarding_complete, created_at,
              bipolar_pole_care_plan, bipolar_pole_opt_in,
              check_in_mode_default, am_pm_split_enabled,
              reminders_paused_until, tracking_profile_revision
@@ -289,7 +291,7 @@ export default async function patientMeRoutes(fastify: FastifyInstance): Promise
         AND tracking_profile_revision = ${currentProfile.revision}
       RETURNING id, first_name, last_name, preferred_name, email, date_of_birth,
                 status, risk_level, tracking_streak, longest_streak,
-                last_checkin_at, timezone, onboarding_complete,
+                last_checkin_at, timezone, onboarding_complete, created_at,
                 bipolar_pole_care_plan, bipolar_pole_opt_in,
                 check_in_mode_default, am_pm_split_enabled,
                 reminders_paused_until, tracking_profile_revision
@@ -417,7 +419,7 @@ export default async function patientMeRoutes(fastify: FastifyInstance): Promise
     const [patient] = await sql<PatientMeRow[]>`
       SELECT id, first_name, last_name, preferred_name, email, date_of_birth,
              status, risk_level, tracking_streak, longest_streak,
-             last_checkin_at, timezone, onboarding_complete,
+             last_checkin_at, timezone, onboarding_complete, created_at,
              bipolar_pole_care_plan, bipolar_pole_opt_in,
              check_in_mode_default, am_pm_split_enabled,
              reminders_paused_until, tracking_profile_revision

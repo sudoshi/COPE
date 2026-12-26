@@ -26,6 +26,7 @@ let package = Package(
                 // Soothing full-screen welcome backgrounds (CC0/Unsplash via Lorem Picsum).
                 .copy("Resources/Backgrounds")
             ]
-        )
+        ),
+        .testTarget(name: "FeatureTodayTests", dependencies: ["FeatureToday"])
     ]
 )

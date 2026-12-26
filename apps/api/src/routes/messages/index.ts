@@ -6,6 +6,7 @@
 // POST   /api/v1/messages/:threadId/messages   — post a message to a thread
 // POST   /api/v1/messages/:threadId/read       — upsert read receipt
 // PATCH  /api/v1/messages/:threadId            — update thread status (clinician/admin)
+// GET    /api/v1/messages/prompt-templates     — structured check-in prompts (clinician/admin)
 //
 // Visibility is care-team-scoped, matching the OQ-009 journal-sharing model:
 // patients see their own threads; clinicians see threads for patients on their
@@ -51,6 +52,11 @@ import {
   selectMessageColumns,
   type MessageRow,
 } from '../../services/message-delivery.js';
+import {
+  PROMPT_TEMPLATES,
+  openStructuredData,
+  prepareStructuredMessage,
+} from './structured-prompts.js';
 
 // ---------------------------------------------------------------------------
 // Row shapes
@@ -71,6 +77,9 @@ interface ThreadRow {
 }
 
 interface ThreadListRow extends ThreadRow {
+  /** Shown to clinicians so a thread can never be mistaken for another patient's. */
+  patient_first_name: string;
+  patient_last_name: string;
   message_count: number;
   unread_count: number;
 }
@@ -95,7 +104,17 @@ function clampMessageType(senderType: 'patient' | 'clinician', requested: string
 /** Decrypts a message row at the service boundary and drops the ciphertext. */
 async function presentMessage(orgId: string, row: MessageRow) {
   const { body_encrypted, ...rest } = row;
-  return { ...rest, body: await decryptField(orgId, body_encrypted) };
+  const [body, structured_data] = await Promise.all([
+    decryptField(orgId, body_encrypted),
+    openStructuredData(orgId, row),
+  ]);
+  return {
+    ...rest,
+    acknowledged_at: row.acknowledged_at ?? null,
+    acknowledged_by: row.acknowledged_by ?? null,
+    structured_data,
+    body,
+  };
 }
 
 export default async function messageRoutes(fastify: FastifyInstance): Promise<void> {
@@ -211,9 +230,11 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
                t.created_by_id, t.response_expectation_hours, t.last_message_at, t.created_at,
                t.updated_at,
+               p.first_name AS patient_first_name, p.last_name AS patient_last_name,
                (SELECT COUNT(*)::INT FROM messages m WHERE m.thread_id = t.id) AS message_count,
                u.unread_count
         FROM message_threads t
+        JOIN patients p ON p.id = t.patient_id
         ${scopeJoin()}
         CROSS JOIN LATERAL (
           SELECT COUNT(*)::INT AS unread_count
@@ -267,6 +288,23 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
           has_next: offset + threads.length < total,
         },
       });
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // GET /messages/prompt-templates — structured check-in prompts for composers
+  // ---------------------------------------------------------------------------
+  fastify.get(
+    '/prompt-templates',
+    { ...auth, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      if (request.user.role === 'patient') {
+        return reply.status(403).send({
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'Only the care team can send check-in prompts' },
+        });
+      }
+      return reply.send({ success: true, data: { items: PROMPT_TEMPLATES } });
     },
   );
 
@@ -332,20 +370,97 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       const senderType = user.role === 'patient' ? 'patient' : 'clinician';
       // Never trust the client's message_type — clamp by sender role.
       const messageType = clampMessageType(senderType, input.message_type);
+      const normalizedClientMsgId = input.client_message_id?.toLowerCase() ?? null;
+
+      // Fast-path idempotent thread-create replay (also re-checked under xact lock below)
+      if (normalizedClientMsgId) {
+        const [replayedMsg] = await sql<MessageRow[]>`
+          SELECT ${selectMessageColumns()}
+          FROM messages
+          WHERE sender_id = ${user.sub}::UUID
+            AND LOWER(client_message_id::text) = ${normalizedClientMsgId}
+          LIMIT 1
+        `;
+        if (replayedMsg) {
+          const [replayedThread] = await sql<ThreadRow[]>`
+            SELECT id, organisation_id, patient_id, subject, status, created_by_type, created_by_id,
+                   response_expectation_hours, last_message_at, created_at, updated_at
+            FROM message_threads
+            WHERE id = ${replayedMsg.thread_id}::UUID
+              AND patient_id = ${patientId}::UUID
+            LIMIT 1
+          `;
+          if (replayedThread) {
+            return reply.status(200).send({
+              success: true,
+              data: {
+                thread: presentThread(replayedThread),
+                message: await presentMessage(orgId, replayedMsg),
+                idempotent_replay: true,
+              },
+            });
+          }
+        }
+      }
+
+      const structured = await prepareStructuredMessage({
+        orgId: orgId,
+        threadId: null,
+        senderType,
+        requestedType: input.message_type,
+        body: input.body,
+        structuredData: input.structured_data ?? null,
+      });
+      if (!structured.ok) {
+        return reply.status(structured.status).send({
+          success: false,
+          error: { code: structured.code, message: structured.message },
+        });
+      }
 
       // Crisis screen on the PLAINTEXT before encryption (patient-authored only)
       const crisis =
         senderType === 'patient'
-          ? detectCrisisLanguage(input.body)
+          ? detectCrisisLanguage(structured.body)
           : { detected: false, categories: [] };
 
-      const bodyEncrypted = await encryptField(orgId, input.body);
-      const structuredJson = input.structured_data ? JSON.stringify(input.structured_data) : null;
+      const bodyEncrypted = await encryptField(orgId, structured.body);
+      const structuredJson = structured.stored ? JSON.stringify(structured.stored) : null;
 
       const result = await sql.begin(async (trx) => {
         // postgres.js's TransactionSql type is Omit<Sql, ...>, which drops the
         // tagged-template call signatures — runtime shape is identical.
         const tx = trx as unknown as typeof sql;
+
+        // Serialize concurrent duplicate POST /messages for the same sender + client_message_id
+        if (normalizedClientMsgId) {
+          await tx`
+            SELECT pg_advisory_xact_lock(hashtextextended(${`${user.sub}:${normalizedClientMsgId}`}, 0))
+          `;
+          const [replayedMsg] = await tx<MessageRow[]>`
+            SELECT ${selectMessageColumns()}
+            FROM messages
+            WHERE sender_id = ${user.sub}::UUID
+              AND LOWER(client_message_id::text) = ${normalizedClientMsgId}
+            LIMIT 1
+          `;
+          if (replayedMsg) {
+            const [replayedThread] = await tx<ThreadRow[]>`
+              SELECT id, organisation_id, patient_id, subject, status, created_by_type, created_by_id,
+                     response_expectation_hours, last_message_at, created_at, updated_at
+              FROM message_threads
+              WHERE id = ${replayedMsg.thread_id}::UUID
+                AND patient_id = ${patientId}::UUID
+              LIMIT 1
+            `;
+            if (replayedThread) {
+              return { replayed: true as const, thread: replayedThread, message: replayedMsg, alertId: null };
+            }
+            // Same id, different patient: refuse rather than guess the recipient.
+            return { idReused: true as const };
+          }
+        }
+
         const [thread] = await tx<ThreadRow[]>`
           INSERT INTO message_threads (
             organisation_id, patient_id, subject, status,
@@ -367,7 +482,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
             body_encrypted, structured_data, client_message_id, crisis_language_detected
           ) VALUES (
             ${thread.id}::UUID, ${senderType}, ${user.sub}::UUID, ${messageType},
-            ${bodyEncrypted}, ${structuredJson}::JSONB, ${input.client_message_id ?? null},
+            ${bodyEncrypted}, ${structuredJson}::TEXT::JSONB, ${normalizedClientMsgId},
             ${crisis.detected}
           )
           RETURNING ${selectMessageColumns()}
@@ -378,8 +493,29 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
           ? await insertCrisisAlert(tx, patientId, orgId, message.id, crisis.categories)
           : null;
 
-        return { thread, message, alertId };
+        return { replayed: false as const, thread, message, alertId };
       });
+
+      if ('idReused' in result) {
+        return reply.status(409).send({
+          success: false,
+          error: {
+            code: 'CONFLICT',
+            message: 'This message id was already used in another conversation',
+          },
+        });
+      }
+
+      if (result.replayed) {
+        return reply.status(200).send({
+          success: true,
+          data: {
+            thread: presentThread(result.thread),
+            message: await presentMessage(orgId, result.message),
+            idempotent_replay: true,
+          },
+        });
+      }
 
       await publishMessageDelivered(fastify.log, {
         threadId: result.thread.id,
@@ -397,7 +533,13 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         success: true,
         data: {
           thread: presentThread(result.thread),
-          message: { ...messageRest, body: input.body },
+          message: {
+            ...messageRest,
+            acknowledged_at: result.message.acknowledged_at ?? null,
+            acknowledged_by: result.message.acknowledged_by ?? null,
+            structured_data: structured.presented,
+            body: structured.body,
+          },
           // Guardrail: crisis resources surface immediately, delivery unaffected.
           ...(crisis.detected ? { crisis_resources: crisisResourcesPayload() } : {}),
         },
@@ -517,6 +659,21 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         });
       }
 
+      const structured = await prepareStructuredMessage({
+        orgId: thread.organisation_id,
+        threadId,
+        senderType,
+        requestedType: input.message_type,
+        body: input.body,
+        structuredData: input.structured_data ?? null,
+      });
+      if (!structured.ok) {
+        return reply.status(structured.status).send({
+          success: false,
+          error: { code: structured.code, message: structured.message },
+        });
+      }
+
       // Shared delivery pipeline (services/message-delivery): crisis screen →
       // encrypt → idempotent INSERT → last_message_at → atomic crisis alert →
       // fire-and-forget WS publishes. Oversize bodies were already rejected by
@@ -527,10 +684,10 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         patientId: thread.patient_id,
         senderId: user.sub,
         senderType,
-        body: input.body,
+        body: structured.body,
         messageType,
         clientMessageId: input.client_message_id ?? null,
-        structuredData: input.structured_data ?? null,
+        structuredData: structured.stored,
         log: fastify.log,
       });
 
@@ -554,7 +711,11 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       return reply.status(201).send({
         success: true,
         data: {
-          message: { ...messageRest, body: input.body },
+          message: {
+            ...messageRest,
+            structured_data: structured.presented,
+            body: structured.body,
+          },
           // Guardrail: 988/741741 resources surface immediately on detection.
           ...(result.crisis.detected ? { crisis_resources: crisisResourcesPayload() } : {}),
         },
@@ -611,6 +772,62 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       await request.auditMutation('update', thread.patient_id, 'message_read_receipts', threadId);
 
       return reply.send({ success: true, data: receipt });
+    },
+  );
+
+  // ---------------------------------------------------------------------------
+  // POST /messages/:threadId/messages/:messageId/acknowledge
+  // Explicit clinician acknowledgement (canonical acknowledged_at; NEVER inferred
+  // from read receipts). Clinician/admin on care team only.
+  // ---------------------------------------------------------------------------
+  fastify.post(
+    '/:threadId/messages/:messageId/acknowledge',
+    { ...auth, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const { threadId, messageId } = z
+        .object({ threadId: UuidSchema, messageId: UuidSchema })
+        .parse(request.params);
+      const user = request.user;
+
+      if (user.role === 'patient') {
+        return reply.status(403).send({
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'Only the care team can acknowledge messages' },
+        });
+      }
+
+      const thread = await fetchThreadScoped(user, threadId);
+      if (!thread) {
+        return reply.status(404).send({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Thread not found' },
+        });
+      }
+
+      const [updated] = await sql<MessageRow[]>`
+        UPDATE messages
+        SET acknowledged_at = COALESCE(acknowledged_at, NOW()),
+            acknowledged_by = COALESCE(acknowledged_by, ${user.sub}::UUID)
+        WHERE id = ${messageId}::UUID
+          AND thread_id = ${threadId}::UUID
+        RETURNING ${selectMessageColumns()}
+      `;
+
+      if (!updated) {
+        return reply.status(404).send({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Message not found in this thread' },
+        });
+      }
+
+      await request.auditMutation('acknowledge', thread.patient_id, 'messages', messageId);
+
+      return reply.send({
+        success: true,
+        data: {
+          message: await presentMessage(thread.organisation_id, updated),
+        },
+      });
     },
   );
 

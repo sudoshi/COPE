@@ -4,6 +4,7 @@ import SwiftPieces
 
 struct OnboardingIntakeView: View {
     var checkInOnly = false
+    @State private var preferences = false
     @EnvironmentObject private var session: SessionViewModel
     @State private var isDictating = false
     @State private var primaryConcern = ""
@@ -43,10 +44,17 @@ struct OnboardingIntakeView: View {
                     }
                     messageSection
                     submitButton
+                    if checkInOnly {
+                        Text("Quick check-in is ready to use. You can change your preferences any time in You.")
+                        Button("Optional check-in preferences") { preferences = true }
+                            .accessibilityIdentifier("intake.preferences")
+                            .disabled(isDictating || session.isLoading)
+                    }
                 }
                 .padding(24)
                 .frame(maxWidth: 640, alignment: .leading)
             }
+            .sheet(isPresented: $preferences) { TrackingSettings() }
             .background(CopeColor.background)
             .task {
                 if !checkInOnly { await loadCataloguesIfNeeded() }
@@ -73,7 +81,7 @@ struct OnboardingIntakeView: View {
                 .foregroundStyle(CopeColor.text)
 
             if checkInOnly {
-                Text("Use a fictional concern, such as improving sleep. Nobody monitors this beta.")
+                Text("Your check-ins will summarize mood and sleep for your next visit. Use a fictional goal. Nobody monitors this beta.")
                     .foregroundStyle(CopeColor.text)
             }
             Text(session.profile?.displayName ?? "Patient profile")

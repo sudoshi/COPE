@@ -31,6 +31,10 @@ const SubmitBodySchema = z.object({
   base_revision: z.number().int().min(1).nullable().optional(),
 }).strict().nullable().optional();
 
+function normalizeUuid(value: string | null | undefined): string | null {
+  return value ? value.trim().toLowerCase() : null;
+}
+
 const FALLBACK_TIMEZONE = 'America/New_York';
 
 /**
@@ -328,13 +332,21 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
 
     const txOutcome = await sql.begin(async (trx) => {
       const tx = trx as unknown as typeof sql;
-      // 1. Idempotency replay check (lost ACK protection)
-      if (body.client_mutation_id) {
+      const normalizedMutationId = normalizeUuid(body.client_mutation_id);
+
+      // 0. Serialize concurrent writers for the same (patient_id, entry_date)
+      //    so first-writer races and check-then-write races cannot interleave.
+      await tx`
+        SELECT pg_advisory_xact_lock(hashtextextended(${`${patientId}:${body.entry_date}`}, 0))
+      `;
+
+      // 1. Idempotency replay check (lost ACK protection, case-insensitive UUID)
+      if (normalizedMutationId) {
         const [replayed] = await tx<{ id: string }[]>`
           SELECT id
           FROM daily_entries
           WHERE patient_id = ${patientId}
-            AND last_client_mutation_id = ${body.client_mutation_id}
+            AND LOWER(last_client_mutation_id::text) = ${normalizedMutationId}
           LIMIT 1
         `;
         if (replayed) {
@@ -343,7 +355,7 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
         }
       }
 
-      // 2. Load existing row for (patient_id, entry_date) with lock
+      // 2. Load existing row for (patient_id, entry_date) with FOR UPDATE lock
       const [existing] = await tx<DailyEntryFullRow[]>`
         SELECT de.id, de.patient_id, de.entry_date, de.check_in_mode, de.revision,
                de.last_client_mutation_id, de.last_submit_mutation_id,
@@ -366,14 +378,20 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
         WHERE de.patient_id = ${patientId}
           AND de.entry_date = ${body.entry_date}
         LIMIT 1
+        FOR UPDATE OF de
       `;
 
       const currentRevision = existing?.revision ?? 0;
 
-      // 3. Optimistic concurrency guard
-      if (existing && body.base_revision != null && body.base_revision !== currentRevision) {
-        const canonical = await fetchCanonicalDailyEntry(tx, patientId, existing.id);
-        return { kind: 'conflict' as const, canonical: canonical! };
+      // 3. Optimistic concurrency guard:
+      //    - base_revision = 0 asserts create-only (rejects concurrent first writer with 409)
+      //    - base_revision > 0 must match currentRevision (409 + canonical on mismatch)
+      if (body.base_revision != null && body.base_revision !== currentRevision) {
+        if (existing) {
+          const canonical = await fetchCanonicalDailyEntry(tx, patientId, existing.id);
+          return { kind: 'conflict' as const, canonical: canonical! };
+        }
+        return { kind: 'conflict' as const, canonical: null };
       }
 
       // Helper: omit preserves existing, explicit null/value overwrites
@@ -416,7 +434,7 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
       // Heavy Day does NOT fabricate mood or mark core_complete=true unless core scores exist
       const nextCoreComplete = nextMode === 'heavy_day' ? nextMood !== null : nextMood !== null;
       const nextRevision = existing ? currentRevision + 1 : 1;
-      const nextMutationId = body.client_mutation_id ?? existing?.last_client_mutation_id ?? null;
+      const nextMutationId = normalizedMutationId ?? existing?.last_client_mutation_id ?? null;
 
       let entryId: string;
       if (!existing) {
@@ -449,6 +467,7 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
           SET check_in_mode           = ${nextMode},
               revision                = ${nextRevision},
               last_client_mutation_id = ${nextMutationId},
+              last_submit_mutation_id = NULL,
               mood                    = ${nextMood},
               notes                   = ${nextNotes},
               core_complete           = ${nextCoreComplete},
@@ -695,6 +714,8 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
 
     const txOutcome = await sql.begin(async (trx) => {
       const tx = trx as unknown as typeof sql;
+      const normalizedSubmitMutationId = normalizeUuid(submitBody?.client_mutation_id);
+
       const [existing] = await tx<{
         id: string;
         revision: number | null;
@@ -706,6 +727,7 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
         WHERE id = ${id}
           AND patient_id = ${patientId}
         LIMIT 1
+        FOR UPDATE
       `;
 
       if (!existing) {
@@ -714,10 +736,10 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
 
       const currentRevision = existing.revision ?? 1;
 
-      // Idempotent replay after lost ACK
+      // Idempotent replay after lost ACK (normalized lowercase UUID comparison)
       if (
-        submitBody?.client_mutation_id &&
-        existing.last_submit_mutation_id === submitBody.client_mutation_id
+        normalizedSubmitMutationId &&
+        normalizeUuid(existing.last_submit_mutation_id) === normalizedSubmitMutationId
       ) {
         const canonical = await fetchCanonicalDailyEntry(tx, patientId, existing.id);
         return { kind: 'ok' as const, canonical: canonical! };
@@ -732,7 +754,7 @@ export default async function dailyEntryRoutes(fastify: FastifyInstance): Promis
         UPDATE daily_entries
         SET submitted_at            = COALESCE(submitted_at, NOW()),
             last_saved_at           = NOW(),
-            last_submit_mutation_id = COALESCE(${submitBody?.client_mutation_id ?? null}, last_submit_mutation_id)
+            last_submit_mutation_id = COALESCE(${normalizedSubmitMutationId}, last_submit_mutation_id)
         WHERE id = ${id}
           AND patient_id = ${patientId}
       `;

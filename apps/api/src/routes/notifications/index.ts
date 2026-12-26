@@ -8,51 +8,17 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
-import { config } from '../../config.js';
 import { ASSESSMENT_DISPLAY_COPY, ASSESSMENT_SCALE_VALUES, UuidSchema } from '@cope/shared';
+import { buildAssessmentRequestPushPayload } from '../../services/pushPayloadPolicy.js';
 import {
-  assertPhiSafePushPayload,
-  buildAssessmentRequestPushPayload,
-} from '../../services/pushPayloadPolicy.js';
+  classifyPushToken,
+  dispatchPushToPatient,
+} from '../../services/push-delivery.js';
 import {
   getNotificationPrefsRouteSchema,
   registerPushTokenRouteSchema,
   updateNotificationPrefsRouteSchema,
 } from '../mobile-openapi-schemas.js';
-
-const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-
-async function sendPatientPush(
-  pushToken: string,
-  title: string,
-  body: string,
-  data: Record<string, unknown> = {},
-): Promise<void> {
-  if (!config.expoPushAccessToken) {
-    console.warn(
-      '[notifications] EXPO_PUSH_ACCESS_TOKEN/EXPO_ACCESS_TOKEN not set — skipping push',
-    );
-    return;
-  }
-  await fetch(EXPO_PUSH_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.expoPushAccessToken}`,
-    },
-    body: JSON.stringify([
-      {
-        to: pushToken,
-        title,
-        body,
-        data,
-        sound: 'default',
-        priority: 'high',
-        channelId: 'assessments',
-      },
-    ]),
-  }).catch((err: unknown) => console.error('[notifications] Expo push error:', err));
-}
 
 const UpdatePrefsSchema = z.object({
   daily_reminder_enabled: z.boolean().optional(),
@@ -81,11 +47,24 @@ type PatientNotificationPrefsRow = {
   updated_at: string;
 };
 
+async function syncPatientPushTokenRow(patientId: string, rawToken: string | null | undefined): Promise<void> {
+  if (!rawToken) return;
+  const classified = classifyPushToken(rawToken);
+  if (classified.platform !== 'apns' && classified.platform !== 'expo') return;
+  await sql`
+    INSERT INTO patient_push_tokens (patient_id, platform, token, last_seen_at)
+    VALUES (${patientId}::UUID, ${classified.platform}, ${classified.token}, NOW())
+    ON CONFLICT (patient_id, platform, token) DO UPDATE
+      SET last_seen_at = NOW()
+  `;
+}
+
 async function upsertPatientNotificationPrefs(
   patientId: string,
   body: UpdatePrefs,
 ): Promise<PatientNotificationPrefsRow> {
   const tokenUpdatedAt = body.push_token != null ? new Date() : null;
+  await syncPatientPushTokenRow(patientId, body.push_token);
 
   // Use UPDATE … WHERE + INSERT fallback pattern to avoid complex UPSERT
   const [existing] = await sql<{ id: string }[]>`
@@ -242,14 +221,10 @@ export default async function notificationRoutes(fastify: FastifyInstance): Prom
           });
       }
 
-      // Fetch patient push token. The push body remains generic and PHI-safe.
-      const [prefs] = await sql<{ push_token: string | null }[]>`
-      SELECT push_token FROM patient_notification_preferences
-      WHERE patient_id = ${body.patient_id} LIMIT 1
-    `;
+      const push = buildAssessmentRequestPushPayload();
+      const dispatch = await dispatchPushToPatient(body.patient_id, push);
 
-      const pushToken = prefs?.push_token;
-      if (!pushToken) {
+      if (!dispatch.hadTokens) {
         return reply.status(422).send({
           success: false,
           error: {
@@ -259,15 +234,12 @@ export default async function notificationRoutes(fastify: FastifyInstance): Prom
         });
       }
 
-      const push = buildAssessmentRequestPushPayload();
-      assertPhiSafePushPayload(push);
-      await sendPatientPush(pushToken, push.title, push.body, push.data);
-
       const display = ASSESSMENT_DISPLAY_COPY[body.scale];
       return reply.status(200).send({
         success: true,
         data: {
-          sent: true,
+          sent: dispatch.delivered,
+          suppressed_reason: dispatch.suppressedReason,
           scale: body.scale,
           patient_title: display.patientTitle,
           clinician_label: display.clinicianLabel,

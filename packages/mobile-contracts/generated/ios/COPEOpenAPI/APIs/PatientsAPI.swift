@@ -13,6 +13,204 @@ import AnyCodable
 open class PatientsAPI {
 
     /**
+     List redacted audit access history for the authenticated patient
+     
+     - parameter page: (query)  (optional, default to 1)
+     - parameter limit: (query)  (optional, default to 20)
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1PatientsMeAccessLogGet(page: Int? = nil, limit: Int? = nil) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1PatientsMeAccessLogGetWithRequestBuilder(page: page, limit: limit).execute().body
+    }
+
+    /**
+     List redacted audit access history for the authenticated patient
+     - GET /api/v1/patients/me/access-log
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - parameter page: (query)  (optional, default to 1)
+     - parameter limit: (query)  (optional, default to 20)
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1PatientsMeAccessLogGetWithRequestBuilder(page: Int? = nil, limit: Int? = nil) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        let localVariablePath = "/api/v1/patients/me/access-log"
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters: [String: Any]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "page": (wrappedValue: page?.encodeToJSON(), isExplode: true),
+            "limit": (wrappedValue: limit?.encodeToJSON(), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
+     Get current account deletion request status for the authenticated patient
+     
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1PatientsMeDeleteRequestGet() async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1PatientsMeDeleteRequestGetWithRequestBuilder().execute().body
+    }
+
+    /**
+     Get current account deletion request status for the authenticated patient
+     - GET /api/v1/patients/me/delete-request
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1PatientsMeDeleteRequestGetWithRequestBuilder() -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        let localVariablePath = "/api/v1/patients/me/delete-request"
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters: [String: Any]? = nil
+
+        let localVariableUrlComponents = URLComponents(string: localVariableURLString)
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
+     Initiate in-app account deletion and token purge (App Store 5.1.1)
+     
+     - parameter apiV1PatientsMeDeleteRequestPostRequest: (body)  
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1PatientsMeDeleteRequestPost(apiV1PatientsMeDeleteRequestPostRequest: ApiV1PatientsMeDeleteRequestPostRequest) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1PatientsMeDeleteRequestPostWithRequestBuilder(apiV1PatientsMeDeleteRequestPostRequest: apiV1PatientsMeDeleteRequestPostRequest).execute().body
+    }
+
+    /**
+     Initiate in-app account deletion and token purge (App Store 5.1.1)
+     - POST /api/v1/patients/me/delete-request
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - parameter apiV1PatientsMeDeleteRequestPostRequest: (body)  
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1PatientsMeDeleteRequestPostWithRequestBuilder(apiV1PatientsMeDeleteRequestPostRequest: ApiV1PatientsMeDeleteRequestPostRequest) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        let localVariablePath = "/api/v1/patients/me/delete-request"
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters = JSONEncodingHelper.encodingParameters(forEncodableObject: apiV1PatientsMeDeleteRequestPostRequest)
+
+        let localVariableUrlComponents = URLComponents(string: localVariableURLString)
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            "Content-Type": "application/json",
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "POST", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
+     List patient data export requests and statuses
+     
+     - parameter page: (query)  (optional, default to 1)
+     - parameter limit: (query)  (optional, default to 20)
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1PatientsMeExportGet(page: Int? = nil, limit: Int? = nil) async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1PatientsMeExportGetWithRequestBuilder(page: page, limit: limit).execute().body
+    }
+
+    /**
+     List patient data export requests and statuses
+     - GET /api/v1/patients/me/export
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - parameter page: (query)  (optional, default to 1)
+     - parameter limit: (query)  (optional, default to 20)
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1PatientsMeExportGetWithRequestBuilder(page: Int? = nil, limit: Int? = nil) -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        let localVariablePath = "/api/v1/patients/me/export"
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters: [String: Any]? = nil
+
+        var localVariableUrlComponents = URLComponents(string: localVariableURLString)
+        localVariableUrlComponents?.queryItems = APIHelper.mapValuesToQueryItems([
+            "page": (wrappedValue: page?.encodeToJSON(), isExplode: true),
+            "limit": (wrappedValue: limit?.encodeToJSON(), isExplode: true),
+        ])
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "GET", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
+     Generate a redacted portable patient data export
+     
+     - returns: ApiV1PatientsMeGet200Response
+     */
+    @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+    open class func apiV1PatientsMeExportPost() async throws -> ApiV1PatientsMeGet200Response {
+        return try await apiV1PatientsMeExportPostWithRequestBuilder().execute().body
+    }
+
+    /**
+     Generate a redacted portable patient data export
+     - POST /api/v1/patients/me/export
+     - Bearer Token:
+       - type: http
+       - name: bearerAuth
+     - returns: RequestBuilder<ApiV1PatientsMeGet200Response> 
+     */
+    open class func apiV1PatientsMeExportPostWithRequestBuilder() -> RequestBuilder<ApiV1PatientsMeGet200Response> {
+        let localVariablePath = "/api/v1/patients/me/export"
+        let localVariableURLString = COPEOpenAPIAPI.basePath + localVariablePath
+        let localVariableParameters: [String: Any]? = nil
+
+        let localVariableUrlComponents = URLComponents(string: localVariableURLString)
+
+        let localVariableNillableHeaders: [String: Any?] = [
+            :
+        ]
+
+        let localVariableHeaderParameters = APIHelper.rejectNilHeaders(localVariableNillableHeaders)
+
+        let localVariableRequestBuilder: RequestBuilder<ApiV1PatientsMeGet200Response>.Type = COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+
+        return localVariableRequestBuilder.init(method: "POST", URLString: (localVariableUrlComponents?.string ?? localVariableURLString), parameters: localVariableParameters, headers: localVariableHeaderParameters, requiresAuthentication: true)
+    }
+
+    /**
      Get the authenticated patient profile
      
      - returns: ApiV1PatientsMeGet200Response
@@ -87,7 +285,7 @@ open class PatientsAPI {
     }
 
     /**
-     Update authenticated patient profile preferences
+     Update authenticated patient profile and tracking preferences
      
      - parameter apiV1PatientsMePatchRequest: (body)  
      - returns: ApiV1PatientsMeGet200Response
@@ -98,7 +296,7 @@ open class PatientsAPI {
     }
 
     /**
-     Update authenticated patient profile preferences
+     Update authenticated patient profile and tracking preferences
      - PATCH /api/v1/patients/me
      - Bearer Token:
        - type: http

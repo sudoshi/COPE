@@ -59,6 +59,7 @@ public struct TodayTask: Identifiable, Sendable, Equatable {
     }
 }
 
+#if DEBUG
 public extension TodayModel {
     static let sample = TodayModel(
         greeting: "Tuesday · Good morning",
@@ -81,3 +82,4 @@ public extension TodayModel {
         ]
     )
 }
+#endif
