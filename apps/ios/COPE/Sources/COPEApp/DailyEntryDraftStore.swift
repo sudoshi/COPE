@@ -78,3 +78,24 @@ actor DailyEntryDraftStore {
         )
     }
 }
+
+// One explicitly retried submission per account. Keep its original local day
+// across midnight and never replay a different user's legacy unscoped drafts.
+extension DailyEntryDraftStore {
+    private func pendingURL(_ account: UUID) throws -> URL {
+        try storageDirectory().appendingPathComponent("pending-\(account.uuidString).json")
+    }
+
+    func pending(for account: UUID) throws -> DailyEntryDraft? {
+        try secureStore.load(DailyEntryDraft.self, from: pendingURL(account), allowPlaintextMigration: false)
+    }
+
+    func setPending(_ draft: DailyEntryDraft?, for account: UUID) throws {
+        let url = try pendingURL(account)
+        if let draft {
+            try secureStore.save(draft, to: url)
+        } else {
+            try secureStore.deleteFile(at: url)
+        }
+    }
+}

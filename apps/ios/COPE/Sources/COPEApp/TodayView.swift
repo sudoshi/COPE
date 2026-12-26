@@ -1,4 +1,5 @@
 import SwiftUI
+import struct DesignSystem.DictationControl
 
 @MainActor
 final class TodayViewModel: ObservableObject {
@@ -408,6 +409,7 @@ final class TodayViewModel: ObservableObject {
 }
 
 struct TodayView: View {
+    @State private var isDictating = false
     @StateObject private var model: TodayViewModel
 
     init(apiClient: any DailyEntryAPIProviding) {
@@ -438,6 +440,7 @@ struct TodayView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .disabled(isDictating)
                 .accessibilityLabel("Refresh today")
             }
         }
@@ -533,6 +536,9 @@ struct TodayView: View {
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(CopeColor.border, lineWidth: 1)
                 )
+                .disabled(isDictating)
+            DictationControl(text: $model.notes, isActive: $isDictating, field: "daily notes")
+                .disabled(model.isSaving)
 
             HStack(spacing: 12) {
                 Button {
@@ -550,7 +556,7 @@ struct TodayView: View {
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(CopeColor.border, lineWidth: 1)
                 )
-                .disabled(model.isSaving)
+                .disabled(model.isSaving || isDictating)
 
                 Button {
                     Task { await model.submit() }
@@ -563,7 +569,7 @@ struct TodayView: View {
                 .foregroundStyle(.white)
                 .background(CopeColor.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                .disabled(model.isSaving)
+                .disabled(model.isSaving || isDictating)
             }
         }
         .padding(16)

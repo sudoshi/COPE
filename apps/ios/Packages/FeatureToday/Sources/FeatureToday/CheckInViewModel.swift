@@ -35,7 +35,7 @@ final class CheckInViewModel {
 
     // MARK: Flow
     var steps: [Step] {
-        Step.allCases.filter { $0 != .mania || isBipolar }
+        [.mood, .sleep, .anxiety, .safety, .reflection]
     }
     var currentStep: Step { steps[min(stepIndex, steps.count - 1)] }
     var isLastStep: Bool { stepIndex >= steps.count - 1 }
@@ -61,7 +61,7 @@ final class CheckInViewModel {
     var moodValue: Int { Int(mood.rounded()) }
     var energyValue: Int { Int(energy.rounded()) }
     var anxietyValue: Int { Int(anxiety.rounded()) }
-    var siElevated: Bool { (suicidalIdeation ?? 0) >= 2 }
+    var siElevated: Bool { (suicidalIdeation ?? 0) > 0 }
 
     /// The collected check-in, for the app to persist (daily-entry API + outbox).
     var result: CheckInResult {

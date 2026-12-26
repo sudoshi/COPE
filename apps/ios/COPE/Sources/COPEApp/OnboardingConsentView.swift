@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftPieces
 
 struct OnboardingConsentView: View {
     @EnvironmentObject private var session: SessionViewModel
@@ -44,21 +45,11 @@ struct OnboardingConsentView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Button {
+                    CopeCommitButton("Continue", isLoading: session.isLoading, isDisabled: !canContinue) {
                         Task {
                             await session.grantRequiredConsents(acceptedTypes: acceptedTypes)
                         }
-                    } label: {
-                        Label(session.isLoading ? "Saving Consent" : "Continue", systemImage: "checkmark.shield.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white)
-                    .background(canContinue && !session.isLoading ? CopeColor.primary : CopeColor.primaryDark)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .disabled(!canContinue || session.isLoading)
 
                     Button {
                         Task {

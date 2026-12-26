@@ -5,7 +5,7 @@ extension View {
     /// `action` shortly after the view appears so a full-screen cover can be
     /// opened (and screenshotted) with real injected data in the Simulator.
     @ViewBuilder
-    func debugAutoOpen(_ value: String, perform action: @escaping () -> Void) -> some View {
+    func debugAutoOpen(_ value: String, perform action: @escaping @MainActor @Sendable () -> Void) -> some View {
         #if DEBUG
         onAppear {
             guard ProcessInfo.processInfo.environment["COPE_OPEN"] == value else { return }

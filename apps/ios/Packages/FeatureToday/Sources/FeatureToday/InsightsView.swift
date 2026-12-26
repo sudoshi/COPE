@@ -1,6 +1,9 @@
 import SwiftUI
 import Charts
 import DesignSystem
+#if os(iOS)
+import SwiftPieces
+#endif
 
 /// Insights tab (build bible §6.7): a calm read of patterns. Demo data for now.
 public struct InsightsView: View {
@@ -19,6 +22,18 @@ public struct InsightsView: View {
     private var mood: [MoodPoint] {
         model.mood.enumerated().map { MoodPoint(day: $0.offset, value: $0.element) }
     }
+
+    #if os(iOS)
+    /// The model carries one value per day ending today.
+    private var moodPoints: [ScrubChart<FloatingPointFormatStyle<Double>>.Point] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        return mood.map { point in
+            let date = calendar.date(byAdding: .day, value: point.day - (mood.count - 1), to: today) ?? today
+            return .init(date: date, value: point.value)
+        }
+    }
+    #endif
 
     public var body: some View {
         ScrollView {
@@ -49,6 +64,11 @@ public struct InsightsView: View {
                 Spacer()
                 Text("Last 14 days").font(CopeFont.caption).foregroundStyle(CopeColor.ink3)
             }
+            #if os(iOS)
+            ScrubChart(series: [.init(label: "Mood", points: moodPoints)],
+                       format: .number.precision(.fractionLength(1)), style: .cope)
+                .frame(height: 210)
+            #else
             Chart(mood) { point in
                 AreaMark(x: .value("Day", point.day), y: .value("Mood", point.value))
                     .interpolationMethod(.catmullRom)
@@ -73,6 +93,7 @@ public struct InsightsView: View {
                 Text(model.moodStartLabel); Spacer(); Text(model.moodEndLabel)
             }
             .font(CopeFont.figtree(11)).foregroundStyle(CopeColor.ink3)
+            #endif
         }
         .copeCard(padding: 18, radius: CopeRadius.cardLarge)
     }
@@ -141,9 +162,14 @@ public struct InsightsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 Text("Weekly reflection").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
             }
+            #if os(iOS)
+            ExpandableText(model.aiReflection, lineLimit: 3, style: .cope)
+                .font(CopeFont.callout).foregroundStyle(CopeColor.ink2)
+            #else
             Text(model.aiReflection)
                 .font(CopeFont.callout).foregroundStyle(CopeColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
             Label("Generated privately, with your consent · not a diagnosis", systemImage: "lock.fill")
                 .font(CopeFont.figtree(11)).foregroundStyle(CopeColor.ink3)
         }

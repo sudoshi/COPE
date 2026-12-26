@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor
 final class SessionViewModel: ObservableObject {
+    @Published private(set) var restoreFailed = false
     @Published private(set) var isRestoring = true
     @Published private(set) var isAuthenticated = false
     @Published private(set) var isLoading = false
@@ -26,6 +27,7 @@ final class SessionViewModel: ObservableObject {
 
     func restoreSession() async {
         isRestoring = true
+        restoreFailed = false
         errorMessage = nil
 
         do {
@@ -42,8 +44,8 @@ final class SessionViewModel: ObservableObject {
                 grantedRequiredConsentTypes = []
             }
         } catch {
-            try? await apiClient.logout()
-            await wipeLocalPatientData()
+            // A network outage during restoration must not erase a pending check-in.
+            restoreFailed = true
             isAuthenticated = false
             profile = nil
             requiredConsentsSatisfied = nil
@@ -172,11 +174,17 @@ final class SessionViewModel: ObservableObject {
         selectedTriggerIDs: Set<UUID> = [],
         selectedStrategyIDs: Set<UUID> = [],
         dailyReminderEnabled: Bool = true,
-        medicationReminderEnabled: Bool = true
+        medicationReminderEnabled: Bool = true,
+        updateReminders: Bool = true
     ) async {
         let trimmedConcern = primaryConcern.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedConcern.isEmpty else {
             errorMessage = "Describe your primary concern before continuing."
+            return
+        }
+
+        guard trimmedConcern.utf16.count <= 500 else {
+            errorMessage = "Use at most 500 characters for the primary concern."
             return
         }
 
@@ -237,16 +245,18 @@ final class SessionViewModel: ObservableObject {
                 try await apiClient.addTrackedStrategy(id: id)
             }
 
-            _ = try await apiClient.updateNotificationPreferences(
-                NotificationPreferenceUpdate(
-                    dailyReminderEnabled: dailyReminderEnabled,
-                    dailyReminderTime: nil,
-                    medicationReminderEnabled: medicationReminderEnabled,
-                    streakNotifications: nil,
-                    appointmentReminders: nil,
-                    pushToken: nil
+            if updateReminders {
+                _ = try await apiClient.updateNotificationPreferences(
+                    NotificationPreferenceUpdate(
+                        dailyReminderEnabled: dailyReminderEnabled,
+                        dailyReminderTime: nil,
+                        medicationReminderEnabled: medicationReminderEnabled,
+                        streakNotifications: nil,
+                        appointmentReminders: nil,
+                        pushToken: nil
+                    )
                 )
-            )
+            }
 
             profile = try await apiClient.updateIntake(
                 PatientIntakeUpdate(
@@ -283,7 +293,7 @@ final class SessionViewModel: ObservableObject {
                 grantedTypes.contains($0)
             }
         } catch {
-            requiredConsentsSatisfied = false
+            requiredConsentsSatisfied = nil
             grantedRequiredConsentTypes = []
             errorMessage = Self.message(for: error)
         }
@@ -342,6 +352,10 @@ final class SessionViewModel: ObservableObject {
     }
 
     func signOut() async {
+        isRestoring = true
+        defer { isRestoring = false }
+        restoreFailed = false
+        pendingInviteToken = nil
         try? await apiClient.logout()
         await wipeLocalPatientData()
         isAuthenticated = false

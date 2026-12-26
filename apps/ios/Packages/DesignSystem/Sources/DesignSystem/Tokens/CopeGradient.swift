@@ -5,7 +5,8 @@ public enum CopeGradient {
     /// Primary CTA / hero / FAB gradient (≈150°, teal → tealDeep).
     public static var primary: LinearGradient {
         LinearGradient(
-            colors: [CopeColor.teal, CopeColor.tealDeep],
+            // White foreground labels need a dark fill in both appearances.
+            colors: [Color(hex: 0x20786C), Color(hex: 0x185A52)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -14,7 +15,7 @@ public enum CopeGradient {
     /// Crisis (988) gradient — warm clay, never an alarming red.
     public static var crisis: LinearGradient {
         LinearGradient(
-            colors: [CopeColor.clay, CopeColor.clayDeep],
+            colors: [Color(hex: 0xAD573A), Color(hex: 0x91472F)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )

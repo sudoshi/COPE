@@ -202,6 +202,24 @@ struct DailyEntryDraft: Codable, Equatable {
     let suicidalIdeation: Int?
     let notes: String?
 
+    /// The server persists sleep in quarter hours and measures text in UTF-16 code units.
+    /// Never silently round, truncate or reinterpret an answer during submission or replay.
+    func makeRequest() throws -> ApiV1DailyEntriesPostRequest {
+        guard (1...10).contains(moodScore),
+              anxietyScore.map({ (1...10).contains($0) }) ?? true,
+              stressScore.map({ (1...10).contains($0) }) ?? true,
+              suicidalIdeation.map({ (0...3).contains($0) }) ?? true,
+              sleepHours.map({ (0...24).contains($0) && $0.truncatingRemainder(dividingBy: 0.25) == 0 }) ?? true,
+              (notes?.utf16.count ?? 0) <= 1000 else {
+            throw APIClientError.invalidDailyEntry
+        }
+        return ApiV1DailyEntriesPostRequest(
+            entryDate: entryDate, moodScore: moodScore, sleepHours: sleepHours,
+            notes: notes, anxietyScore: anxietyScore, suicidalIdeation: suicidalIdeation,
+            stressScore: stressScore
+        )
+    }
+
     private enum CodingKeys: String, CodingKey {
         case entryDate = "entry_date"
         case moodScore = "mood_score"
@@ -813,12 +831,30 @@ actor APIClient {
         }
     }
 
+    // /today uses UTC. The server redirects /date/YYYY-MM-DD to the patient's
+    // entry detail, whose data object includes all DailyEntrySummary fields.
+    static func entryLookupPath(at now: Date, timeZone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = timeZone
+        let day = formatter.string(from: now)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return "/api/v1/daily-entries/" + (day == formatter.string(from: now) ? "today" : "date/\(day)")
+    }
+
     func todayDailyEntry() async throws -> DailyEntrySummary? {
+        let path = Self.entryLookupPath(at: Date(), timeZone: .current)
+        let url = configuration.apiBaseURL.absoluteString + path
         do {
-            let response = try await executeAuthorized {
-                try await DailyEntriesAPI.apiV1DailyEntriesTodayGet()
+            return try await executeAuthorized {
+                let builder: RequestBuilder<APIResponseDataEnvelope<DailyEntrySummary>>.Type =
+                    COPEOpenAPIAPI.requestBuilderFactory.getBuilder()
+                return try await builder.init(
+                    method: "GET", URLString: url, parameters: nil, requiresAuthentication: true
+                ).execute().body.data
             }
-            return try Self.decodeData(from: response, as: DailyEntrySummary.self)
         } catch {
             if isStatus(error, 404) {
                 return nil
@@ -828,21 +864,17 @@ actor APIClient {
     }
 
     func saveDailyEntry(_ draft: DailyEntryDraft) async throws -> DailyEntryWriteResult {
-        let request = ApiV1DailyEntriesPostRequest(
-            entryDate: draft.entryDate,
-            moodScore: draft.moodScore,
-            sleepHours: draft.sleepHours,
-            notes: draft.notes,
-            anxietyScore: draft.anxietyScore,
-            suicidalIdeation: draft.suicidalIdeation,
-            stressScore: draft.stressScore
-        )
+        let request = try draft.makeRequest()
 
         let response = try await executeAuthorized {
             try await DailyEntriesAPI.apiV1DailyEntriesPost(apiV1DailyEntriesPostRequest: request)
         }
 
-        return try Self.decodeData(from: response, as: DailyEntryWriteResult.self)
+        let saved = try Self.decodeData(from: response, as: DailyEntryWriteResult.self)
+        guard response.success, saved.entryDate == draft.entryDate, UUID(uuidString: saved.id) != nil else {
+            throw APIClientError.unconfirmedDailyEntry
+        }
+        return saved
     }
 
     func submitDailyEntry(id: String) async throws -> DailyEntrySubmitResult {
@@ -854,7 +886,12 @@ actor APIClient {
             try await DailyEntriesAPI.apiV1DailyEntriesIdSubmitPatch(id: uuid)
         }
 
-        return try Self.decodeData(from: response, as: DailyEntrySubmitResult.self)
+        let submitted = try Self.decodeData(from: response, as: DailyEntrySubmitResult.self)
+        guard response.success, UUID(uuidString: submitted.id) == uuid,
+              let timestamp = submitted.submittedAt, !timestamp.isEmpty else {
+            throw APIClientError.unconfirmedDailyEntry
+        }
+        return submitted
     }
 
     func pendingAssessments() async throws -> [PendingAssessment] {
@@ -1134,6 +1171,8 @@ enum APIClientError: Error, LocalizedError {
     case missingSession
     case patientRoleRequired
     case invalidIdentifier
+    case invalidDailyEntry
+    case unconfirmedDailyEntry
     case invalidAuthResponse
     case invalidURL
     case serverMessage(String)
@@ -1153,6 +1192,10 @@ enum APIClientError: Error, LocalizedError {
             return "The iOS app currently supports patient accounts only."
         case .invalidIdentifier:
             return "The selected record is no longer valid."
+        case .invalidDailyEntry:
+            return "Review your check-in answers and keep your note within 1,000 characters."
+        case .unconfirmedDailyEntry:
+            return "We could not confirm your check-in. Please retry."
         case .invalidAuthResponse:
             return "The authentication response could not be completed."
         case .invalidURL:

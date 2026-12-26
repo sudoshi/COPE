@@ -120,6 +120,62 @@ final class TodayViewModelTests: XCTestCase {
         XCTAssertNil(replayDraft)
     }
 
+    func testReleaseEndpointRequiresHTTPSAndRejectsLocalOrMalformedValues() {
+        for value in [nil, "", "$(COPE_API_BASE_URL)", "http://example.com", "https://localhost:3000",
+                      "https://127.0.0.1", "https://user@example.com", "https://example.com?key=test"] {
+            XCTAssertNil(AppConfiguration.endpoint(value, allowDevelopment: false))
+        }
+        XCTAssertEqual(AppConfiguration.endpoint("https://example.com/", allowDevelopment: false)?.absoluteString,
+                       "https://example.com")
+        XCTAssertNotNil(AppConfiguration.endpoint("http://127.0.0.1:38421", allowDevelopment: true))
+    }
+
+    func testDefaultPatientRoutingFailsClosed() {
+        XCTAssertEqual(PatientDestination.resolve(consents: nil, onboarded: true), .unavailable)
+        XCTAssertEqual(PatientDestination.resolve(consents: true, onboarded: nil), .unavailable)
+        XCTAssertEqual(PatientDestination.resolve(consents: false, onboarded: true), .consent)
+        XCTAssertEqual(PatientDestination.resolve(consents: true, onboarded: false), .intake)
+        XCTAssertEqual(PatientDestination.resolve(consents: true, onboarded: true), .home)
+    }
+
+    func testActiveCheckInRecoveryAndAccountIsolation() async throws {
+        let harness = try makeHarness()
+        let api = MockDailyEntryAPI()
+        let patient = PatientProfileSummary(id: UUID().uuidString, firstName: "Test", lastName: "Account",
+            preferredName: nil, email: nil, status: "active", riskLevel: "low", trackingStreak: 1,
+            longestStreak: 1, lastCheckinAt: nil, timezone: "UTC", onboardingComplete: true, role: "patient")
+        let original = PatientHomeStore(apiClient: api, patient: patient, drafts: harness.draftStore)
+        await original.load()
+        let answer = expectedDraft(notes: "Fictional").checkIn
+        await api.setSaveShouldFail(true)
+        do {
+            try await original.submitCheckIn(answer)
+            XCTFail("Failed saves must not report completion")
+        } catch {}
+        XCTAssertEqual(original.pending?.checkIn, answer)
+        let other = try await harness.draftStore.pending(for: UUID())
+        XCTAssertNil(other)
+        await api.setSaveShouldFail(false)
+        await api.setSubmitShouldFail(true)
+        do {
+            try await original.submitCheckIn(answer)
+            XCTFail("Failed submissions must not report completion")
+        } catch {}
+        let resumed = PatientHomeStore(apiClient: api, patient: patient, drafts: harness.draftStore)
+        await resumed.load()
+        XCTAssertEqual(resumed.pending?.checkIn, answer)
+        XCTAssertFalse(resumed.submitting)
+        await api.setSubmitShouldFail(false)
+        try await resumed.submitCheckIn(answer)
+        XCTAssertNil(resumed.pending)
+        let submitted = await api.submittedIDs()
+        XCTAssertEqual(submitted.count, 1)
+        let reopened = PatientHomeStore(apiClient: api, patient: patient, drafts: harness.draftStore)
+        await reopened.load()
+        XCTAssertNil(reopened.pending)
+        XCTAssertEqual(reopened.today.heroQuestion, "Check-in submitted")
+    }
+
     private struct Harness {
         let draftStore: DailyEntryDraftStore
         let outboxStore: LocalOutboxStore

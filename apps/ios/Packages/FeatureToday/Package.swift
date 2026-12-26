@@ -11,12 +11,17 @@ let package = Package(
         .library(name: "FeatureToday", targets: ["FeatureToday"])
     ],
     dependencies: [
-        .package(path: "../DesignSystem")
+        .package(path: "../DesignSystem"),
+        .package(path: "../SwiftPieces")
     ],
     targets: [
         .target(
             name: "FeatureToday",
-            dependencies: ["DesignSystem"],
+            dependencies: [
+                "DesignSystem",
+                // UIKit-backed, so the macOS verification build goes without it.
+                .product(name: "SwiftPieces", package: "SwiftPieces", condition: .when(platforms: [.iOS]))
+            ],
             resources: [
                 // Soothing full-screen welcome backgrounds (CC0/Unsplash via Lorem Picsum).
                 .copy("Resources/Backgrounds")

@@ -1,17 +1,13 @@
 import SwiftUI
 import FeatureToday
-
-private enum DemoLoginDefaults {
-    static let patientEmail = "alice@copedemo.com"
-    static let patientPassword = "Demo@Patient1!"
-}
+import SwiftPieces
 
 struct LoginView: View {
     @EnvironmentObject private var session: SessionViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var mode: AuthenticationMode = .signIn
-    @State private var email = DemoLoginDefaults.patientEmail
-    @State private var password = DemoLoginDefaults.patientPassword
+    @State private var email = ""
+    @State private var password = ""
     @State private var inviteToken = ""
     @State private var firstName = ""
     @State private var lastName = ""
@@ -30,6 +26,14 @@ struct LoginView: View {
                         .font(.system(size: 40, weight: .bold))
                         .foregroundStyle(CopeColor.text)
                         .accessibilityIdentifier("login.title")
+
+                    Text("Test build · Use only your assigned test account and fictional information. No one monitors this app for emergencies.")
+                        .font(.callout)
+                        .foregroundStyle(CopeColor.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(14)
+                        .background(CopeColor.surface, in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityIdentifier("login.beta-notice")
 
                     Picker("Authentication", selection: $mode) {
                         ForEach(AuthenticationMode.allCases) { mode in
@@ -92,51 +96,17 @@ struct LoginView: View {
                 accessibilityIdentifier: "login.email"
             )
 
-            AuthSecureField(
-                title: "Password",
-                text: $password,
-                contentType: .password,
-                accessibilityIdentifier: "login.password"
-            )
+            SecureEntry("Password", text: $password, showsStrength: false, showsRequirements: false,
+                        submitLabel: .go, style: .auth)
+                // SecureEntry draws its own placeholder, which follows the colour scheme.
+                .environment(\.colorScheme, .dark)
+                .accessibilityIdentifier("login.password")
 
-            Button {
-                email = DemoLoginDefaults.patientEmail
-                password = DemoLoginDefaults.patientPassword
+            CopeCommitButton("Sign In", isLoading: session.isLoading) {
                 Task {
                     await session.signIn(email: email, password: password)
                 }
-            } label: {
-                Label("Patient demo", systemImage: "person.crop.circle.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(CopeColor.primary)
-            .background(CopeColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(CopeColor.border, lineWidth: 1)
-            )
-            .disabled(session.isLoading)
-            .accessibilityIdentifier("login.demo.patient.button")
-
-            Button {
-                Task {
-                    await session.signIn(email: email, password: password)
-                }
-            } label: {
-                Label(session.isLoading ? "Signing In" : "Sign In", systemImage: "arrow.right.circle.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(session.isLoading ? CopeColor.primaryDark : CopeColor.primary)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .disabled(session.isLoading)
             .accessibilityIdentifier("login.sign-in.button")
         }
     }
@@ -218,19 +188,7 @@ struct LoginView: View {
                 }
             }
 
-            Button {
-                submitRegistration()
-            } label: {
-                Label(session.isLoading ? "Creating Account" : "Create Account", systemImage: "person.badge.plus.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(session.isLoading ? CopeColor.primaryDark : CopeColor.primary)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .disabled(session.isLoading)
+            CopeCommitButton("Create Account", isLoading: session.isLoading, action: submitRegistration)
             .accessibilityIdentifier("register.create-account.button")
         }
     }
@@ -333,24 +291,14 @@ private struct MFAVerificationView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Button {
+                    CopeCommitButton("Verify", isLoading: session.isLoading) {
                         Task {
                             await session.verifyMFA(code: code)
                             if session.pendingMFAToken == nil {
                                 dismiss()
                             }
                         }
-                    } label: {
-                        Label(session.isLoading ? "Verifying" : "Verify", systemImage: "checkmark.shield.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white)
-                    .background(session.isLoading ? CopeColor.primaryDark : CopeColor.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .disabled(session.isLoading)
                     .accessibilityIdentifier("mfa.verify.button")
 
                     Button(role: .cancel) {
@@ -381,6 +329,22 @@ private struct MFAVerificationView: View {
     }
 }
 
+// The sign-in screens keep their own dark palette over the photo.
+private extension FormField.Style {
+    static let auth = FormField.Style(
+        field: CopeColor.surface, label: CopeColor.text, secondaryLabel: CopeColor.textMuted,
+        focusRing: CopeColor.primary, caret: CopeColor.primary, error: CopeColor.danger,
+        success: CopeColor.primary, ink: CopeColor.text
+    )
+}
+
+private extension SecureEntry.Style {
+    static let auth = SecureEntry.Style(
+        field: CopeColor.surface, label: CopeColor.text, secondaryLabel: CopeColor.text.opacity(0.8),
+        button: CopeColor.surface, ink: CopeColor.text, caret: CopeColor.primary, error: CopeColor.danger
+    )
+}
+
 private struct AuthTextField: View {
     let title: String
     @Binding var text: String
@@ -390,24 +354,38 @@ private struct AuthTextField: View {
     var accessibilityIdentifier: String?
 
     var body: some View {
-        TextField(title, text: $text)
-            .textContentType(contentType)
-            .keyboardType(keyboardType)
-            .textInputAutocapitalization(autocapitalization)
-            .autocorrectionDisabled()
-            .textFieldStyle(.plain)
-            .padding(14)
-            .background(CopeColor.surface)
-            .foregroundStyle(CopeColor.text)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(CopeColor.border, lineWidth: 1)
-            )
+        field
             .accessibilityIdentifier(accessibilityIdentifier ?? "text-field.\(title)")
+    }
+
+    /// FormField overrides autocapitalization and autocorrection for anything but
+    /// email, which would rewrite names and invite codes, so those stay native.
+    @ViewBuilder
+    private var field: some View {
+        if keyboardType == .emailAddress || keyboardType == .numberPad {
+            FormField(title, text: $text, textContentType: contentType, keyboardType: keyboardType, style: .auth)
+        } else {
+            TextField(title, text: $text, prompt: Text(title).foregroundStyle(CopeColor.textMuted))
+                .textContentType(contentType)
+                .keyboardType(keyboardType)
+                .textInputAutocapitalization(autocapitalization)
+                .autocorrectionDisabled()
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 56)
+                .background(CopeColor.surface)
+                .foregroundStyle(CopeColor.text)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(CopeColor.border, lineWidth: 1)
+                )
+        }
     }
 }
 
+/// Registration only. SecureEntry always asks for a saved password, which would
+/// stop iOS from offering to create a strong one here.
 private struct AuthSecureField: View {
     let title: String
     @Binding var text: String
@@ -415,15 +393,16 @@ private struct AuthSecureField: View {
     var accessibilityIdentifier: String?
 
     var body: some View {
-        SecureField(title, text: $text)
+        SecureField(title, text: $text, prompt: Text(title).foregroundStyle(CopeColor.textMuted))
             .textContentType(contentType)
             .textFieldStyle(.plain)
-            .padding(14)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 56)
             .background(CopeColor.surface)
             .foregroundStyle(CopeColor.text)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(CopeColor.border, lineWidth: 1)
             )
             .accessibilityIdentifier(accessibilityIdentifier ?? "secure-field.\(title)")

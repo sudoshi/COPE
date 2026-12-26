@@ -1,49 +1,33 @@
 import SwiftUI
 import DesignSystem
+#if os(iOS)
+import SwiftPieces
+#endif
 
-/// The gold-standard Today / Home dashboard (build bible §6.3). Data-driven via
-/// `TodayModel`; defaults to `.sample` so previews and the mock build keep
-/// working until the app injects real data.
 public struct TodayDashboardView: View {
-    @State private var showCheckIn = false
+    let model: TodayModel
+    let begin: () -> Void
     @State private var showSafety = false
-    @State private var showMeds = false
-    @State private var showAssessment = false
-    @State private var showPreVisit = false
-
-    private let model: TodayModel
-    private let medications: MedicationsModel
-    /// Switches the shell to the Care tab (the message row).
-    private let onOpenCare: () -> Void
-
-    public init(model: TodayModel = .sample, medications: MedicationsModel = .sample, onOpenCare: @escaping () -> Void = {}) {
-        self.model = model
-        self.medications = medications
-        self.onOpenCare = onOpenCare
-    }
 
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 heroCard
-                statsRow
-                Text("Today").copeSectionLabel(CopeColor.ink2)
-                    .padding(.top, 10)
-                    .padding(.horizontal, 4)
-                todayList
+                streakCard
+                FeatureCard(tint: .teal) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("TestFlight · Fictional answers only").font(CopeFont.bodyStrong)
+                        Text("Nobody monitors these check-ins. For immediate support, open the resources below.")
+                        Button("View crisis support") { showSafety = true }
+                            .buttonStyle(.copeSecondary)
+                    }.foregroundStyle(CopeColor.ink)
+                }
             }
             .padding(.horizontal, CopeSpacing.screenH)
-            .padding(.top, 6)
             .padding(.bottom, 40)
         }
-        .background(Color.clear)
-        .copeFullCover(isPresented: $showCheckIn) { CheckInView() }
         .copeFullCover(isPresented: $showSafety) { SafetyPlanView() }
-        .copeFullCover(isPresented: $showMeds) { MedicationsView(model: medications) }
-        .copeFullCover(isPresented: $showAssessment) { AssessmentView() }
-        .copeFullCover(isPresented: $showPreVisit) { PreVisitView() }
-        .debugAutoOpen("meds") { showMeds = true }
     }
 
     // MARK: Header
@@ -51,7 +35,7 @@ public struct TodayDashboardView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(model.greeting).copeSectionLabel(CopeColor.teal)
+                Text(model.greeting).copeSectionLabel(CopeColor.tealInk)
                 Text("Hi, \(model.name)")
                     .font(CopeFont.display)
                     .foregroundStyle(CopeColor.ink)
@@ -72,10 +56,10 @@ public struct TodayDashboardView: View {
 
     private var heroCard: some View {
         Button {
-            showCheckIn = true
+            begin()
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.heroLabel).copeSectionLabel(.white.opacity(0.9))
+                Text(model.heroLabel).copeSectionLabel(.white)
                 Text(model.heroQuestion)
                     .font(CopeFont.fraunces(22))
                     .foregroundStyle(.white)
@@ -83,7 +67,7 @@ public struct TodayDashboardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(model.heroSubtitle)
                     .font(CopeFont.callout)
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
                 HStack(spacing: 8) {
@@ -105,6 +89,7 @@ public struct TodayDashboardView: View {
             .shadow(color: CopeColor.teal.opacity(0.4), radius: 18, x: 0, y: 14)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("today.begin")
     }
 
     private var heroBackground: some View {
@@ -119,22 +104,20 @@ public struct TodayDashboardView: View {
 
     // MARK: Stats
 
-    private var statsRow: some View {
-        HStack(spacing: 10) {
-            streakCard
-            moodWeekCard
-        }
-    }
-
     private var streakCard: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Gentle streak")
                 .font(CopeFont.figtree(12, .medium))
                 .foregroundStyle(CopeColor.ink2)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
+                #if os(iOS)
+                Odometer(value: Double(model.streakDays), showsDelta: false, style: .cope)
+                    .font(CopeFont.numberMedium)
+                #else
                 Text("\(model.streakDays)")
                     .font(CopeFont.numberMedium)
                     .foregroundStyle(CopeColor.ink)
+                #endif
                 Text(model.streakDetail)
                     .font(CopeFont.figtree(12))
                     .foregroundStyle(CopeColor.ink3)
@@ -142,70 +125,4 @@ public struct TodayDashboardView: View {
         }
         .copeCard(padding: 14)
     }
-
-    private var moodWeekCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Mood, 7-day")
-                .font(CopeFont.figtree(12, .medium))
-                .foregroundStyle(CopeColor.ink2)
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach(Array(model.weekMoods.enumerated()), id: \.offset) { _, mood in
-                    Capsule()
-                        .fill(CopeMood.color(for: mood))
-                        .frame(height: CGFloat(mood) / 10 * 26)
-                        .opacity(0.85)
-                }
-            }
-            .frame(height: 26)
-        }
-        .copeCard(padding: 14)
-    }
-
-    // MARK: Today list
-
-    private var todayList: some View {
-        VStack(spacing: 10) {
-            ForEach(model.tasks) { task in
-                TodayRow(
-                    icon: icon(for: task.kind),
-                    iconTint: tint(for: task.kind),
-                    title: task.title,
-                    subtitle: task.subtitle,
-                    trailing: task.badge.map { .badge($0) } ?? .chevron,
-                    showsUnread: task.showsUnread
-                ) { handle(task.kind) }
-            }
-            SafetyButton { showSafety = true }
-                .padding(.top, 6)
-        }
-    }
-
-    private func icon(for kind: TodayTask.Kind) -> String {
-        switch kind {
-        case .medications: return "pills.fill"
-        case .assessment: return "checkmark.seal.fill"
-        case .message: return "bubble.left.and.bubble.right.fill"
-        case .preVisit: return "calendar"
-        }
-    }
-
-    private func tint(for kind: TodayTask.Kind) -> TodayRow.IconTint {
-        switch kind {
-        case .medications, .message: return .teal
-        case .assessment, .preVisit: return .clay
-        }
-    }
-
-    private func handle(_ kind: TodayTask.Kind) {
-        switch kind {
-        case .medications: showMeds = true
-        case .assessment: showAssessment = true
-        case .message: onOpenCare()
-        case .preVisit: showPreVisit = true
-        }
-    }
-}
-
-#Preview {
-    TodayDashboardView()
 }

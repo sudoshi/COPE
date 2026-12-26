@@ -1,4 +1,5 @@
 import SwiftUI
+import struct DesignSystem.DictationControl
 
 @MainActor
 final class AssessmentsViewModel: ObservableObject {
@@ -102,6 +103,7 @@ final class AssessmentsViewModel: ObservableObject {
 }
 
 struct AssessmentsView: View {
+    @State private var isDictating = false
     @StateObject private var model: AssessmentsViewModel
 
     init(apiClient: APIClient) {
@@ -112,7 +114,7 @@ struct AssessmentsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    pendingList
+                    pendingList.disabled(isDictating)
                     responseForm
 
                     if let lastSubmission = model.lastSubmission {
@@ -137,6 +139,7 @@ struct AssessmentsView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .disabled(isDictating)
                 .accessibilityLabel("Refresh check-ins")
             }
         }
@@ -238,6 +241,9 @@ struct AssessmentsView: View {
                     RoundedRectangle(cornerRadius: 8)
                         .stroke(CopeColor.border, lineWidth: 1)
                 )
+                .disabled(isDictating)
+            DictationControl(text: $model.notes, isActive: $isDictating, field: "assessment notes")
+                .disabled(model.isSubmitting)
 
             Button {
                 Task { await model.submit() }
@@ -251,7 +257,7 @@ struct AssessmentsView: View {
             .foregroundStyle(.white)
             .background(CopeColor.primary)
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            .disabled(model.isSubmitting)
+            .disabled(model.isSubmitting || isDictating)
         }
         .padding(16)
         .background(CopeColor.surfaceElevated)

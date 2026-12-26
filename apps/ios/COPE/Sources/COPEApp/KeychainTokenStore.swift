@@ -18,7 +18,7 @@ final class KeychainTokenStore: TokenStore {
 
     init(
         service: String = Bundle.main.bundleIdentifier ?? "com.cope.app",
-        account: String = "cope.auth.tokens"
+        account: String = "cope.auth.tokens." + AppConfiguration.current.apiBaseURL.absoluteString
     ) {
         self.service = service
         self.account = account

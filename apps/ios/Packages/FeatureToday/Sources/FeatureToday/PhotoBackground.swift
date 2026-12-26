@@ -27,8 +27,7 @@ public struct PhotoBackground: View {
     }
 
     public var body: some View {
-        ZStack {
-            CopeColor.canvas
+        CopeColor.canvas.overlay {
             ForEach(names.indices, id: \.self) { i in
                 bundledImage(names[i])
                     .resizable()
@@ -36,7 +35,6 @@ public struct PhotoBackground: View {
                     .opacity(i == index ? 1 : 0)
             }
         }
-        .blur(radius: 0)
         .overlay(scrim)
         .clipped()
         .ignoresSafeArea()
@@ -52,8 +50,8 @@ public struct PhotoBackground: View {
     private var scrim: some View {
         LinearGradient(
             stops: [
-                .init(color: CopeColor.canvas.opacity(0.62), location: 0.0),
-                .init(color: CopeColor.canvas.opacity(0.50), location: 0.28),
+                .init(color: CopeColor.canvas.opacity(0.75), location: 0.0),
+                .init(color: CopeColor.canvas.opacity(0.68), location: 0.28),
                 .init(color: CopeColor.canvas.opacity(0.76), location: 0.60),
                 .init(color: CopeColor.canvas.opacity(0.94), location: 1.0)
             ],

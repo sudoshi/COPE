@@ -64,6 +64,7 @@ apps/ios/build/
 *.mobileprovision
 
 # Secrets (never commit these)
+/signing/
 *.pem
 *.key
 secrets/
@@ -85,3 +86,6 @@ packages/mobile-contracts/generated/android/bin/
 # Stray local inspection scripts (may contain DB creds) — never commit
 _inspect.mjs
 _*.mjs
+
+# SwiftPieces components: fetched at build time, licence forbids redistributing them
+apps/ios/Packages/SwiftPieces/Sources/SwiftPieces/Vendor/

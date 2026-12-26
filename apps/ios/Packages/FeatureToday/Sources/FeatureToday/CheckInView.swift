@@ -1,40 +1,38 @@
 import SwiftUI
 import DesignSystem
+#if os(iOS)
+import SwiftPieces
+#endif
 
-/// The daily check-in hero (build bible §6.4): a full-screen, one-question-per-
-/// screen flow over the design system. 10 adaptive steps with the C-SSRS safety
-/// branch + escalation. Submission wiring (draft/outbox/API) comes next.
 public struct CheckInView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: CheckInViewModel
     @State private var showSafety = false
+    @State private var furthestStep = 0
 
-    /// Emits the collected check-in when completed (app persists via the API).
-    private let onSubmit: (CheckInResult) -> Void
+    @State private var isDictating = false
+    @State private var sending = false
+    @State private var failed = false
+    private let onSubmit: (CheckInResult) async throws -> Void
 
-    public init(isBipolar: Bool = true, onSubmit: @escaping (CheckInResult) -> Void = { _ in }) {
+    public init(initial: CheckInResult?, onSubmit: @escaping (CheckInResult) async throws -> Void) {
         self.onSubmit = onSubmit
-        let viewModel = CheckInViewModel(isBipolar: isBipolar)
-        #if DEBUG
-        // Lets the Simulator jump to a step / preset answers for screenshots,
-        // since there's no tap automation available here.
-        let env = ProcessInfo.processInfo.environment
-        if let raw = env["COPE_CHECKIN_STEP"], let index = Int(raw) {
-            viewModel.stepIndex = min(max(0, index), viewModel.steps.count - 1)
+        let viewModel = CheckInViewModel(isBipolar: false)
+        if let initial {
+            viewModel.mood = Double(initial.mood)
+            viewModel.sleepHours = initial.sleepHours
+            viewModel.anxiety = Double(initial.anxiety)
+            viewModel.suicidalIdeation = initial.suicidalIdeation
+            viewModel.note = initial.note
         }
-        if let raw = env["COPE_CHECKIN_SI"], let value = Int(raw) {
-            viewModel.suicidalIdeation = value
-        }
-        #endif
         _model = State(initialValue: viewModel)
     }
 
     public var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
-            topBar
+            topBar.disabled(isDictating)
             ScrollView {
                 stepContent
                     .padding(.horizontal, 24)
@@ -46,6 +44,13 @@ public struct CheckInView: View {
             }
             footer
         }
+        .disabled(sending)
+        .interactiveDismissDisabled(sending)
+        .alert("Submission unconfirmed", isPresented: $failed) {
+            Button("Review answers", role: .cancel) {}
+        } message: {
+            Text("Your answers are still here. Check your connection and try again. Nobody monitors this beta.")
+        }
         .copePhotoBackdrop(reduceMotion: reduceMotion)
         .copeFullCover(isPresented: $showSafety) { SafetyPlanView() }
     }
@@ -53,15 +58,25 @@ public struct CheckInView: View {
     // MARK: Chrome
 
     private var topBar: some View {
-        VStack(spacing: 14) {
+        @Bindable var model = model
+        return VStack(spacing: 14) {
             HStack(spacing: 14) {
                 circleButton("chevron.left") { if model.goBack() { dismiss() } }
-                CopeProgressBar(progress: model.progress)
+                Text(model.stepLabel)
+                    .copeSectionLabel(CopeColor.ink2)
+                    .frame(maxWidth: .infinity)
                 circleButton("xmark") { dismiss() }
             }
-            Text(model.stepLabel)
-                .copeSectionLabel(CopeColor.ink3)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            #if os(iOS)
+            StepTrail(steps: model.steps.map(\.title), selection: $model.stepIndex,
+                      reached: furthestStep, showsCaption: false, style: .cope)
+                .accessibilityIdentifier("checkin.trail")
+                .onChange(of: model.stepIndex, initial: true) { _, step in
+                    furthestStep = max(furthestStep, step)
+                }
+            #else
+            CopeProgressBar(progress: model.progress)
+            #endif
         }
         .padding(.horizontal, 20)
         .padding(.top, 6)
@@ -73,7 +88,7 @@ public struct CheckInView: View {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(CopeColor.ink)
-                .frame(width: 38, height: 38)
+                .frame(width: 44, height: 44)
                 .background(CopeColor.surface)
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(CopeColor.line, lineWidth: 1))
@@ -82,19 +97,40 @@ public struct CheckInView: View {
     }
 
     private var footer: some View {
-        Button(model.ctaTitle) {
-            withAnimation(.easeOut(duration: 0.25)) {
-                if model.advance() {
-                    onSubmit(model.result)
-                    dismiss()
-                }
-            }
-        }
-        .buttonStyle(.copePrimary)
+        continueButton
+        .accessibilityIdentifier("checkin.next")
         .padding(.horizontal, 24)
         .padding(.top, 14)
         .padding(.bottom, 20)
         .background(CopeColor.canvas.opacity(0.86))
+    }
+
+    @ViewBuilder
+    private var continueButton: some View {
+        let noteTooLong = model.isLastStep && model.note.utf16.count > 1000
+        #if os(iOS)
+        CopeCommitButton(model.ctaTitle, isLoading: sending, isDisabled: noteTooLong || isDictating, action: advance)
+        #else
+        Button(sending ? "Submitting…" : model.ctaTitle, action: advance)
+            .disabled(noteTooLong)
+            .buttonStyle(.copePrimary)
+        #endif
+    }
+
+    private func advance() {
+        guard !sending, !isDictating else { return }
+        if model.advance() {
+            sending = true
+            Task {
+                defer { sending = false }
+                do {
+                    try await onSubmit(model.result)
+                    dismiss()
+                } catch {
+                    failed = true
+                }
+            }
+        }
     }
 
     // MARK: Step router
@@ -123,7 +159,7 @@ public struct CheckInView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(subtitle)
                 .font(CopeFont.body)
-                .foregroundStyle(CopeColor.ink2)
+                .foregroundStyle(CopeColor.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -141,7 +177,7 @@ public struct CheckInView: View {
                 .font(CopeFont.numberMedium).foregroundStyle(CopeColor.ink)
                 .frame(maxWidth: .infinity)
             Text("\(model.moodValue) out of 10")
-                .font(CopeFont.figtree(13)).foregroundStyle(CopeColor.ink3)
+                .font(CopeFont.figtree(13)).foregroundStyle(CopeColor.ink2)
                 .frame(maxWidth: .infinity).padding(.top, 4).padding(.bottom, 20)
             GradientSlider.mood(value: $model.mood)
             endLabels("Really low", "Really good")
@@ -171,12 +207,7 @@ public struct CheckInView: View {
                     Spacer()
                     Text(sleepText).font(CopeFont.numberMedium).foregroundStyle(CopeColor.teal)
                 }
-                GradientSlider.teal(value: $model.sleepHours, in: 0...12, step: 0.5)
-            }
-            .copeCard(padding: 20)
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Sleep quality").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
-                SegmentedChoice([(1, "Restless"), (2, "Okay"), (3, "Restful")], selection: $model.sleepQuality)
+                GradientSlider.teal(value: $model.sleepHours, in: 0...24, step: 0.5)
             }
             .copeCard(padding: 20)
         }
@@ -213,7 +244,7 @@ public struct CheckInView: View {
                 Text(model.anxietyWord)
                     .font(CopeFont.numberMedium).foregroundStyle(CopeColor.ink)
                     .frame(maxWidth: .infinity)
-                GradientSlider.clay(value: $model.anxiety, in: 0...10, step: 1)
+                GradientSlider.clay(value: $model.anxiety, in: 1...10, step: 1)
                 endLabels("Calm", "Very anxious")
             }
             .copeCard(padding: 22)
@@ -290,23 +321,16 @@ public struct CheckInView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Thank you for telling us.")
                         .font(CopeFont.sectionTitle).foregroundStyle(CopeColor.ink)
-                    Text("You're not alone in this. Your safety plan and people who can help are right here.")
+                    Text("This beta is unmonitored. You can open support resources without submitting.")
                         .font(CopeFont.callout).foregroundStyle(CopeColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Open my safety plan") { showSafety = true }
+                Button("View crisis support") { showSafety = true }
                     .buttonStyle(.plain)
                     .font(CopeFont.bodyStrong).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).padding(.vertical, 13)
                     .background(CopeColor.clay)
                     .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                Button("Call or text 988 now") { openURL(URL(string: "tel://988")!) }
-                    .buttonStyle(.plain)
-                    .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
-                    .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    .background(CopeColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(CopeColor.line, lineWidth: 1))
             }
         }
     }
@@ -320,21 +344,23 @@ public struct CheckInView: View {
                     .font(CopeFont.body).foregroundStyle(CopeColor.ink)
                     .lineLimit(3...6)
                     .textFieldStyle(.plain)
+                    .accessibilityIdentifier("checkin.note")
+                    .disabled(isDictating)
+                DictationControl(text: $model.note, isActive: $isDictating, field: "check-in notes")
                 Divider().overlay(CopeColor.line2)
-                Label("Speak instead", systemImage: "mic.fill")
-                    .font(CopeFont.figtree(12.5, .semibold)).foregroundStyle(CopeColor.tealInk)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(CopeColor.tealSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                Text("\(model.note.utf16.count) / 1000")
+                    .font(CopeFont.caption)
+                    .foregroundStyle(model.note.utf16.count > 1000 ? CopeColor.clay : CopeColor.ink2)
             }
             .copeCard(padding: 16)
+            if model.siElevated { escalationCard }
             recapCard
         }
     }
 
     private var recapCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Your check-in").copeSectionLabel(CopeColor.ink3)
+            Text("Your check-in").copeSectionLabel(CopeColor.ink2)
             recapRow("Mood") {
                 HStack(spacing: 8) {
                     Circle().fill(CopeMood.color(for: model.moodValue)).frame(width: 13, height: 13)
@@ -369,7 +395,7 @@ public struct CheckInView: View {
             Text(right)
         }
         .font(CopeFont.figtree(11.5))
-        .foregroundStyle(CopeColor.ink3)
+        .foregroundStyle(CopeColor.ink2)
         .padding(.top, 10)
     }
 
@@ -378,7 +404,7 @@ public struct CheckInView: View {
             Image(systemName: "square.and.pencil").font(.system(size: 13))
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(CopeFont.caption).foregroundStyle(CopeColor.ink3)
+        .font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
         .padding(.top, 10)
     }
 
@@ -394,8 +420,4 @@ public struct CheckInView: View {
             model[keyPath: keyPath].insert(value)
         }
     }
-}
-
-#Preview {
-    CheckInView()
 }

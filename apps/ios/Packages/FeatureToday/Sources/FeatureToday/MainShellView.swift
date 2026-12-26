@@ -1,71 +1,58 @@
 import SwiftUI
 import DesignSystem
+#if os(iOS)
+import SwiftPieces
+#endif
 
-/// The app shell (build bible §5): five slots — Today · Insights · [+ FAB] ·
-/// Care · You — with a raised center check-in FAB presenting the check-in as a
-/// full-screen cover. Insights/Care/You are on-brand placeholders for now.
 public struct MainShellView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: Tab
     @State private var showCheckIn = false
+    @State private var showSubmitted = false
 
-    private let today: TodayModel
-    private let profile: ProfileModel
-    private let medications: MedicationsModel
-    private let journal: JournalModel
-    private let onCheckInSubmit: (CheckInResult) -> Void
+    let today: TodayModel
+    let profile: ProfileModel
+    let onSignOut: () -> Void
+    let onCheckInSubmit: (CheckInResult) async throws -> Void
+    let pending: CheckInResult?
 
-    public init(
-        today: TodayModel = .sample,
-        profile: ProfileModel = .sample,
-        medications: MedicationsModel = .sample,
-        journal: JournalModel = .sample,
-        onCheckInSubmit: @escaping (CheckInResult) -> Void = { _ in }
-    ) {
+    public init(today: TodayModel, profile: ProfileModel, pending: CheckInResult?,
+                onSignOut: @escaping () -> Void,
+                onCheckInSubmit: @escaping (CheckInResult) async throws -> Void) {
         self.today = today
         self.profile = profile
-        self.medications = medications
-        self.journal = journal
+        self.pending = pending
+        self.onSignOut = onSignOut
         self.onCheckInSubmit = onCheckInSubmit
-        var initial: Tab = .today
-        #if DEBUG
-        switch ProcessInfo.processInfo.environment["COPE_PREVIEW_TAB"] {
-        case "insights": initial = .insights
-        case "care": initial = .care
-        case "you": initial = .you
-        default: break
-        }
-        if ProcessInfo.processInfo.environment["COPE_OPEN"] == "journal" { initial = .you }
-        #endif
-        _tab = State(initialValue: initial)
+        _tab = State(initialValue: .today)
     }
 
-    enum Tab: Hashable {
-        case today, insights, care, you
-    }
+    enum Tab: Hashable { case today, care, you }
 
     public var body: some View {
-        ZStack(alignment: .bottom) {
-            PhotoBackground(reduceMotion: reduceMotion)
-
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 58) }
-
-            tabBar
-        }
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
+            .copePhotoBackdrop(reduceMotion: reduceMotion)
         .copeFullCover(isPresented: $showCheckIn) {
-            CheckInView(onSubmit: onCheckInSubmit)
+            CheckInView(initial: pending) { result in
+                try await onCheckInSubmit(result)
+                // Reached only once the server has confirmed the entry.
+                showSubmitted = true
+            }
         }
+        #if os(iOS)
+        .copeSuccessToast(isPresented: $showSubmitted, message: "Check-in submitted",
+                          detail: "Nobody monitors this beta.")
+        #endif
     }
 
     @ViewBuilder
     private var content: some View {
         switch tab {
-        case .today: TodayDashboardView(model: today, medications: medications, onOpenCare: { tab = .care })
-        case .insights: InsightsView()
+        case .today: TodayDashboardView(model: today) { showCheckIn = true }
         case .care: CareView()
-        case .you: ProfileView(model: profile, journal: journal)
+        case .you: ProfileView(model: profile, onSignOut: onSignOut)
         }
     }
 
@@ -74,9 +61,8 @@ public struct MainShellView: View {
     private var tabBar: some View {
         HStack(alignment: .bottom, spacing: 0) {
             tabButton(.today, icon: "house.fill", label: "Today")
-            tabButton(.insights, icon: "chart.line.uptrend.xyaxis", label: "Insights")
             fab
-            tabButton(.care, icon: "bubble.left.and.bubble.right.fill", label: "Care")
+            tabButton(.care, icon: "heart.text.square.fill", label: "Care")
             tabButton(.you, icon: "person.crop.circle", label: "You")
         }
         .padding(.horizontal, 16)
@@ -97,8 +83,8 @@ public struct MainShellView: View {
                 Image(systemName: icon).font(.system(size: 21, weight: .regular))
                 Text(label).font(CopeFont.figtree(10, .semibold))
             }
-            .foregroundStyle(active ? CopeColor.teal : CopeColor.ink3)
-            .frame(maxWidth: .infinity)
+            .foregroundStyle(active ? CopeColor.tealInk : CopeColor.ink2)
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
@@ -122,8 +108,4 @@ public struct MainShellView: View {
         .offset(y: -18)
         .accessibilityLabel("Start check-in")
     }
-}
-
-#Preview {
-    MainShellView()
 }

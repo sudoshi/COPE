@@ -1,7 +1,11 @@
 import SwiftUI
+import struct DesignSystem.DictationControl
+import SwiftPieces
 
 struct OnboardingIntakeView: View {
+    var checkInOnly = false
     @EnvironmentObject private var session: SessionViewModel
+    @State private var isDictating = false
     @State private var primaryConcern = ""
     @State private var emergencyContactName = ""
     @State private var emergencyContactPhone = ""
@@ -31,10 +35,12 @@ struct OnboardingIntakeView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     primaryConcernSection
-                    emergencyContactSection
-                    medicationSection
-                    preferencesSection
-                    remindersSection
+                    if !checkInOnly {
+                        emergencyContactSection
+                        medicationSection
+                        preferencesSection
+                        remindersSection
+                    }
                     messageSection
                     submitButton
                 }
@@ -43,7 +49,7 @@ struct OnboardingIntakeView: View {
             }
             .background(CopeColor.background)
             .task {
-                await loadCataloguesIfNeeded()
+                if !checkInOnly { await loadCataloguesIfNeeded() }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -66,6 +72,10 @@ struct OnboardingIntakeView: View {
                 .font(.system(size: 34, weight: .bold))
                 .foregroundStyle(CopeColor.text)
 
+            if checkInOnly {
+                Text("Use a fictional concern, such as improving sleep. Nobody monitors this beta.")
+                    .foregroundStyle(CopeColor.text)
+            }
             Text(session.profile?.displayName ?? "Patient profile")
                 .font(.system(size: 15))
                 .foregroundStyle(CopeColor.textMuted)
@@ -76,7 +86,7 @@ struct OnboardingIntakeView: View {
         OnboardingSection(title: "Primary Concern", systemImage: "stethoscope") {
             ZStack(alignment: .topLeading) {
                 if primaryConcern.isEmpty {
-                    Text("What would you like your care team to know first?")
+                    Text("What would you like to track?")
                         .font(.system(size: 15))
                         .foregroundStyle(CopeColor.textMuted)
                         .padding(.horizontal, 5)
@@ -84,6 +94,8 @@ struct OnboardingIntakeView: View {
                 }
 
                 TextEditor(text: $primaryConcern)
+                    .disabled(isDictating)
+                    .accessibilityIdentifier("intake.concern")
                     .font(.system(size: 15))
                     .foregroundStyle(CopeColor.text)
                     .scrollContentBackground(.hidden)
@@ -96,6 +108,8 @@ struct OnboardingIntakeView: View {
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(CopeColor.border, lineWidth: 1)
             )
+            DictationControl(text: $primaryConcern, isActive: $isDictating, field: "primary concern")
+                .disabled(session.isLoading)
         }
     }
 
@@ -113,6 +127,7 @@ struct OnboardingIntakeView: View {
         OnboardingSection(title: "Medication Setup", systemImage: "pills.fill") {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Add a medication now", isOn: $addMedication)
+                    .disabled(isDictating)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(CopeColor.text)
                     .tint(CopeColor.primary)
@@ -163,6 +178,9 @@ struct OnboardingIntakeView: View {
                     }
 
                     IntakeTextField(title: "Instructions", text: $medicationInstructions)
+                        .disabled(isDictating)
+                    DictationControl(text: $medicationInstructions, isActive: $isDictating, field: "medication instructions")
+                        .disabled(session.isLoading)
                 }
             }
         }
@@ -260,7 +278,7 @@ struct OnboardingIntakeView: View {
     }
 
     private var submitButton: some View {
-        Button {
+        CopeCommitButton("Complete Intake", isLoading: session.isLoading, isDisabled: isDictating) {
             Task {
                 await session.completeIntake(
                     primaryConcern: primaryConcern,
@@ -278,20 +296,11 @@ struct OnboardingIntakeView: View {
                     selectedTriggerIDs: selectedTriggerIDs,
                     selectedStrategyIDs: selectedStrategyIDs,
                     dailyReminderEnabled: dailyReminderEnabled,
-                    medicationReminderEnabled: medicationReminderEnabled
+                    medicationReminderEnabled: medicationReminderEnabled,
+                    updateReminders: !checkInOnly
                 )
             }
-        } label: {
-            Label(session.isLoading ? "Saving Intake" : "Complete Intake", systemImage: "checkmark.circle.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.white)
-        .background(session.isLoading ? CopeColor.primaryDark : CopeColor.primary)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .disabled(session.isLoading)
     }
 
     @MainActor

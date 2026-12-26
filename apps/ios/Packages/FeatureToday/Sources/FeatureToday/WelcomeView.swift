@@ -42,15 +42,23 @@ public struct WelcomeView: View {
     public var body: some View {
         ZStack {
             PhotoBackground(reduceMotion: reduceMotion)
-            VStack(spacing: 0) {
-                Spacer(minLength: 96)
-                copyBlock.offset(y: appeared ? 0 : 14)
-                Spacer(minLength: 24)
-                actions.offset(y: appeared ? 0 : 18).padding(.bottom, 14)
+            GeometryReader { bounds in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 96)
+                        copyBlock.offset(y: appeared ? 0 : 14)
+                        Spacer(minLength: 24)
+                        actions.offset(y: appeared ? 0 : 18).padding(.bottom, 14)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: bounds.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
         .background(CopeColor.canvas.ignoresSafeArea())
+        #if os(iOS)
         .statusBarHidden(true)
+        #endif
         .onAppear(perform: start)
     }
 
@@ -59,14 +67,15 @@ public struct WelcomeView: View {
     @ViewBuilder
     private var copyBlock: some View {
         VStack(spacing: 0) {
-            Text(greeting).copeSectionLabel(CopeColor.teal)
+            Text(greeting).copeSectionLabel(CopeColor.tealInk)
             Text(title)
                 .font(CopeFont.display).foregroundStyle(CopeColor.ink)
                 .multilineTextAlignment(.center)
                 .padding(.top, 7)
-            Text(subtitle)
-                .font(CopeFont.body).foregroundStyle(CopeColor.ink2)
+            Text("This beta is for testing daily check-ins. Use your assigned test account and fictional answers only.")
+                .font(CopeFont.body).foregroundStyle(CopeColor.ink)
                 .multilineTextAlignment(.center)
+                .accessibilityIdentifier("welcome.beta-notice")
                 .padding(.top, 13).padding(.horizontal, 34)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -76,15 +85,6 @@ public struct WelcomeView: View {
         switch mode {
         case .firstRun: return "Welcome to COPE"
         case .returning: return userName.map { "Welcome back, \($0)" } ?? "Welcome back"
-        }
-    }
-
-    private var subtitle: String {
-        switch mode {
-        case .firstRun:
-            return "A calmer, more connected way to stay close to your care team — built around how you actually feel."
-        case .returning:
-            return "Your care team is right here. Let's pick up where you left off."
         }
     }
 
@@ -105,7 +105,7 @@ public struct WelcomeView: View {
                 .buttonStyle(.copePrimary)
                 signInLink(userName.map { "Not \($0)? Sign in" } ?? "Use a different account")
             }
-            trustLine.padding(.top, 6)
+            monitoringNotice.padding(.top, 6)
         }
         .padding(.horizontal, 28)
     }
@@ -117,10 +117,11 @@ public struct WelcomeView: View {
         .buttonStyle(.plain)
     }
 
-    private var trustLine: some View {
-        Label("Private & encrypted · 988 lifeline built in", systemImage: "lock.fill")
-            .font(CopeFont.figtree(11.5))
-            .foregroundStyle(CopeColor.ink3)
+    private var monitoringNotice: some View {
+        Label("No one monitors this beta for emergencies.", systemImage: "info.circle")
+            .font(.footnote)
+            .foregroundStyle(CopeColor.ink)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Behavior

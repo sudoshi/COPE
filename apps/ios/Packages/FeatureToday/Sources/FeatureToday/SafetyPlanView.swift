@@ -1,17 +1,11 @@
 import SwiftUI
 import DesignSystem
 
-/// Stanley-Brown safety plan (build bible §6.5), patient-facing. The 988 crisis
-/// card uses a warm clay gradient (never alarming red) and the call/text actions
-/// use the verified 988 lifeline. Demo content; cache + signing come next.
 public struct SafetyPlanView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let model: SafetyPlanModel
-    public init(model: SafetyPlanModel = .sample) {
-        self.model = model
-    }
+
+    public init() {}
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -19,109 +13,88 @@ public struct SafetyPlanView: View {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold)).foregroundStyle(CopeColor.ink)
-                        .frame(width: 38, height: 38).background(CopeColor.surface).clipShape(Circle())
+                        .frame(width: 44, height: 44).background(CopeColor.surface).clipShape(Circle())
                         .overlay(Circle().strokeBorder(CopeColor.line, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                Text("My safety plan").font(CopeFont.sectionTitle).foregroundStyle(CopeColor.ink)
+                .accessibilityLabel("Back")
+                Text("Crisis support").font(CopeFont.sectionTitle).foregroundStyle(CopeColor.ink)
                 Spacer()
             }
-            .padding(.horizontal, CopeSpacing.screenH).padding(.top, 6).padding(.bottom, 12)
+            .padding(.horizontal, CopeSpacing.screenH).padding(.vertical, 12)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 11) {
-                    crisisCard
-                    Text(model.builtWith)
-                        .font(CopeFont.figtree(11.5)).foregroundStyle(CopeColor.ink3)
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    section(1, "Signs a hard moment is coming") {
-                        Text(model.warningSigns)
-                            .font(CopeFont.callout).foregroundStyle(CopeColor.ink2).fixedSize(horizontal: false, vertical: true)
-                    }
-                    section(2, "Things that help me cope") {
-                        Text(model.copingStrategies)
-                            .font(CopeFont.callout).foregroundStyle(CopeColor.ink2).fixedSize(horizontal: false, vertical: true)
-                    }
-                    section(3, "Reasons to keep going") {
-                        FlowLayout(spacing: 8) {
-                            ForEach(model.reasons, id: \.self) { pill($0) }
-                        }
-                    }
-                    section(4, "People I can reach out to") {
-                        ForEach(model.contacts) { contactRow($0) }
-                    }
-                    section(5, "Making my space safer") {
-                        Text(model.saferSpace)
-                            .font(CopeFont.callout).foregroundStyle(CopeColor.ink2).fixedSize(horizontal: false, vertical: true)
-                    }
+                VStack(alignment: .leading, spacing: 18) {
+                    CrisisResources()
+                    Text("This beta is for fictional answers only. No one monitors your check-ins. Your personal safety plan is unavailable here.")
+                        .foregroundStyle(CopeColor.ink)
+                        .copeCard(padding: 16)
                 }
                 .padding(.horizontal, CopeSpacing.screenH).padding(.bottom, 30)
             }
         }
         .copePhotoBackdrop(reduceMotion: reduceMotion)
     }
+}
 
-    private var crisisCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(model.crisisHeadline).copeSectionLabel(.white.opacity(0.92))
-            Text(model.crisisSubtitle)
-                .font(CopeFont.fraunces(21)).foregroundStyle(.white)
-                .padding(.top, 5).padding(.bottom, 14)
-            HStack(spacing: 9) {
-                Button { openURL(URL(string: "tel://988")!) } label: {
-                    Text("Call 988").font(CopeFont.figtree(14, .bold)).foregroundStyle(CopeColor.clayDeep)
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(.white.opacity(0.95)).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                }.buttonStyle(.plain)
-                Button { openURL(URL(string: "sms://988")!) } label: {
-                    Text("Text 988").font(CopeFont.figtree(14, .semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(.white.opacity(0.2)).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(.white.opacity(0.5), lineWidth: 1))
-                }.buttonStyle(.plain)
+/// Available even when the API is unreachable. Calls and texts use the device's service.
+struct CrisisResources: View {
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showActions = false
+    @State private var showFailure = false
+    @State private var texting = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("U.S. crisis support").copeSectionLabel(.white)
+            Text("988 Suicide & Crisis Lifeline")
+                .font(CopeFont.fraunces(21)).accessibilityAddTraits(.isHeader)
+            Text("Call or text 988 for support at any time. If you’re in immediate danger, call 911.")
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 9))
+                : AnyLayout(HStackLayout(spacing: 9))
+            layout {
+                action("Call 988", text: false)
+                action("Text 988", text: true)
             }
         }
+        .foregroundStyle(.white)
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(CopeGradient.crisis)
         .clipShape(RoundedRectangle(cornerRadius: CopeRadius.cardLarge, style: .continuous))
         .shadow(color: CopeColor.clay.opacity(0.4), radius: 16, y: 12)
-    }
-
-    private func section<Content: View>(_ number: Int, _ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Text("\(number)")
-                    .font(CopeFont.figtree(12, .bold)).foregroundStyle(CopeColor.tealInk)
-                    .frame(width: 24, height: 24).background(CopeColor.tealSoft).clipShape(Circle())
-                Text(title).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
+        .accessibilityIdentifier("safety.resources")
+        .alert(texting ? "Text 988?" : "Call 988?", isPresented: $showActions) {
+            Button("Cancel", role: .cancel) {}
+            Button(texting ? "Open Messages" : "Continue to call") {
+                openURL(URL(string: texting ? "sms:988" : "tel:988")!) { accepted in
+                    showFailure = !accepted
+                }
             }
-            content()
+        } message: {
+            Text("This opens a real crisis service. Cancel if you’re testing the app.")
         }
-        .copeCard(padding: 16)
+        .alert("Unable to open this action", isPresented: $showFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Use a phone with service to call or text 988 in the U.S.")
+        }
     }
 
-    private func pill(_ text: String) -> some View {
-        Text(text)
-            .font(CopeFont.figtree(13, .semibold)).foregroundStyle(CopeColor.clay)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(CopeColor.claySoft).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-    }
-
-    private func contactRow(_ contact: SafetyContact) -> some View {
-        HStack(spacing: 12) {
-            Text(contact.initial).font(CopeFont.fraunces(15)).foregroundStyle(CopeColor.clay)
-                .frame(width: 38, height: 38).background(CopeColor.claySoft).clipShape(Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(contact.name).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
-                Text(contact.subtitle).font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
-            }
-            Spacer()
-            Image(systemName: "phone.fill").font(.system(size: 16)).foregroundStyle(CopeColor.teal)
+    private func action(_ title: String, text: Bool) -> some View {
+        Button {
+            texting = text
+            showActions = true
+        } label: {
+            Text(title)
+                .font(.headline).foregroundStyle(CopeColor.clayDeep)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(.white).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
+        .buttonStyle(.plain)
     }
 }
 
-#Preview {
-    SafetyPlanView()
-}
+#Preview { SafetyPlanView() }
