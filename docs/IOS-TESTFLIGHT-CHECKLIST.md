@@ -9,6 +9,10 @@ Pair each COPE service deployment with an updated iOS version in TestFlight. Bui
 3. Push the release commit. Check CI, the deployed web app, the API health and any changed routes. Upload the matching IPA for internal testing.
 4. Record the commit, version, build and verification results together. Confirm that Apple reports `VALID` and `IN_BETA_TESTING` for the exact build before calling deployment complete. Keep tester access unchanged unless a separate change is requested.
 
+## Crisis support illustration · 0.2.1 (2612271740) · December 27, 2026
+
+Adds offline light and dark COPE-style gentle-hug sketches (`HugDay.jpg` and `HugNight.jpg`) immediately below the urgent 988 contact card on the Crisis support page, keeping urgent actions first while leaving the plan-first safety plan, lock screen and rotating landscape scenes unchanged. Internal beta for fictional entries only; no one monitors this beta for emergencies.
+
 ## Redesign candidate · 0.2.0 (2612271656) · December 27, 2026
 
 This is an internal beta for fictional entries. Try a hard day with no scores, pause a draft, explore Sleep and change Scenes. Verify that a shared agenda loses its review after an edit. No one monitors this beta for emergencies.

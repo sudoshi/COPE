@@ -1,5 +1,6 @@
 import SwiftUI
 import DesignSystem
+import ImageIO
 
 public extension EnvironmentValues {
     @Entry var personalSafetyPlan: (@MainActor @Sendable () -> AnyView)? = nil
@@ -9,44 +10,70 @@ public struct SafetyPlanView: View {
     @Environment(\.personalSafetyPlan) private var personalPlan
     @Environment(\.dismiss) private var dismiss
     @State private var startWithPlan: Bool
+    private let unscrolledPreview: Bool
 
     /// Public callers always see crisis contacts, even if the plan is unavailable.
     public init(startWithPlan: Bool = false) {
         _startWithPlan = State(initialValue: startWithPlan)
+        self.unscrolledPreview = false
     }
 
-    private var planFirst: Bool { startWithPlan && personalPlan != nil }
+    /// Internal unscrolled preview mode for macOS `ImageRenderer` tests (avoids `NSScrollView` placeholder rendering while exercising the real `SafetyPlanView` header and content).
+    init(startWithPlan: Bool = false, unscrolledPreview: Bool) {
+        _startWithPlan = State(initialValue: startWithPlan)
+        self.unscrolledPreview = unscrolledPreview
+    }
+
+    nonisolated static func isPlanFirst(startWithPlan: Bool, hasPersonalPlan: Bool) -> Bool {
+        startWithPlan && hasPersonalPlan
+    }
+
+    private var planFirst: Bool {
+        Self.isPlanFirst(startWithPlan: startWithPlan, hasPersonalPlan: personalPlan != nil)
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if !planFirst { CrisisResources() }
-                    Text("Use fictional answers only. Nobody monitors this beta.")
-                        .font(CopeFont.callout)
-                        .foregroundStyle(CopeColor.ink2)
-                    if let personalPlan {
-                        Divider()
-                        personalPlan()
-                            .font(CopeFont.body)
-                            .privacySensitive()
-                    }
+            if unscrolledPreview {
+                scrollContent
+                Spacer(minLength: 0)
+            } else {
+                ScrollView {
+                    scrollContent
                 }
-                .frame(maxWidth: 620, alignment: .leading)
-                .padding(.horizontal, CopeSpacing.screenH)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
+                // A request for help while reading the bottom of a long plan must
+                // reveal the contacts immediately, without preserving that offset.
+                .id(planFirst)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            // A request for help while reading the bottom of a long plan must
-            // reveal the contacts immediately, without preserving that offset.
-            .id(planFirst)
-            .scrollBounceBehavior(.basedOnSize)
         }
         .background(CopeColor.canvas.ignoresSafeArea())
     }
 
-    private var header: some View {
+    fileprivate var scrollContent: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !planFirst {
+                CrisisResources()
+                CrisisSupportSketch()
+            }
+            Text("Use fictional answers only. Nobody monitors this beta.")
+                .font(CopeFont.callout)
+                .foregroundStyle(CopeColor.ink2)
+            if let personalPlan {
+                Divider()
+                personalPlan()
+                    .font(CopeFont.body)
+                    .privacySensitive()
+            }
+        }
+        .frame(maxWidth: 620, alignment: .leading)
+        .padding(.horizontal, CopeSpacing.screenH)
+        .padding(.top, 8)
+        .padding(.bottom, 32)
+    }
+
+    fileprivate var header: some View {
         HStack(spacing: 12) {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.backward")
@@ -82,6 +109,69 @@ public struct SafetyPlanView: View {
         .frame(maxWidth: 620)
         .padding(.horizontal, CopeSpacing.screenH)
         .padding(.vertical, 12)
+    }
+}
+
+/// Bundled offline editorial sketch for the Crisis support page (never fetched over the network).
+enum CrisisSupportArt {
+    static let credit = "COPE · AI-generated illustration"
+    static let license = "Created for COPE"
+    static let paperBackground = Color(light: Color(hex: 0xF7F3E7), dark: Color(hex: 0x1F3332))
+
+    @MainActor private static let cache = NSCache<NSString, CGImage>()
+
+    static func fileURL(dark: Bool) -> URL? {
+        let name = dark ? "HugNight" : "HugDay"
+        let url = Bundle.module.url(forResource: name, withExtension: "jpg", subdirectory: "Lake")
+        return url?.isFileURL == true ? url : nil
+    }
+
+    static func decodeImage(dark: Bool, maxPixelSize: Int = 1_248) -> CGImage? {
+        guard let url = fileURL(dark: dark),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true
+        ] as CFDictionary)
+    }
+
+    @MainActor
+    static func cachedImage(dark: Bool) -> CGImage? {
+        let key: NSString = dark ? "HugNight" : "HugDay"
+        if let existing = cache.object(forKey: key) { return existing }
+        guard let decoded = decodeImage(dark: dark) else { return nil }
+        cache.setObject(decoded, forKey: key)
+        return decoded
+    }
+}
+
+private struct CrisisSupportSketch: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var maxArtHeight: CGFloat {
+        typeSize.isAccessibilitySize ? 172 : 204
+    }
+
+    var body: some View {
+        let dark = scheme == .dark
+        if let picture = CrisisSupportArt.cachedImage(dark: dark) {
+            Image(decorative: picture, scale: 1)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: maxArtHeight)
+                .padding(.vertical, 6)
+                .background(CrisisSupportArt.paperBackground)
+                .clipShape(RoundedRectangle(cornerRadius: CopeRadius.cardLarge, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CopeRadius.cardLarge, style: .continuous)
+                        .strokeBorder(CopeColor.line, lineWidth: 1)
+                }
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        }
     }
 }
 

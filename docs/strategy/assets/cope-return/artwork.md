@@ -102,6 +102,20 @@ Optional collection · Marsh
 
 > A small scattering of stars and a slim crescent moon over the distant bank. A luminous white egret lit by pale cool light, silver ripples, luminous blue reflections and the occasional amber firefly.
 
+## Crisis support illustration
+
+Two matched offline 3:2 editorial ink-and-gouache sketches (`HugDay.jpg` and `HugNight.jpg`) are packaged in [FeatureToday resources](../../../../apps/ios/Packages/FeatureToday/Sources/FeatureToday/Resources/Lake/) solely for the Crisis support page (`SafetyPlanView` when showing urgent crisis contacts). Generated via Nano Banana for COPE, re-encoded in sRGB without metadata, and checked for realistic human proportions, five-digit hand anatomy, and light/dark appearance luminance contrast. They are excluded from the rotating landscape gallery, keeping the plan-first safety-plan view and locked screen unchanged.
+
+### HugDay.jpg & HugNight.jpg
+
+Daylight prompt
+
+> Editorial ink-and-gouache sketch inspired by contemporary Japanese woodblock and delicate screenprint art on toothy warm ivory cotton paper (`#FAF8F2`). Gentle dark evergreen pine-ink contour lines (`#153736`) with airy, translucent gouache washes in sea glass (`#206E65`, `#DDEEE6`) and warm sun-peach apricot (`#D68A68`, `#F9E6D6`), framed by minimal sage botanical sprigs and generous open paper breathing room. Two clothed adults from mid-torso up in a quiet, dignified, comforting hug—relaxed shoulders, peaceful expressions, realistic head-to-shoulder proportions, and accurate five-finger hand anatomy resting gently on the upper shoulder. No text, no borders, no medical symbols, no UI.
+
+Night edit
+
+> Dark-appearance companion preserving the exact figures, pose, and verified anatomy on low-glare deep pine-peacock night paper (`#172F31` / `#0E2023`) with soft pale honey-ivory and sea-glass contour lines and a quiet warm lamplight wash.
+
 ## Indoor night illustrations
 
 The four bedside illustrations are built into Sleep, independent of the landscape switch. Each used this art direction followed by the scene description.
