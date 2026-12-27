@@ -43,6 +43,9 @@ const db = vi.hoisted(() => {
 });
 
 vi.mock('@cope/db', () => ({ sql: db.sqlFake }));
+// Importing the daily date formatter also imports its queue. Route tests have
+// no background jobs and should never attempt a connection to local Redis.
+vi.mock('../../workers/rules-engine.js', () => ({ rulesQueue: { add: vi.fn() } }));
 vi.mock('../../workers/ai-insights-worker.js', () => ({
   aiInsightsQueue: { add: vi.fn() },
   HIPAA_PREAMBLE: '',
@@ -58,12 +61,12 @@ import insightsRoutes, { evaluateAiReflectionAllowed } from './index.js';
 const ORG_ID = 'f46cc7e7-163a-4291-acc3-148044a5b232';
 const PATIENT_ID = '11111111-1111-4111-8111-111111111111';
 
-async function buildApp(): Promise<FastifyInstance> {
+async function buildApp(role: 'patient' | 'clinician' = 'patient'): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.decorate('authenticate', async (req: FastifyRequest) => {
     req.user = {
-      sub: PATIENT_ID,
-      role: 'patient',
+      sub: role === 'patient' ? PATIENT_ID : '22222222-2222-4222-8222-222222222222',
+      role,
       org_id: ORG_ID,
       email: 'maya@example.com',
     } as JwtPayload;
@@ -155,6 +158,29 @@ describe('insightsRoutes (Wave 2 contract closure)', () => {
     expect(trendCall?.text).toContain('de.submitted_at IS NOT NULL');
     expect(trendCall?.text).toContain('de.anxiety_score');
     expect(trendCall?.text).toContain('de.anhedonia_score');
+  });
+
+  it.each(['patient', 'clinician'] as const)('prevents false safety descriptions in stored %s summaries', async role => {
+    const app = await buildApp(role);
+    const persisted = {
+      rule: 'CSSRS_GRADUATED', contribution: 25, detail: 'C-SSRS level 3 (method identified)',
+      label: 'Suicidal ideation (C-SSRS)', value: { level: 3, daysAgo: 2 },
+    };
+    db.handlers.push(
+      { match: /FROM consent_records/, result: () => [{ granted: true, revoked_at: null, expires_at: null }] },
+      { match: /FROM care_team_members/, result: () => [{ id: 'assigned' }] },
+      { match: /FROM patients/, result: () => [{ risk_score: 25, risk_score_factors: [persisted] }] },
+    );
+    const res = await app.inject({ method: 'GET', url: `/api/v1/insights/${role === 'patient' ? 'me' : PATIENT_ID}/ai` });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.risk_score).toBe(25);
+    expect(res.json().data.risk_score_factors[0]).toMatchObject({
+      contribution: 25, value: persisted.value, label: 'Safety screening',
+      detail: expect.stringContaining('Review the original safety responses'),
+    });
+    expect(res.body).not.toContain('method identified');
+    expect(persisted.detail).toContain('method identified');
+    await app.close();
   });
 
   it('enforces BAA even on Ollama and echoes ai_reflection_allowed on GET /insights/me/ai', async () => {

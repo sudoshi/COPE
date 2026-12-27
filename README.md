@@ -1,5 +1,7 @@
 # COPE
 
+**Explore the iPhone redesign** in the [research and implementation review](docs/strategy/COPE-RETURN.md). Open the [offline walkthrough](docs/strategy/assets/cope-return/index.html) locally to compare screens, browse the illustrations and listen to eight sleep sounds. On a Mac with Xcode, follow the [simulator instructions](docs/strategy/COPE-RETURN.md#try-the-native-app-with-fictional-records) to try the app with fictional records. [Clinical and release checks remain open](docs/strategy/COPE-RETURN.md#clinical-and-release-boundaries).
+
 A mental wellness tracking platform for patients with depression, anxiety, and bipolar disorder. Patients track daily mood, sleep, exercise, medication adherence, triggers, and symptoms via a mobile app. Clinicians monitor patient cohorts, receive real-time alerts, and generate clinical reports through a web dashboard.
 
 **Version:** 1.1a (July 2026) — versioning follows `docs/DEVLOG.md`; workspace `package.json` versions are not synchronized with it (e.g. `apps/api` reports 0.96.1)
@@ -9,12 +11,12 @@ A mental wellness tracking platform for patients with depression, anxiety, and b
 
 ## Platform Surfaces
 
-| Surface | Stack | Status (measured, 2026-07-03) |
+| Surface | Stack | Repository status |
 |---|---|---|
-| Backend API (`apps/api`) | Node.js 22, Fastify 5, TypeScript, BullMQ | Production-deployed; 28 route modules; 21 DB migrations (messaging + audit hash chain land as 022/023 in the current change set) |
-| Clinician web dashboard (`apps/web`) | React 19, Vite, TanStack Query v5, Recharts | Production-deployed; 9 pages incl. cohort builder v2, admin panel |
-| Patient mobile app (`apps/mobile`) | Expo SDK 52, React Native, WatermelonDB sync | Functional; being superseded by the native apps below (strategy risk R8) |
-| **Native iOS** (`apps/ios`) | Swift/SwiftUI, SPM packages (`DesignSystem`, `FeatureToday`) | **In progress** — ~106 Swift files; shell, auth, Today/Journal/Medications wired to the real API; offline store, remaining assessments, and HealthKit still to build |
+| Backend API (`apps/api`) | Node.js 22, Fastify 5, TypeScript, BullMQ | 29 database migrations. The new care workflows need migration 029 and the updated API in staging. |
+| Clinician web dashboard (`apps/web`) | React 19, Vite, TanStack Query v5, Recharts | Patient and cohort workflows, including the local updates for message acknowledgement, check-in requests and visit follow-up. |
+| Patient mobile app (`apps/mobile`) | Expo SDK 52, React Native, WatermelonDB sync | Being superseded by the native apps below (strategy risk R8). |
+| **Native iOS** (`apps/ios`) | Swift/SwiftUI, SPM packages (`DesignSystem`, `CopeCore`, `FeatureToday`) | **Fictional-data beta.** Includes public support and sleep, daily check-ins with offline retry, Insights, Care, journal, medications and assessments. See the [verification record](docs/strategy/COPE-RETURN.md#verification). |
 | **Native Android** (`apps/android`) | Kotlin, Compose (planned) | **Skeleton only** — ~5 Kotlin files (activity, app class, API client, theme); full build is plan Phase 4 |
 
 TypeScript monorepo using npm workspaces and Turbo. Strategy and sequencing: `docs/strategy/07-COMPREHENSIVE-DEVELOPMENT-PLAN.md`.
@@ -59,12 +61,13 @@ COPE/
 │   ├── api/           # Fastify REST API + WebSocket + workers
 │   ├── web/           # React + Vite clinician dashboard
 │   ├── mobile/        # Expo patient app (being superseded)
-│   ├── ios/           # Native Swift app (in progress)
+│   ├── ios/           # Native Swift iPhone beta for fictional accounts
 │   └── android/       # Native Kotlin app (skeleton)
 ├── packages/
-│   ├── db/            # PostgreSQL migrations (21) + postgres.js client
+│   ├── db/            # PostgreSQL migrations and postgres.js client
+│   ├── mobile-contracts/ # Shared OpenAPI definitions and generated Swift and Kotlin clients
 │   └── shared/        # Types, Zod schemas, constants, scoring modules
-├── COPEApp-Prototype/ # Design wireframes (authoritative UX reference)
+├── COPEApp-Prototype/ # Original design wireframes
 └── docs/              # DEVLOG, strategy series, clinical/compliance/quality records
 ```
 
@@ -119,7 +122,12 @@ npm run dev:worker       # BullMQ job processor
 # Web (apps/web)
 npm run test:e2e         # Playwright E2E tests
 
-# Mobile (apps/mobile)
+# Native iPhone beta (from the workspace root, macOS with Xcode and XcodeGen)
+bash scripts/preview-ios.sh    # Try the app in a temporary iPhone 17 with fictional history
+npm run native:ios:generate  # Open apps/ios/COPE.xcodeproj and choose COPE Development
+bash scripts/ios-beta-test.sh  # Simulator and local fictional data
+
+# Earlier Expo client (apps/mobile)
 npm run android          # Build + run on Android emulator
 npm run ios              # Build + run on iOS simulator
 ```

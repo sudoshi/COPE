@@ -195,7 +195,9 @@ export const CreateDailyEntrySchema = z.object({
   // Depression (PHQ-2-informed)
   anhedonia_score: z.number().int().min(1).max(10).nullable().optional(),
 
-  // Safety screening (C-SSRS screener: 0=none, 1=passive, 2=frequent, 3=plan with intent)
+  // Daily safety item. The current iOS client records frequency on this scale.
+  // Legacy responses have no item version. Never infer a method, plan, intent
+  // or a C-SSRS level from this number. Assessments have separate item answers.
   suicidal_ideation: z.number().int().min(0).max(3).nullable().optional(),
 
   // Substance use (AUDIT-C-informed)

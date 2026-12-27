@@ -5,27 +5,32 @@
 // consent@example.invalid for missing consents. Never send actual patient data here.
 // Set COPE_FIXTURE_FAIL_ONCE=save or submit on this process to exercise retry.
 import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
 
 const port = Number(process.env.COPE_FIXTURE_PORT ?? 38421);
 let failure = process.env.COPE_FIXTURE_FAIL_ONCE ?? '';
 if (!['', 'save', 'submit'].includes(failure)) throw Error('Expected save or submit');
-const orgId = randomUUID();
+const fixtureOrgId = randomUUID();
+const sleepRequestId = '70ed3753-47be-4499-bf62-ff89a1154872';
 const required = ['terms_of_service', 'privacy_policy'];
 const timestamp = () => new Date().toISOString();
 const consent = (consent_type, granted) => ({
   id: randomUUID(), consent_type, granted, granted_at: timestamp(), revoked_at: null, expires_at: null,
 });
-const accounts = ['clinic', 'loops', 'tester', 'fresh', 'consent', 'heavy', 'prefs', 'collision', 'lostack', 'timing1', 'timing2', 'timing3'].map(name => ({
+const accounts = ['clinic', 'reviewed', 'loops', 'returning', 'rest', 'acknowledged', 'tester', 'fresh', 'consent', 'heavy', 'prefs', 'collision', 'lostack', 'timing1', 'timing2', 'timing3', 'patterns'].map(name => ({
   id: randomUUID(), email: name + '@example.invalid', token: randomUUID(),
-  tracking: { bipolar_pole_enabled: name === 'fresh', bipolar_pole_source: name === 'fresh' ? 'care_plan' : 'none',
+  tracking: { bipolar_pole_enabled: ['fresh', 'patterns'].includes(name),
+    bipolar_pole_source: ['fresh', 'patterns'].includes(name) ? 'care_plan' : 'none',
     bipolar_pole_opt_in: false, check_in_mode_default: 'quick', am_pm_split_enabled: false,
     reminders_paused_until: null, revision: 1 },
   entries: new Map(), onboarded: name !== 'consent',
   consents: new Map(name === 'consent' ? [] : required.map(type => [type, consent(type, true)])),
 }));
 
-createServer(async (req, res) => {
+async function handleRequest(req, res, care) {
+  const orgId = care?.orgId ?? fixtureOrgId;
   function send(status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -34,6 +39,17 @@ createServer(async (req, res) => {
   const fail = (status, code) => send(status, { success: false, error: { code, message: code } });
   const path = req.url.split('?')[0].replace(/\/$/, '');
   const route = req.method + ' ' + path;
+  if (req.method === 'GET' && path.startsWith('/api/v1/landscapes/')) {
+    const file = path.split('/').pop();
+    if (req.headers.authorization || req.headers.cookie || req.url !== path) return fail(400, 'EXPECTED_ANONYMOUS_ART');
+    if (!/^(index\.json|[0-9a-f]{64}\.jpg)$/.test(file)) return fail(404, 'UNKNOWN_ART');
+    try {
+      const data = await readFile(new URL('../../api/public/landscapes/' + file, import.meta.url));
+      res.writeHead(200, { 'Content-Type': file === 'index.json' ? 'application/json' : 'image/jpeg',
+                           'Content-Length': data.length });
+      return res.end(data);
+    } catch { return fail(404, 'NO_ART'); }
+  }
   const chunks = [];
   let size = 0;
   let body;
@@ -52,22 +68,44 @@ createServer(async (req, res) => {
   if (route === 'POST /api/v1/auth/login') {
     const account = accounts.find(a => a.email === body.email);
     if (!account || body.password !== 'fixture-only') return fail(401, 'INVALID_LOGIN');
+    if (care) {
+      const patientId = care.patientIds.get(account.email);
+      if (!patientId) return fail(401, 'INVALID_LOGIN');
+      account.id = patientId;
+    }
     const { id, email, token } = account;
-    if (email === 'clinic@example.invalid') {
+    if (email === 'clinic@example.invalid' || email === 'reviewed@example.invalid') {
       account.med = { id: randomUUID(), medication_name: 'Fixture medicine', dose: '5.0',
         dose_unit: 'mg', frequency: 'once_daily', taken: null, log_notes: null };
       account.agenda = { id: randomUUID(), items: [{id:'auto-meds', text:'Review medication', included:true, source:'auto'}],
         shared_with_care_team:false, revision:1, updated_at:timestamp() };
       account.journal = null;
       account.conflict = true;
+      if (email === 'reviewed@example.invalid') {
+        Object.assign(account.agenda, { shared_with_care_team: true, acknowledged_at: timestamp(), acknowledged_by_display: 'Alex Chen' });
+        account.conflict = false;
+      }
     }
-    if (email === 'loops@example.invalid') {
+    if (['loops', 'returning', 'rest', 'acknowledged', 'patterns'].includes(email.split('@')[0])) {
       const thread = { id: randomUUID(), patient_id: id, subject: 'Weekly check-in', status: 'active',
         response_expectation_copy: 'Allow two business days for a response.', unread_count: 1 };
       const prompt = { id: randomUUID(), thread_id: thread.id, sender_type: 'clinician', message_type: 'checkin_prompt',
         body: 'How was your week?', created_at: timestamp(),
         structured_data: { quick_replies: [{ id: 'steady', label: 'About the same' }] } };
       account.history = { thread, messages: [prompt], read_receipts: [], has_next: false };
+      account.sleepRequested = true;
+      if (email.startsWith('acknowledged@')) {
+        account.history.messages = [
+          { id: randomUUID(), thread_id: thread.id, sender_type: 'patient', message_type: 'text',
+            body: 'Could we talk about my sleep at our visit?', created_at: timestamp(), acknowledged_at: timestamp() },
+          prompt,
+        ];
+      }
+      if (email.startsWith('rest@')) {
+        const today = timestamp().slice(0, 10);
+        account.entries.set(today, { id: randomUUID(), entry_date: today, check_in_mode: 'quick',
+          mood: 5, sleep_hours: 5, revision: 1, submitted_at: timestamp() });
+      }
       account.plan = { id: randomUUID(), warning_signs: ['Changes in routine'], internal_coping_strategies: ['Listen to music'],
         support_contacts: [], social_distractions: [], reasons_for_living: ['My family'], clinician_signature_at: timestamp(),
         updated_at: timestamp(), patient_signature_at: null };
@@ -94,7 +132,7 @@ createServer(async (req, res) => {
       t.bipolar_pole_enabled = t.bipolar_pole_source === 'care_plan' || t.bipolar_pole_opt_in;
       t.revision++;
     }
-    return ok({ id, email, first_name: 'Test', last_name: 'Patient', role: 'patient',
+    return ok({ id, email, first_name: 'Maya', last_name: 'Patient', role: 'patient',
       status: 'active', risk_level: 'low', tracking_streak: 0, longest_streak: 0,
       timezone: 'UTC', tracking_profile: account.tracking, onboarding_complete: account.onboarded });
   }
@@ -113,6 +151,12 @@ createServer(async (req, res) => {
     return ok({ id, intake_complete: true, onboarding_complete: true });
   }
   if (!account.onboarded) return fail(403, 'INTAKE_REQUIRED');
+  if (care && /^\/api\/v1\/(pre-visit|assessments|messages|daily-entries)(\/|$)/.test(path)) {
+    if (id !== care.patientIds.get(email)) return fail(403, 'SYNTHETIC_PATIENT_ONLY');
+    const response = await care.inject(id, req.method, req.url, body);
+    if (response === null) return res.destroy(); // Committed locally, response deliberately lost.
+    return send(response.statusCode, response.json());
+  }
   if (account.med) {
     const { med, agenda, journal } = account;
     if (route === 'GET /api/v1/medications/today') return ok({ 0: med });
@@ -131,7 +175,8 @@ createServer(async (req, res) => {
       if (body.base_revision !== agenda.revision) return fail(409, 'CONFLICT');
       if (!Array.isArray(body.items)) return fail(400,'INVALID_AGENDA');
       Object.assign(agenda, { items:body.items, shared_with_care_team:body.shared_with_care_team,
-        revision:agenda.revision+1, updated_at:timestamp(), shared_at:body.shared_with_care_team ? timestamp() : null });
+        revision:agenda.revision+1, updated_at:timestamp(), shared_at:body.shared_with_care_team ? timestamp() : null,
+        acknowledged_at:null, acknowledged_by_display:null });
       return ok(agenda);
     }
     if (route === 'GET /api/v1/journal') return ok({ items:journal ? [journal] : [], has_next:false });
@@ -156,7 +201,31 @@ createServer(async (req, res) => {
       return ok(journal);
     }
   }
-  if (route === 'GET /api/v1/assessments/pending') return ok([]);
+  if (route === 'GET /api/v1/pre-visit/current/takeaway') {
+    return ok({ takeaway: account.history ? {
+      id: '8e3d3b20-0807-4241-88f4-83597f278b88', created_at: timestamp(), clinician_display: 'Alex Chen',
+      text: 'Bring one example of a morning that felt easier to our next visit.',
+    } : null });
+  }
+  if (route === 'GET /api/v1/assessments/pending') {
+    return ok(account.sleepRequested ? [{ scale: 'ISI', days_overdue: 0, interval_days: 14, requested_at: timestamp(),
+        patient_title: 'Sleep check-in', patient_description: 'Questions about sleep and rest.',
+        clinician_label: 'ISI', clinician_description: 'Insomnia Severity Index', sensitive_intro: null,
+        request_id: sleepRequestId,
+        requested_by_display: 'Alex Chen', clinician_note: 'Let’s talk about how your nights have been.' }] : []);
+  }
+  if (route === 'GET /api/v1/assessments') return ok([]);
+  if (route === 'POST /api/v1/assessments') {
+    // One known fictional submission. Reject any accidental request mismatch.
+    if (!account.sleepRequested || body.scale !== 'ISI' || body.request_id?.toLowerCase() !== sleepRequestId ||
+        body.score !== 7 || Object.keys(body.item_responses ?? {}).length !== 7 ||
+        !Array.from({ length: 7 }, (_, i) => body.item_responses['q' + (i + 1)] === 1).every(Boolean)) {
+      return fail(400, 'UNEXPECTED_SUBMISSION');
+    }
+    account.sleepRequested = false;
+    return ok({ id: randomUUID(), scale: 'ISI', score: 7, completed_at: timestamp(), loinc_code: null,
+      score_verified: true, request_fulfilled: true, severity_band: null, flags: {} }, 201);
+  }
   if (route === 'GET /api/v1/medications/today') return ok({});
   if (account.history) {
     const { history, plan } = account;
@@ -185,6 +254,27 @@ createServer(async (req, res) => {
     if (route === 'GET /api/v1/insights/me') {
       const days = Number(new URL(req.url, 'http://localhost').searchParams.get('days'));
       if (![14, 30].includes(days)) return fail(400, 'INVALID_PERIOD');
+      if (email.startsWith('rest@') || email.startsWith('returning@')) {
+        const mood_trend = [{ entry_date: new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10),
+          mood: 5, sleep_minutes: 450 }];
+        if (email.startsWith('rest@')) mood_trend.push({ entry_date: timestamp().slice(0, 10), mood: 5, sleep_minutes: 300 });
+        return ok({ period_days: days, summary: { check_in_days: mood_trend.length }, mood_trend,
+          correlations: null, ai_reflection_allowed: false });
+      }
+      if (email.startsWith('patterns@')) {
+        // Several measures can coincide. Distinguish measured zero sleep,
+        // an unrated entry, and days without a check-in.
+        const mood_trend = [
+          [13, 6, 415, 5, 3], [12, 5, 390, 7, 4], [10, 3, 330, 6, 4],
+          [9, 5, 480, 4, 3], [8, 6, 465, 5, 4], [7, 6, 435, 3, 5],
+          [5, 7, 500, 3, 6], [4, 5, 0, 6, 3], [3, null, null, null, null], [1, 7, 435, 3, 7],
+        ].map(([offset, mood, sleep_minutes, anxiety_score, mania_score]) => ({
+          entry_date: new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10),
+          mood, sleep_minutes, anxiety_score, mania_score,
+        }));
+        return ok({ period_days: days, summary: { check_in_days: mood_trend.length },
+          mood_trend, correlations: null, ai_reflection_allowed: false });
+      }
       const mood_trend = days === 14 ? [] : Array.from({ length: 7 }, (_, i) => ({
         entry_date: new Date(Date.now() - (21 - i) * 86400000).toISOString().slice(0, 10),
         mood: 3 + i, sleep_minutes: 360 + i * 15,
@@ -277,4 +367,17 @@ createServer(async (req, res) => {
     return ok(entry);
   }
   return fail(404, 'NOT_FOUND');
-}).listen(port, '127.0.0.1', () => console.log('Synthetic iOS fixture listening on 127.0.0.1:' + port));
+}
+
+export function startCheckInFixture(care) {
+  const server = createServer((req, res) => {
+    handleRequest(req, res, care).catch((error) => {
+      // Never leave a client hanging on a broken test assertion.
+      console.error('Fixture request failed', error.name);
+      res.writeHead(500).end();
+    });
+  });
+  return server.listen(port, '127.0.0.1', () => console.log('Synthetic iOS fixture listening on 127.0.0.1:' + port));
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) startCheckInFixture();

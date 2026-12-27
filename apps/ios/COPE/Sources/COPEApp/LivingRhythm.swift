@@ -87,14 +87,20 @@ struct RhythmSnapshot: Equatable {
         if let previous = records.keys.filter({ $0 > 0 }).min() {
             returning = previous >= 4 // three whole calendar days away
             afterLowMood = (records[previous]?.mood ?? 10) <= 3
-        } else if let lastCheckin, let date = formatter.date(from: String(lastCheckin.prefix(10))) {
-            returning = age(date) >= 4
+        } else if let lastCheckin {
+            // Entry dates are patient-local civil days. Profile timestamps are instants
+            // and may cross midnight when converted from UTC to the patient's zone.
+            let date = lastCheckin.count == 10
+                ? formatter.date(from: lastCheckin)
+                : (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(lastCheckin))
+                    ?? (try? Date.ISO8601FormatStyle().parse(lastCheckin))
+            if let date { returning = age(date) >= 4 }
         }
         let current = records[0]
         highAnxiety = (current?.anxiety_score ?? 0) >= 7
         lowMood = (current?.mood ?? 10) <= 3 || (current?.anhedonia_score ?? 0) >= 7
         let nights = (1...14).compactMap { records[$0]?.sleep_minutes }.filter { (0...1440).contains($0) }.sorted()
-        if let sleep = current?.sleep_minutes, !nights.isEmpty {
+        if let sleep = current?.sleep_minutes, (0...1440).contains(sleep), !nights.isEmpty {
             let median = Double(nights[(nights.count - 1)/2] + nights[nights.count/2]) / 2
             protectSleep = median - Double(sleep) >= 120
         }
@@ -112,6 +118,7 @@ extension DailyEntryDraftStore {
 }
 
 struct RhythmRibbon: View {
+    private typealias Palette = DesignSystem.CopeColor
     let snapshot: RhythmSnapshot?
     let pausedUntil: Date?
     let adjust: () -> Void
@@ -119,20 +126,21 @@ struct RhythmRibbon: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let snapshot {
-                if snapshot.returning {
-                    Text("Welcome back. We can start with today.").font(.headline)
+                Text("Last 14 days").copeSectionLabel(Palette.tealInk)
+                Text(snapshot.count == 0 ? "Start whenever you’re ready." :
+                    snapshot.count == 1 ? "One day recorded" : "\(snapshot.count) days recorded")
+                    .font(CopeFont.sectionTitle).accessibilityIdentifier("rhythm.count")
+                if snapshot.count > 0 {
+                    HStack(spacing: 5) {
+                        ForEach(snapshot.days.indices, id: \.self) { index in
+                            Capsule()
+                                .fill(snapshot.days[index] ? Palette.tealInk : Palette.line)
+                                .frame(maxWidth: 18)
+                                .frame(height: snapshot.days[index] ? 12 : 3)
+                        }
+                    }.accessibilityHidden(true)
                 }
-                Text("Showed up \(snapshot.count) of the last 14 days")
-                    .font(.subheadline.bold()).accessibilityIdentifier("rhythm.count")
-                HStack(spacing: 5) {
-                    ForEach(snapshot.days.indices, id: \.self) { index in
-                        Circle().fill(snapshot.days[index] ? Color.teal : Color.secondary.opacity(0.16))
-                            .overlay { if snapshot.days[index] { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white) } }
-                            .frame(maxWidth: 18)
-                            .aspectRatio(1, contentMode: .fit)
-                    }
-                }.accessibilityHidden(true)
-                Text("Rest days are welcome. There’s nothing to make up.").font(.footnote)
+                Text("Use COPE when it helps. There’s nothing to make up.").font(CopeFont.callout)
             } else {
                 Text("Your 14-day rhythm is unavailable right now.").font(.footnote)
             }
@@ -141,8 +149,9 @@ struct RhythmRibbon: View {
             } label: {
                 if let date = pausedUntil, date > .now {
                     Text("Taking a breather until \(date.formatted(date: .abbreviated, time: .shortened))")
-                } else { Text("Take a breather") }
-            }.frame(minHeight: 44).accessibilityIdentifier("rhythm.settings")
+                } else { Text("Adjust or pause reminders") }
+            }.font(CopeFont.bodyStrong).foregroundStyle(Palette.tealInk)
+                .frame(minHeight: 44).accessibilityIdentifier("rhythm.settings")
         }
         .foregroundStyle(DesignSystem.CopeColor.ink)
         .frame(maxWidth: .infinity, alignment: .leading)

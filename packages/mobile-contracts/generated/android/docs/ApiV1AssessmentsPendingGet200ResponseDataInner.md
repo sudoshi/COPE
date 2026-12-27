@@ -12,6 +12,10 @@
 | **clinicianLabel** | **kotlin.String** |  |  |
 | **clinicianDescription** | **kotlin.String** |  |  |
 | **sensitiveIntro** | **kotlin.String** |  |  |
+| **requestId** | [**java.util.UUID**](java.util.UUID.md) |  |  [optional] |
+| **requestedAt** | [**java.time.OffsetDateTime**](java.time.OffsetDateTime.md) |  |  [optional] |
+| **requestedByDisplay** | **kotlin.String** |  |  [optional] |
+| **clinicianNote** | **kotlin.String** |  |  [optional] |
 
 
 <a id="Scale"></a>

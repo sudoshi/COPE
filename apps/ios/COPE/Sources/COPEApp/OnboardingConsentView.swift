@@ -1,7 +1,10 @@
 import SwiftUI
 import SwiftPieces
+import DesignSystem
+import FeatureToday
 
 struct OnboardingConsentView: View {
+    @State private var support = false
     @EnvironmentObject private var session: SessionViewModel
     @State private var acceptedTypes: Set<PatientConsentType> = []
     @State private var isRefreshing = false
@@ -12,13 +15,13 @@ struct OnboardingConsentView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Consent")
-                            .font(.system(size: 34, weight: .bold))
+                            .font(CopeFont.display)
                             .foregroundStyle(CopeColor.text)
 
                         Text("Your journal starts private. You choose what to share and can stop sharing later. COPE hides your information in the app switcher.")
                             .fixedSize(horizontal: false, vertical: true)
                         Text(session.profile?.displayName ?? "Patient profile")
-                            .font(.system(size: 15))
+                            .font(CopeFont.body)
                             .foregroundStyle(CopeColor.textMuted)
                     }
 
@@ -42,7 +45,7 @@ struct OnboardingConsentView: View {
 
                     if let errorMessage = session.errorMessage {
                         Text(errorMessage)
-                            .font(.system(size: 14))
+                            .font(CopeFont.callout)
                             .foregroundStyle(CopeColor.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -66,9 +69,9 @@ struct OnboardingConsentView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(CopeColor.text)
                     .background(CopeColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 16)
                             .stroke(CopeColor.border, lineWidth: 1)
                     )
                     .disabled(isRefreshing || session.isLoading)
@@ -77,7 +80,13 @@ struct OnboardingConsentView: View {
                 .frame(maxWidth: 560, alignment: .leading)
             }
             .background(CopeColor.background)
+            .fullScreenCover(isPresented: $support) { SafetyPlanView() }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { support = true } label: {
+                        Label("Crisis support", systemImage: "lifepreserver").labelStyle(.titleAndIcon)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) {
                         Task {
@@ -126,11 +135,11 @@ struct ConsentAcceptanceRow: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(type.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(CopeFont.bodyStrong)
                         .foregroundStyle(CopeColor.text)
 
                     Text(type.subtitle)
-                        .font(.system(size: 13))
+                        .font(CopeFont.callout)
                         .foregroundStyle(CopeColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -140,9 +149,9 @@ struct ConsentAcceptanceRow: View {
         .tint(CopeColor.primary)
         .padding(16)
         .background(CopeColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: 16)
                 .stroke(CopeColor.border, lineWidth: 1)
         )
     }

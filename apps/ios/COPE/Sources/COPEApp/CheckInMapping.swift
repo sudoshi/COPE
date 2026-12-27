@@ -40,11 +40,16 @@ extension DailyEntryDraft {
     }
 }
 
-enum CheckInSyncError: LocalizedError {
-    case conflict, queued, storage
+enum CheckInSyncError: CheckInDeliveryFailure {
+    case conflict, queued, storage, rejected, blocked
+    var answersSavedOnDevice: Bool {
+        self == .queued || self == .conflict || self == .rejected
+    }
     var errorDescription: String? {
         switch self {
         case .conflict: "This day changed elsewhere. Close the form and review the newer entry on Today before retrying."
+        case .rejected: "Saved on this iPhone. COPE couldn’t accept these answers. Close the form to review them on Today."
+        case .blocked: "Your last attempt needs review on Today. New edits here haven’t been saved."
         case .queued: "Saved on this iPhone. Delivery is unconfirmed. Retry here or reconnect with COPE open. Nobody monitors this beta."
         case .storage: "Couldn’t save on this iPhone. Keep this form open and try again."
         }

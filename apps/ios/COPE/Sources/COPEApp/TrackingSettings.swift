@@ -174,12 +174,14 @@ struct CheckInReview: View {
                         }
                         Text("Reviewing keeps your local answers. Saving them later can replace answers on the server.")
                         Button("Review my answers") { resolve(true) }
-                        Button("Discard local copy", role: .destructive) { confirmDiscard = true }
                     }
                     if failed {
                         Text("Unable to reconcile this entry. Your local copy is still saved.")
                         Button("Retry") { Task { await fetch() } }
                     } else if !loaded { ProgressView("Checking for updates") }
+                    if loaded || failed {
+                        Button("Discard local copy", role: .destructive) { confirmDiscard = true }
+                    }
                 }
             }
             .disabled(busy)
@@ -187,6 +189,8 @@ struct CheckInReview: View {
             .toolbar { Button("Close") { dismiss() }.disabled(busy) }
             .confirmationDialog("Delete the answers on this iPhone?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard local copy", role: .destructive) { resolve(false) }
+            } message: {
+                Text("This stops retries and removes this iPhone’s copy. It won’t recall answers already sent.")
             }
             .task { await fetch() }
         }

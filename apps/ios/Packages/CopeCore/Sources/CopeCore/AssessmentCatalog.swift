@@ -28,11 +28,27 @@ public struct AssessmentInstrumentDefinition: Identifiable, Equatable, Sendable 
     public let scale: AssessmentScale
     public let patientTitle: String
     public let timeframe: String
+    public let attribution: String
     public let items: [AssessmentItemDefinition]
     public var id: String { scale.rawValue }
+
+    public init(
+        scale: AssessmentScale,
+        patientTitle: String,
+        timeframe: String,
+        attribution: String,
+        items: [AssessmentItemDefinition]
+    ) {
+        self.scale = scale
+        self.patientTitle = patientTitle
+        self.timeframe = timeframe
+        self.attribution = attribution
+        self.items = items
+    }
 }
 
 /// Validated item definitions for all 7 core instruments (`PHQ-9`, `GAD-7`, `ASRM`, `ISI`, `C-SSRS`, `WHODAS`, `QIDS-SR`).
+/// Patient-facing headers use calm, plain-language names while preserving exact validated items, wire codes, and instrument attributions.
 public enum AssessmentCatalog {
     private static let freq0to3: [AssessmentOption] = [
         .init(value: 0, label: "Not at all"),
@@ -69,6 +85,29 @@ public enum AssessmentCatalog {
         .init(value: 3, label: "Severe"),
     ]
 
+    /// Canonical plain-language title for any wire scale identifier (case-insensitive), free of clinical acronyms.
+    public static func patientTitle(for scaleCode: String) -> String {
+        let normalized = scaleCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        switch normalized {
+        case "PHQ-9", "PHQ9":
+            return "Mood check-in"
+        case "GAD-7", "GAD7":
+            return "Anxiety check-in"
+        case "ASRM":
+            return "Energy and pace check-in"
+        case "ISI":
+            return "Sleep check-in"
+        case "C-SSRS", "CSSRS":
+            return "Safety and support check-in"
+        case "WHODAS", "WHODAS 2.0":
+            return "Daily life check-in"
+        case "QIDS-SR", "QIDSSR", "QIDS-SR16":
+            return "Mood symptoms check-in"
+        default:
+            return "Care-team check-in"
+        }
+    }
+
     public static func definition(for scale: AssessmentScale) -> AssessmentInstrumentDefinition {
         switch scale {
         case .phq9:
@@ -85,8 +124,9 @@ public enum AssessmentCatalog {
             ]
             return AssessmentInstrumentDefinition(
                 scale: .phq9,
-                patientTitle: "Mood Check-In (PHQ-9)",
+                patientTitle: "Mood check-in",
                 timeframe: "Over the last 2 weeks, how often have you been bothered by the following?",
+                attribution: "Validated instrument: Patient Health Questionnaire-9 (Kroenke, Spitzer & Williams).",
                 items: prompts.enumerated().map { .init(key: "q\($0.offset + 1)", prompt: $0.element, options: freq0to3) }
             )
 
@@ -102,8 +142,9 @@ public enum AssessmentCatalog {
             ]
             return AssessmentInstrumentDefinition(
                 scale: .gad7,
-                patientTitle: "Anxiety Check-In (GAD-7)",
+                patientTitle: "Anxiety check-in",
                 timeframe: "Over the last 2 weeks, how often have you been bothered by the following?",
+                attribution: "Validated instrument: Generalized Anxiety Disorder-7 (Spitzer, Kroenke, Williams & Löwe).",
                 items: prompts.enumerated().map { .init(key: "q\($0.offset + 1)", prompt: $0.element, options: freq0to3) }
             )
 
@@ -117,8 +158,9 @@ public enum AssessmentCatalog {
             ]
             return AssessmentInstrumentDefinition(
                 scale: .asrm,
-                patientTitle: "Energy & Activation Check-In (ASRM)",
+                patientTitle: "Energy and pace check-in",
                 timeframe: "Choose the statement that best describes how you have felt over the past week.",
+                attribution: "Validated instrument: Altman Self-Rating Mania Scale (Altman, Hedeker, Peterson & Davis).",
                 items: items.enumerated().map { idx, entry in
                     .init(
                         key: "q\(idx + 1)",
@@ -140,8 +182,9 @@ public enum AssessmentCatalog {
             ]
             return AssessmentInstrumentDefinition(
                 scale: .isi,
-                patientTitle: "Sleep Quality Check-In (ISI)",
+                patientTitle: "Sleep check-in",
                 timeframe: "Rate your sleep over the last 2 weeks.",
+                attribution: "Validated instrument: Insomnia Severity Index (Morin; Bastien, Vallières & Morin).",
                 items: prompts.enumerated().map { .init(key: "q\($0.offset + 1)", prompt: $0.element, options: severity0to4) }
             )
 
@@ -156,8 +199,9 @@ public enum AssessmentCatalog {
             ]
             return AssessmentInstrumentDefinition(
                 scale: .cssrs,
-                patientTitle: "Safety Check-In (C-SSRS)",
+                patientTitle: "Safety and support check-in",
                 timeframe: "Answer honestly — free, confidential support is always one tap away.",
+                attribution: "Validated instrument: Columbia-Suicide Severity Rating Scale Screener (Posner et al., The Research Foundation for Mental Hygiene, Inc.).",
                 items: prompts.enumerated().map { .init(key: "q\($0.offset + 1)", prompt: $0.element, options: yesNo0to1) }
             )
 
@@ -178,8 +222,9 @@ public enum AssessmentCatalog {
             ]
             return AssessmentInstrumentDefinition(
                 scale: .whodas,
-                patientTitle: "Daily Functioning Check-In (WHODAS 2.0)",
+                patientTitle: "Daily life check-in",
                 timeframe: "In the past 30 days, how much difficulty did you have with the following?",
+                attribution: "Validated instrument: WHO Disability Assessment Schedule 2.0 (© World Health Organization).",
                 items: prompts.enumerated().map { .init(key: "q\($0.offset + 1)", prompt: $0.element, options: difficulty0to4) }
             )
 
@@ -204,8 +249,9 @@ public enum AssessmentCatalog {
             ]
             return AssessmentInstrumentDefinition(
                 scale: .qidsSr,
-                patientTitle: "Weekly Mood Check-In (QIDS-SR)",
+                patientTitle: "Mood symptoms check-in",
                 timeframe: "Select the level that best describes you over the past 7 days.",
+                attribution: "Validated instrument: Quick Inventory of Depressive Symptomatology, Self-Report (Rush et al.).",
                 items: prompts.enumerated().map { .init(key: "q\($0.offset + 1)", prompt: $0.element, options: qids0to3) }
             )
         }

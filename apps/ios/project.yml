@@ -10,7 +10,7 @@ configs:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: TKXPY255A2
 packages:
@@ -31,7 +31,17 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: COPE/Sources
+        excludes:
+          - "**/*.md"
       - path: COPE/Resources/Assets.xcassets
+      - path: COPE/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: COPE/Resources/Sleep
+        buildPhase: resources
+      - path: Packages/DesignSystem/OFL-Figtree.txt
+        buildPhase: resources
+      - path: Packages/DesignSystem/OFL-Fraunces.txt
+        buildPhase: resources
     dependencies:
       - target: COPEMoment
         embed: true

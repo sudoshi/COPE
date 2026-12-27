@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "scenes": [
+    {
+      "id": "meadow",
+      "title": "Poppy meadow",
+      "description": "Poppies and cornflowers fill a mountain meadow, with a small house on the next hill.",
+      "credit": "COPE · AI-generated illustration",
+      "license": "Created for COPE",
+      "day": "641d48e38ff709e5ae7d45ae2ad12523bcbcd797ff065f4f3296e2f25901e5fb",
+      "night": "f18c8c5c068295f45115f9f038dcf7b393e710a73ba2797a357b02b73fe3029a"
+    },
+    {
+      "id": "canyon",
+      "title": "Desert bloom",
+      "description": "An arch of red stone rises above prickly pear flowers and layers of distant mesas.",
+      "credit": "COPE · AI-generated illustration",
+      "license": "Created for COPE",
+      "day": "f751b6edb298930daba019c4f04545a8c7c31c6553624251816c43e064cac4f3",
+      "night": "f11186b54eaac2ace131dfd7f91c1c6f749cd5527ffcaf4f1969b239d2245b64"
+    },
+    {
+      "id": "orchard",
+      "title": "Lemon terrace",
+      "description": "A branch of golden lemons frames a Mediterranean bay with houses on the shore.",
+      "credit": "COPE · AI-generated illustration",
+      "license": "Created for COPE",
+      "day": "9dc6dc0e9364c61a1c4e887cc3b8e76ac04d5e5e80f3459a51d8fa62e6553b42",
+      "night": "ee2946bbca9004a48b0a8104688ab20f0169eec510c56af4c70b745eedbcff1a"
+    },
+    {
+      "id": "fjord",
+      "title": "Snowlight",
+      "description": "A small red cottage sits among snow-covered trees beside a glassy fjord.",
+      "credit": "COPE · AI-generated illustration",
+      "license": "Created for COPE",
+      "day": "261c6daf899faf63d499821dd1473eda05f8279c36387940834e9b6b479cbdf5",
+      "night": "84c81fd62e774ebaac202cd480f826c844d90b9a69e3075729ac06f9b9679802"
+    },
+    {
+      "id": "marsh",
+      "title": "Heron pool",
+      "description": "A white egret stands in still, shallow water between reeds and blue irises.",
+      "credit": "COPE · AI-generated illustration",
+      "license": "Created for COPE",
+      "day": "bbec2304c450834228b26a1e2b2cff565df788cbafcb4530139ea32e93aac678",
+      "night": "61b814de636a67710c52bd7407694afd2dc473c2b89d1a1451b0e5d49736d4bd"
+    }
+  ]
+}

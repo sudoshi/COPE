@@ -1,14 +1,10 @@
 import SwiftUI
 import DesignSystem
-#if os(iOS)
-import SwiftPieces
-#endif
 
 public struct MainShellView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: Tab
     @State private var showCheckIn = false
-    @State private var showSubmitted = false
+    @State private var heavyStart = false
 
     let today: TodayModel
     let profile: ProfileModel
@@ -19,6 +15,7 @@ public struct MainShellView: View {
     let quickRequest: UUID?
     let consumeQuick: () -> Bool
     let rhythm: () -> AnyView
+    let relax: () -> AnyView
     let tools: (@escaping () -> Void) -> AnyView
     @State private var quickStart = false
     let insights: () -> AnyView
@@ -31,11 +28,15 @@ public struct MainShellView: View {
     let onSignOut: () -> Void
     let onCheckInSubmit: (CheckInResult) async throws -> Void
     let pending: CheckInResult?
+    let progress: CheckInProgress?
+    let saveForLater: ((CheckInProgress?) async throws -> Void)?
 
     public init(today: TodayModel, profile: ProfileModel, pending: CheckInResult?,
+                progress: CheckInProgress? = nil, saveForLater: ((CheckInProgress?) async throws -> Void)? = nil,
                 defaultMode: CheckInMode, bipolarEnabled: Bool, triggerOptions: [String: String],
                 preferredPeriod: CheckInPeriod, quickRequest: UUID?, consumeQuick: @escaping () -> Bool,
                 rhythm: @escaping () -> AnyView,
+                relax: @escaping () -> AnyView = { AnyView(EmptyView()) },
                 tools: @escaping (@escaping () -> Void) -> AnyView,
                 insights: @escaping () -> AnyView, messages: @escaping () -> AnyView,
                 onTrust: @escaping () -> Void, onTracking: @escaping () -> Void, canBegin: @escaping () -> Bool,
@@ -50,6 +51,7 @@ public struct MainShellView: View {
         self.quickRequest = quickRequest
         self.consumeQuick = consumeQuick
         self.rhythm = rhythm
+        self.relax = relax
         self.tools = tools
         self.insights = insights
         self.messages = messages
@@ -60,6 +62,8 @@ public struct MainShellView: View {
         self.today = today
         self.profile = profile
         self.pending = pending
+        self.progress = progress
+        self.saveForLater = saveForLater
         self.onPrivacy = onPrivacy
         self.onSignOut = onSignOut
         self.onCheckInSubmit = onCheckInSubmit
@@ -69,98 +73,114 @@ public struct MainShellView: View {
     enum Tab: Hashable { case today, insights, care, you }
 
     public var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
-            .copePhotoBackdrop(reduceMotion: reduceMotion)
+        VStack(spacing: 0) {
+            if tab == .today {
+                // Today draws the landscape into the top safe area. Its own
+                // scroll view clips at the tab bar, leaving the sky edge to edge.
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+            }
+            tabBar
+        }
+        .background(CopeColor.canvas.ignoresSafeArea())
         .copeFullCover(isPresented: $showCheckIn) {
             CheckInView(initial: pending, defaultMode: quickStart ? .quick : defaultMode, bipolarEnabled: bipolarEnabled,
-                        triggerOptions: triggerOptions, preferredPeriod: preferredPeriod) { result in
+                        triggerOptions: triggerOptions, preferredPeriod: preferredPeriod, openHeavyDay: heavyStart,
+                        progress: progress, saveForLater: pending == nil ? saveForLater : nil) { result in
                 try await onCheckInSubmit(result)
-                // Reached only once the server has confirmed the entry.
-                showSubmitted = true
+                tab = .today
             }
         }
         .onChange(of: quickRequest, initial: true) { _, request in
-            guard request != nil, consumeQuick(), !showCheckIn, canBegin() else { return }
+            guard request != nil, !showCheckIn, consumeQuick() else { return }
             tab = .today
-            quickStart = true
-            showCheckIn = true
+            begin(quick: true)
         }
         .onChange(of: showCheckIn) { _, active in onFormChange(active) }
-        #if os(iOS)
-        .copeSuccessToast(isPresented: $showSubmitted, message: "Check-in submitted",
-                          detail: "Nobody monitors this beta.")
-        #endif
     }
 
     @ViewBuilder
     private var content: some View {
         switch tab {
-        case .today: TodayDashboardView(model: today, begin: begin, tools: {
-            tools {
-                if canBegin() { quickStart = true; showCheckIn = true }
-            }
-        })
+        case .today:
+            TodayDashboardView(model: today, period: preferredPeriod, begin: { begin() },
+                               heavy: { begin(heavy: true) }, discard: { try await saveForLater?(nil) },
+                               relax: relax, tools: {
+                tools { begin(quick: true) }
+            }, adjust: onTracking, insights: { tab = .insights })
         case .insights: insights()
         case .care: CareView(messages: messages)
         case .you: ProfileView(model: profile, rhythm: rhythm, onTrust: onTrust, onTracking: onTracking, onPrivacy: onPrivacy, onSignOut: onSignOut)
         }
     }
 
-    // MARK: Tab bar
+    private func begin(quick: Bool = false, heavy: Bool = false) {
+        guard !showCheckIn, canBegin() else { return }
+        quickStart = quick
+        heavyStart = heavy && pending == nil
+        showCheckIn = true
+    }
 
     private var tabBar: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            tabButton(.today, icon: "house.fill", label: "Today")
-            tabButton(.insights, icon: "chart.xyaxis.line", label: "Insights")
-            fab
-            tabButton(.care, icon: "heart.text.square.fill", label: "Care")
-            tabButton(.you, icon: "person.crop.circle", label: "You")
+        HStack(alignment: .center, spacing: 5) {
+            tabButton(.today, icon: "sun.max", selected: "sun.max.fill", label: "Today")
+            tabButton(.insights, icon: "chart.xyaxis.line", selected: "chart.xyaxis.line", label: "Insights")
+            Button { begin() } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 32)
+                        .background(CopeGradient.primary, in: Capsule())
+                    Text("Check in").font(CopeFont.figtree(12, .semibold, relativeTo: .caption2))
+                        .foregroundStyle(CopeColor.tealInk)
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Start check-in")
+            #if os(iOS)
+            .accessibilityShowsLargeContentViewer {
+                Label("Check in", systemImage: "plus.circle.fill")
+            }
+            #endif
+            tabButton(.care, icon: "heart", selected: "heart.fill", label: "Care")
+            tabButton(.you, icon: "person", selected: "person.fill", label: "You")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 9)
-        .padding(.bottom, 4)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) {
-            Rectangle().fill(CopeColor.line2).frame(height: 1)
-        }
+        // Keep enough space to read the page above the fixed bar. At
+        // accessibility sizes, press and hold for the system's enlarged label.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 7)
+        .background(CopeColor.surface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Divider() }
     }
 
-    private func tabButton(_ target: Tab, icon: String, label: String) -> some View {
+    private func tabButton(_ target: Tab, icon: String, selected: String, label: String) -> some View {
         let active = tab == target
-        return Button {
-            tab = target
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 21, weight: .regular))
-                Text(label).font(CopeFont.figtree(10, .semibold))
+        return Button { tab = target } label: {
+            VStack(spacing: 4) {
+                Image(systemName: active ? selected : icon)
+                    .font(.system(size: 21, weight: active ? .semibold : .regular))
+                    .frame(width: 44, height: 32)
+                    .background(active ? CopeColor.tealSoft : .clear, in: Capsule())
+                Text(label).font(CopeFont.figtree(12, active ? .bold : .medium, relativeTo: .caption2))
+                    .lineLimit(1).minimumScaleFactor(0.85)
             }
             .foregroundStyle(active ? CopeColor.tealInk : CopeColor.ink2)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
-    }
-
-    private func begin() {
-        if canBegin() { quickStart = false; showCheckIn = true }
-    }
-
-    private var fab: some View {
-        Button(action: begin) {
-            Image(systemName: "plus")
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 58, height: 58)
-                .background(CopeGradient.primary)
-                .clipShape(Circle())
-                .overlay(Circle().strokeBorder(CopeColor.canvas, lineWidth: 4))
-                .shadow(color: CopeColor.teal.opacity(0.5), radius: 12, x: 0, y: 10)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        #if os(iOS)
+        .accessibilityShowsLargeContentViewer {
+            Label(label, systemImage: active ? selected : icon)
         }
-        .buttonStyle(.plain)
-        .frame(width: 64)
-        .offset(y: -18)
-        .accessibilityLabel("Start check-in")
+        #endif
     }
 }

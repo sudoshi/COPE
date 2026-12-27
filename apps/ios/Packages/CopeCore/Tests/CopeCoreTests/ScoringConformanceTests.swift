@@ -242,4 +242,23 @@ final class ScoringConformanceTests: XCTestCase {
             )
         }
     }
+
+    func testCatalogPatientTitlesUseHumanLanguageWithoutAcronymsAndPreserveAttributions() {
+        let forbiddenTokens = ["PHQ-9", "PHQ9", "GAD-7", "GAD7", "ASRM", "ISI", "C-SSRS", "CSSRS", "WHODAS", "QIDS-SR", "QIDS"]
+        for scale in AssessmentScale.allCases {
+            let def = AssessmentCatalog.definition(for: scale)
+            XCTAssertFalse(def.patientTitle.isEmpty)
+            XCTAssertEqual(def.patientTitle, AssessmentCatalog.patientTitle(for: scale.rawValue))
+            XCTAssertEqual(def.patientTitle, AssessmentCatalog.patientTitle(for: scale.rawValue.lowercased()))
+            for token in forbiddenTokens {
+                XCTAssertFalse(
+                    def.patientTitle.uppercased().contains(token),
+                    "Patient title '\(def.patientTitle)' must not expose acronym \(token)"
+                )
+            }
+            XCTAssertFalse(def.attribution.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        XCTAssertTrue(AssessmentCatalog.definition(for: .whodas).attribution.contains("World Health Organization"))
+        XCTAssertTrue(AssessmentCatalog.definition(for: .cssrs).attribution.contains("Columbia-Suicide Severity Rating Scale"))
+    }
 }

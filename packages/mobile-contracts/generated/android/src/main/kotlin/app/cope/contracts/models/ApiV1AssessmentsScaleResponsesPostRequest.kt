@@ -33,6 +33,7 @@ import com.squareup.moshi.JsonClass
  * @param score 
  * @param itemResponses 
  * @param notes 
+ * @param requestId
  */
 
 
@@ -45,7 +46,10 @@ data class ApiV1AssessmentsScaleResponsesPostRequest (
     val itemResponses: kotlin.collections.Map<kotlin.String, kotlin.Int>,
 
     @Json(name = "notes")
-    val notes: kotlin.String? = null
+    val notes: kotlin.String? = null,
+
+    @Json(name = "request_id")
+    val requestId: java.util.UUID? = null
 
 ) {
 

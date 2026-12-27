@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { sql } from '@cope/db';
 import { config } from '../../config.js';
 import { aiGate } from '../../middleware/aiGate.js';
+import { displayRiskFactors } from '../../services/riskScoring.js';
 import { formatDateInTimezone } from '../daily-entries/index.js';
 import {
   aiInsightsQueue,
@@ -364,7 +365,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       data: {
         ai_reflection_allowed: true,
         risk_score:         patient?.risk_score ?? null,
-        risk_score_factors: patient?.risk_score_factors ?? null,
+        risk_score_factors: displayRiskFactors(patient?.risk_score_factors),
         latest_insight:     latest ?? null,
         disclaimer: 'Reflection aid — not a clinical diagnosis. Always apply clinical judgment.',
       },
@@ -491,7 +492,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
       data: {
         patient_id:            patientId,
         risk_score:            patient?.risk_score ?? null,
-        risk_score_factors:    patient?.risk_score_factors ?? null,
+        risk_score_factors:    displayRiskFactors(patient?.risk_score_factors),
         risk_score_updated_at: patient?.risk_score_updated_at ?? null,
         insights,
         risk_history: riskHistory.reverse(),

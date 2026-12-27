@@ -6740,6 +6740,48 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "request_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "requested_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "requested_by_display": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "clinician_note": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }
@@ -6835,6 +6877,10 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 2000
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -6898,6 +6944,9 @@
                           ]
                         },
                         "score_verified": {
+                          "type": "boolean"
+                        },
+                        "request_fulfilled": {
                           "type": "boolean"
                         },
                         "severity_band": {
@@ -7080,6 +7129,10 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 2000
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -7162,6 +7215,9 @@
                           ]
                         },
                         "score_verified": {
+                          "type": "boolean"
+                        },
+                        "request_fulfilled": {
                           "type": "boolean"
                         },
                         "severity_band": {

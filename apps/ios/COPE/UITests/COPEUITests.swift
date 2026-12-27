@@ -19,7 +19,10 @@ final class COPEUITests: XCTestCase {
     @MainActor
     private func capture(_ name: String) {
         guard ProcessInfo.processInfo.environment["COPE_CAPTURE_FIXTURE_UI"] == "1",
-              app.launchEnvironment["COPE_API_BASE_URL"] == "http://127.0.0.1:38421" else { return }
+              let server = app.launchEnvironment["COPE_API_BASE_URL"],
+              ["http://127.0.0.1:38421", "http://127.0.0.1:65535"].contains(server) else { return }
+        // Only the opt-in local screenshot run needs to wait for cover transitions.
+        Thread.sleep(forTimeInterval: 0.55)
         let image = XCTAttachment(screenshot: app.screenshot())
         image.name = "COPE-" + name
         image.lifetime = .keepAlways
@@ -62,6 +65,428 @@ final class COPEUITests: XCTestCase {
     }
 
     @MainActor
+    func testPauseAndSupportAreAvailableBeforeSignIn() {
+        app.launch()
+        tapLoopButton("welcome.pause")
+        XCTAssertFalse(app.textFields["login.email"].exists)
+        XCTAssertTrue(app.buttons["pause.touch"].waitForExistence(timeout: 8))
+        capture("Take-a-pause")
+        tapLoopButton("pause.next")
+        XCTAssertTrue(app.buttons["pause.look"].isSelected)
+        tapLoopButton("pause.back")
+        tapLoopButton("pause.listen")
+        tapLoopButton("pause.support")
+        XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 5))
+        tapLoopButton("Back")
+        tapLoopButton("pause.finish")
+        tapLoopButton("welcome.support")
+        XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 5))
+        tapLoopButton("Back")
+        tapLoopButton("welcome.invite")
+        XCTAssertTrue(app.textFields["register.invite-code"].waitForExistence(timeout: 5))
+        tapLoopButton("login.back")
+        XCTAssertTrue(app.buttons["welcome.pause"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testLargeTextEntryToOfflineSupport() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["welcome.support"].waitForExistence(timeout: 8))
+        capture("Welcome-accessibility")
+        tapLoopButton("welcome.support")
+        XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 6))
+        tapLoopButton("Back")
+        tapLoopButton("welcome.pause")
+        tapLoopButton("pause.listen")
+        tapLoopButton("pause.finish")
+        XCTAssertTrue(app.buttons["welcome.support"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testDirectHardDayDoesNotSendBeforeConfirmation() throws {
+        try launchLoops()
+        tapLoopButton("today.heavy")
+        expectStep("heavyDay")
+        XCTAssertFalse(app.buttons["checkin.mood.6"].exists)
+        XCTAssertFalse(app.buttons["checkin.letter"].exists)
+        tapLoopButton("checkin.pause")
+        tapLoopButton("pause.close")
+        expectStep("heavyDay")
+        tapLoopButton("Close")
+        XCTAssertTrue(app.buttons["today.heavy"].waitForExistence(timeout: 6))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["today.heavy"].waitForExistence(timeout: 10))
+        tapLoopButton("today.pause")
+        tapLoopButton("pause.close")
+        tapLoopButton("today.support")
+        XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testPauseAnUnfinishedFormAndResumeAfterRelaunch() throws {
+        try launchLoops()
+        tapLoopButton("today.begin")
+        expectStep("quick")
+        choose("mood.6")
+        tapLoopButton("Close")
+        tapLoopButton("Save for later today")
+        XCTAssertTrue(app.buttons["today.discard"].waitForExistence(timeout: 8))
+        capture("Unfinished")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["today.discard"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["today.begin"].label.contains("Resume"))
+        tapLoopButton("today.begin")
+        expectStep("quick")
+        XCTAssertTrue(app.buttons["checkin.sleep.7"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["checkin.next"].isEnabled)
+        tapLoopButton("Close")
+        tapLoopButton("today.discard")
+        app.alerts["Delete this draft?"].buttons["Delete draft"].tap()
+        XCTAssertTrue(app.buttons["today.heavy"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
+    func testChooseAndRemoveOptionalLandscapes() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires the anonymous loopback artwork route.") }
+        app.launchEnvironment["COPE_API_BASE_URL"] = "http://127.0.0.1:38421"
+        app.launch()
+        tapLoopButton("landscapes.open")
+        let updates = app.switches["landscapes.updates"].firstMatch
+        XCTAssertTrue(updates.waitForExistence(timeout: 8))
+        func changeUpdates(to value: Bool) {
+            if value == ((updates.value as? String) == "1") { return }
+            if !updates.isHittable { app.swipeDown() }
+            updates.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            waitForValue(value ? "1" : "0", in: updates)
+        }
+        changeUpdates(to: false)
+        tapLoopButton("landscapes.local.garden")
+        XCTAssertTrue(app.buttons["landscapes.local.garden"].isSelected)
+        capture("Landscapes")
+        tapLoopButton("landscapes.close")
+        XCTAssertTrue(app.buttons["welcome.pause"].waitForExistence(timeout: 8))
+        capture("Garden")
+        app.terminate()
+        app.launch()
+        tapLoopButton("landscapes.open")
+        XCTAssertTrue(app.buttons["landscapes.local.garden"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["landscapes.local.garden"].isSelected)
+        changeUpdates(to: true)
+        XCTAssertTrue(app.staticTexts["landscapes.ready"].waitForExistence(timeout: 35))
+        app.swipeUp()
+        tapLoopButton("landscapes.feed.meadow")
+        XCTAssertTrue(app.buttons["landscapes.feed.meadow"].isSelected)
+        capture("New-landscapes")
+        tapLoopButton("landscapes.close")
+        XCTAssertTrue(app.buttons["welcome.pause"].waitForExistence(timeout: 8))
+        capture("Meadow")
+        app.terminate()
+        app.launch()
+        tapLoopButton("landscapes.open")
+        XCTAssertTrue(app.buttons["landscapes.feed.meadow"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["landscapes.feed.meadow"].isSelected)
+        changeUpdates(to: false)
+        XCTAssertTrue(app.buttons["landscapes.feed.meadow"].waitForNonExistence(timeout: 8))
+        app.terminate()
+        app.launch()
+        tapLoopButton("landscapes.open")
+        XCTAssertTrue(updates.waitForExistence(timeout: 8))
+        waitForValue("0", in: updates)
+        XCTAssertFalse(app.buttons["landscapes.feed.meadow"].exists)
+        XCTAssertTrue(app.buttons["landscapes.feed.meadow"].waitForNonExistence(timeout: 6))
+        app.swipeDown()
+        XCTAssertTrue(app.buttons["landscapes.automatic"].isSelected)
+        tapLoopButton("landscapes.close")
+    }
+
+    @MainActor
+    func testVisitTakeawayIsPrivateUntilOpened() throws {
+        try launchLoops()
+        tapLoopButton("Care")
+        let detail = app.buttons["care.focus"]
+        let sample = "morning that felt easier"
+        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+        XCTAssertFalse(detail.label.contains(sample))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", sample)).firstMatch.exists)
+        tapLoopButton("care.focus")
+        waitForValue("Expanded", in: detail)
+        XCTAssertTrue(detail.label.contains(sample))
+        capture("Visit-focus")
+        XCTAssertLessThanOrEqual(detail.frame.maxY, app.buttons["Today"].frame.minY)
+        tapLoopButton("care.focus")
+        waitForValue("Collapsed", in: detail)
+        XCTAssertFalse(detail.label.contains(sample))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", sample)).firstMatch.exists)
+        tapLoopButton("Today")
+        XCTAssertFalse(detail.exists)
+    }
+
+    @MainActor
+    func testReviewDisappearsWhenSharedTopicsChange() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires the reviewed synthetic agenda.") }
+        launchFixture("reviewed")
+        tapLoopButton("today.visit")
+        let review = app.staticTexts["visit.review.title"]
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        XCTAssertTrue(review.label.contains("Alex Chen"))
+        capture("Reviewed")
+        let include = app.switches["visit.include.auto-meds"].firstMatch
+        if !include.isHittable { app.swipeUp() }
+        XCTAssertTrue(include.waitForExistence(timeout: 8))
+        include.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        waitForValue("0", in: include)
+        if !app.staticTexts["visit.title"].isHittable { app.swipeDown() }
+        XCTAssertTrue(app.staticTexts["visit.title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(review.waitForNonExistence(timeout: 5))
+        if !app.buttons["visit.save"].isHittable { app.swipeUp() }
+        tapLoopButton("visit.save")
+        if !app.staticTexts["Agenda saved."].exists { app.swipeDown() }
+        XCTAssertTrue(app.staticTexts["Agenda saved."].waitForExistence(timeout: 8))
+        XCTAssertFalse(review.exists)
+    }
+
+    @MainActor
+    func testPersonalRequestAndSleepCheckIn() throws {
+        try launchLoops()
+        tapLoopButton("today.assessments")
+        let request = app.staticTexts["assessment.request.note"]
+        XCTAssertTrue(request.waitForExistence(timeout: 10))
+        XCTAssertTrue(request.label.contains("your nights"))
+        let sleep = app.buttons["assessment.scale.ISI"]
+        XCTAssertTrue(sleep.waitForExistence(timeout: 6))
+        XCTAssertTrue(sleep.label.contains("Sleep check-in"))
+        capture("Requested-check-in")
+        tapLoopButton("assessment.option.q1.1")
+        XCTAssertTrue(app.buttons["assessment.option.q2.1"].waitForExistence(timeout: 6))
+        tapLoopButton("assessment.scale.PHQ-9")
+        tapLoopButton("Keep answering")
+        XCTAssertTrue(app.buttons["assessment.option.q2.1"].waitForExistence(timeout: 6))
+        XCTAssertTrue(request.exists)
+        tapLoopButton("assessment.scale.PHQ-9")
+        tapLoopButton("Discard and switch")
+        XCTAssertTrue(request.waitForNonExistence(timeout: 6))
+    }
+
+    @MainActor
+    func testSubmitRequestedSleepCheckIn() throws {
+        try launchLoops()
+        tapLoopButton("today.assessments")
+        let request = app.staticTexts["assessment.request.note"]
+        XCTAssertTrue(request.waitForExistence(timeout: 10))
+        XCTAssertTrue(request.label.contains("your nights"))
+        for idx in 1...7 {
+            let option = app.buttons["assessment.option.q\(idx).1"]
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            if !option.isHittable { app.swipeUp() }
+            option.tap()
+        }
+        let submit = app.buttons["assessment.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 6))
+        if !submit.isHittable { app.swipeUp() }
+        submit.tap()
+        XCTAssertTrue(app.staticTexts["assessment.rci.summary"].waitForExistence(timeout: 10))
+        XCTAssertFalse(request.exists)
+        let outcome = app.staticTexts["assessment.request.outcome"]
+        XCTAssertTrue(outcome.waitForExistence(timeout: 6))
+        XCTAssertTrue(outcome.label.contains("completes"))
+        XCTAssertFalse(app.buttons["assessment.submit"].exists)
+        capture("Sleep-Complete")
+        tapLoopButton("assessment.sleepGuide")
+        XCTAssertTrue(app.staticTexts["sleep.guide.title"].waitForExistence(timeout: 6))
+        tapLoopButton("sleep.guide.close")
+        XCTAssertTrue(app.buttons["sleep.play"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["sleep.stop"].exists)
+        tapLoopButton("sleep.close")
+        XCTAssertTrue(app.staticTexts["assessment.request.outcome"].waitForExistence(timeout: 6))
+        tapLoopButton("assessment.done")
+        XCTAssertTrue(app.buttons["today.assessments"].waitForExistence(timeout: 8))
+        tapLoopButton("today.assessments")
+        XCTAssertTrue(app.buttons["assessment.scale.ISI"].waitForExistence(timeout: 6))
+        XCTAssertFalse(request.exists)
+    }
+
+
+    @MainActor
+    func testReturnAfterAGapDoesNotSetABacklog() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires the returning synthetic account.") }
+        launchFixture("returning")
+        XCTAssertTrue(app.staticTexts["today.greeting"].wait(for: \.label, toEqual: "Welcome back, Maya", timeout: 8))
+        XCTAssertTrue(app.staticTexts["There’s nothing to catch up on. Start here."].exists)
+        XCTAssertTrue(app.buttons["today.heavy"].exists)
+        capture("Returning")
+        tapLoopButton("Insights")
+        XCTAssertTrue(app.staticTexts["insights.empty"].waitForExistence(timeout: 10))
+        capture("Insights-one")
+    }
+
+    @MainActor
+    func testShortNightOffersGuideWithoutStartingAudio() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires the short sleep fixture.") }
+        launchFixture("rest")
+        XCTAssertTrue(app.buttons["today.sleepGuide"].waitForExistence(timeout: 10))
+        capture("Short-night")
+        tapLoopButton("today.sleepGuide")
+        XCTAssertTrue(app.staticTexts["sleep.guide.title"].waitForExistence(timeout: 8))
+        tapLoopButton("sleep.guide.close")
+        XCTAssertTrue(app.buttons["sleep.play"].waitForExistence(timeout: 5))
+        tapLoopButton("sleep.close")
+        XCTAssertTrue(app.buttons["today.begin"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testClinicianAcknowledgementVisibleOnThatMessage() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires the acknowledged synthetic message.") }
+        launchFixture("acknowledged")
+        tapLoopButton("Care")
+        tapLoopButton("messages.thread")
+        XCTAssertTrue(app.staticTexts["messages.acknowledged"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Acknowledged"].exists)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "messages.acknowledged").count, 1)
+        capture("Acknowledged")
+    }
+
+    @MainActor
+    func testOfflineSleepLibraryAndGuide() {
+        app.launchEnvironment["COPE_API_BASE_URL"] = "http://127.0.0.1:65535"
+        app.launch()
+        tapLoopButton("sleep.open")
+        for track in ["ocean", "rain", "river", "pines"] {
+            XCTAssertTrue(app.buttons["sleep.sound." + track].waitForExistence(timeout: 8))
+        }
+        capture("Sleep")
+        tapLoopButton("sleep.sound.rain")
+        XCTAssertTrue(app.buttons["sleep.sound.rain"].isSelected)
+        XCTAssertTrue(app.buttons["sleep.play"].exists)
+        tapLoopButton("sleep.guide")
+        XCTAssertTrue(app.staticTexts["sleep.guide.title"].waitForExistence(timeout: 5))
+        capture("Sleep-guide")
+        tapLoopButton("sleep.guide.worries")
+        XCTAssertTrue(app.staticTexts["sleep.guide.worries.tip"].waitForExistence(timeout: 5))
+        tapLoopButton("sleep.guide.tomorrow")
+        tapLoopButton("sleep.guide.bedtime")
+        XCTAssertTrue(app.staticTexts["sleep.guide.bedtime.tip"].waitForExistence(timeout: 5))
+        capture("Sleep-tomorrow")
+        tapLoopButton("sleep.guide.tonight")
+        tapLoopButton("sleep.guide.close")
+        tapLoopButton("sleep.close")
+        XCTAssertTrue(app.buttons["welcome.pause"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["today.begin"].exists)
+    }
+
+    @MainActor
+    func testIndoorSleepSoundsAndContinuousOptionStaySilentUntilPlay() {
+        app.launchEnvironment["COPE_API_BASE_URL"] = "http://127.0.0.1:65535"
+        app.launch()
+        tapLoopButton("sleep.open")
+        tapLoopButton("sleep.sound.rain")
+        tapLoopButton("sleep.indoors")
+        for sound in ["fan", "hearth", "train", "window"] {
+            let name = "sleep.sound." + sound
+            tapLoopButton(name)
+            XCTAssertTrue(app.buttons[name].isSelected)
+            XCTAssertTrue(app.buttons["sleep.play"].exists)
+            XCTAssertFalse(app.buttons["sleep.stop"].exists)
+        }
+        tapLoopButton("sleep.timer")
+        tapLoopButton("Until I stop")
+        waitForValue("Until I stop", in: app.buttons["sleep.timer"])
+        XCTAssertTrue(app.staticTexts["sleep.status"].label.contains("No timer"))
+        capture("Sleep-Indoor")
+        tapLoopButton("sleep.nature")
+        XCTAssertTrue(app.buttons["sleep.sound.rain"].isSelected)
+        tapLoopButton("sleep.indoors")
+        XCTAssertTrue(app.buttons["sleep.sound.window"].isSelected)
+        tapLoopButton("sleep.close")
+        XCTAssertTrue(app.buttons["welcome.pause"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSleepAudioWithLocalPlaybackEnabled() throws {
+        guard ProcessInfo.processInfo.environment["COPE_RUN_AUDIO_UI"] == "1" else {
+            throw XCTSkip("Opt in to actual audio playback on the simulator.")
+        }
+        app.launchEnvironment["COPE_API_BASE_URL"] = "http://127.0.0.1:65535"
+        app.launch()
+        tapLoopButton("sleep.open")
+        let volume = app.sliders["sleep.volume"]
+        XCTAssertTrue(volume.waitForExistence(timeout: 8))
+        volume.adjust(toNormalizedSliderPosition: 0.16)
+        XCTAssertNotEqual(volume.value as? String, "0%")
+        tapLoopButton("sleep.timer")
+        tapLoopButton("15 min")
+        tapLoopButton("sleep.play")
+        XCTAssertTrue(app.buttons["sleep.stop"].waitForExistence(timeout: 5))
+        tapLoopButton("sleep.sound.river")
+        XCTAssertTrue(app.buttons["sleep.sound.river"].isSelected)
+        tapLoopButton("sleep.indoors")
+        XCTAssertEqual(app.buttons["sleep.stop"].label, "Stop river")
+        tapLoopButton("sleep.sound.fan")
+        XCTAssertEqual(app.buttons["sleep.stop"].label, "Stop soft fan")
+        tapLoopButton("sleep.timer")
+        tapLoopButton("Until I stop")
+        waitForValue("Until I stop", in: app.buttons["sleep.timer"])
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.buttons["sleep.stop"].waitForExistence(timeout: 8))
+        tapLoopButton("sleep.close")
+        tapLoopButton("Keep listening")
+        tapLoopButton("sleep.stop")
+        XCTAssertTrue(app.buttons["sleep.play"].waitForExistence(timeout: 5))
+        tapLoopButton("sleep.close")
+        XCTAssertTrue(app.buttons["welcome.pause"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor
+    func testPrivateLetterSurvivesRelaunchUntilRemoved() throws {
+        try launchLoops()
+        tapLoopButton("today.letter")
+        let editor = app.textViews["letter.text"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        let text = "A favorite song on the walk home."
+        editor.tap()
+        editor.typeText(text)
+        waitForValue(text, in: editor)
+        if app.buttons["Hide keyboard"].exists { tapLoopButton("Hide keyboard") }
+        tapLoopButton("letter.support")
+        tapLoopButton("Back")
+        XCTAssertTrue(editor.waitForExistence(timeout: 6))
+        waitForValue(text, in: editor)
+        tapLoopButton("letter.save")
+        let body = app.staticTexts["letter.body"]
+        XCTAssertTrue(body.waitForExistence(timeout: 8))
+        XCTAssertEqual(body.label, text)
+        capture("Letter")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["today.letter"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.staticTexts[text].exists)
+        tapLoopButton("today.heavy")
+        XCTAssertTrue(app.buttons["checkin.letter"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts[text].exists)
+        capture("Hard-day-note")
+        tapLoopButton("checkin.letter")
+        XCTAssertTrue(body.waitForExistence(timeout: 6))
+        XCTAssertEqual(body.label, text)
+        XCTAssertFalse(app.buttons["letter.edit"].exists)
+        XCTAssertFalse(app.buttons["letter.delete"].exists)
+        tapLoopButton("letter.close")
+        expectStep("heavyDay")
+        tapLoopButton("Close")
+        tapLoopButton("today.letter")
+        XCTAssertTrue(body.waitForExistence(timeout: 8))
+        XCTAssertEqual(body.label, text)
+        tapLoopButton("letter.delete")
+        app.alerts["Delete this note?"].buttons["Delete note"].tap()
+        XCTAssertTrue(app.buttons["today.letter"].waitForExistence(timeout: 6))
+        tapLoopButton("today.letter")
+        XCTAssertTrue(editor.waitForExistence(timeout: 6))
+        XCTAssertFalse(body.exists)
+    }
+
+    @MainActor
     func testLockedScreenOffersAccessibleOfflineHelpWithoutAccountContent() {
         app.launchEnvironment["COPE_TEST_FORCE_LOCK"] = "1"
         app.launchEnvironment["COPE_API_BASE_URL"] = "http://127.0.0.1:65535"
@@ -74,6 +499,11 @@ final class COPEUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].exists)
         XCTAssertFalse(app.buttons["today.begin"].exists)
         XCTAssertFalse(app.textFields["login.email"].exists)
+        tapLoopButton("Sleep & sounds")
+        XCTAssertTrue(app.staticTexts["sleep.title"].waitForExistence(timeout: 6))
+        capture("Sleep-accessibility")
+        tapLoopButton("sleep.close")
+        XCTAssertTrue(unlock.waitForExistence(timeout: 6))
         app.buttons["privacy.recover"].tap()
         XCTAssertTrue(app.alerts["Reset app lock?"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
@@ -182,7 +612,7 @@ final class COPEUITests: XCTestCase {
 
     @MainActor
     private func expectStep(_ key: String) {
-        XCTAssertTrue(app.staticTexts["checkin.step.\(key)"].waitForExistence(timeout: 8),
+        XCTAssertTrue(app.descendants(matching: .any)["checkin.step.\(key)"].waitForExistence(timeout: 8),
                       "Expected check-in step \(key)")
     }
 
@@ -260,6 +690,7 @@ final class COPEUITests: XCTestCase {
             XCTAssertTrue(entry.waitForExistence(timeout: 15))
             if account == "tester" { capture("Today") }
             entry.tap()
+            if account == "tester" { capture("Quick-start") }
             // The original loopback fixture has no tracking profile. Its safe default is Quick.
             fillQuick(poleEnabled: waveOneFixture && account == "fresh")
             capture("Quick-\(account)")
@@ -313,13 +744,14 @@ final class COPEUITests: XCTestCase {
         capture("HeavyDay")
         choose("next")
         expectSubmitted(detail: "Add more detail")
+        capture("Submitted")
         app.terminate()
         app.launch()
         expectSubmitted(detail: "Add more detail")
         app.buttons["today.begin"].tap()
         fillFull(hasQuickAnswers: false)
         choose("next")
-        XCTAssertTrue(app.staticTexts["checkin.step.reflection"].waitForNonExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["checkin.step.reflection"].waitForNonExistence(timeout: 15))
         expectSubmitted(detail: "Full check-in")
         app.terminate()
         app.launch()
@@ -365,6 +797,72 @@ final class COPEUITests: XCTestCase {
         expectSubmitted()
         // The fixture refuses a second save or a different submit key.
         XCTAssertFalse(app.buttons["today.begin"].label.contains("Resume"))
+    }
+
+    @MainActor
+    func testReviewReachedQuestionsWithoutSkippingRequiredAnswers() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires a synthetic check-in.") }
+        launchFixture("fresh")
+        tapLoopButton("today.begin")
+        choose("full")
+        expectStep("mood")
+        choose("mood.6")
+        choose("next")
+        expectStep("feelings")
+        tapLoopButton("checkin.step.feelings")
+        XCTAssertTrue(app.buttons["checkin.revisit.mood"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["checkin.revisit.sleep"].exists)
+        tapLoopButton("checkin.revisit.mood")
+        expectStep("mood")
+        XCTAssertTrue(app.buttons["checkin.mood.6"].isSelected)
+        choose("mood.4")
+        tapLoopButton("checkin.step.mood")
+        tapLoopButton("checkin.revisit.feelings")
+        expectStep("feelings")
+        choose("next")
+        expectStep("sleep")
+        XCTAssertFalse(app.buttons["checkin.next"].isEnabled)
+    }
+
+    @MainActor
+    func testLargestTextQuickCheckInRetainsAllAnswersAndSupport() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires a synthetic check-in.") }
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        launchFixture("fresh")
+        tapLoopButton("today.begin")
+        fillQuick(poleEnabled: true)
+        tapLoopButton("checkin.support")
+        XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 5))
+        tapLoopButton("Back")
+        expectStep("quick")
+        XCTAssertTrue(app.buttons["checkin.next"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        choose("next")
+        expectSubmitted()
+    }
+
+    @MainActor
+    func testLargestTextCanReachLastSoundAndChangeHistoryWindow() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try launchLoops()
+        tapLoopButton("sleep.open")
+        let pines = app.buttons["sleep.sound.pines"]
+        XCTAssertTrue(pines.waitForExistence(timeout: 8))
+        if !pines.isHittable { app.swipeUp() }
+        tapLoopButton("sleep.sound.pines")
+        XCTAssertTrue(pines.isSelected)
+        XCTAssertTrue(app.buttons["sleep.play"].exists)
+        XCTAssertFalse(app.buttons["sleep.stop"].exists)
+        let volume = app.sliders["sleep.volume"]
+        if !volume.isHittable { app.swipeUp() }
+        XCTAssertTrue(volume.isHittable)
+        XCTAssertTrue(app.buttons["sleep.timer"].isHittable)
+        tapLoopButton("sleep.close")
+        tapLoopButton("Insights")
+        XCTAssertTrue(app.staticTexts["insights.empty"].waitForExistence(timeout: 10))
+        tapLoopButton("insights.period")
+        tapLoopButton("30 days")
+        XCTAssertTrue(app.staticTexts["insights.pattern.sleep"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["insights.empty"].exists)
     }
 
     @MainActor
@@ -427,8 +925,13 @@ final class COPEUITests: XCTestCase {
     @MainActor
     private func tapLoopButton(_ name: String) {
         let button = app.buttons[name].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing button: \(name)")
-        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        if !button.exists { XCTAssertTrue(button.waitForExistence(timeout: 10), "Missing button: \(name)") }
+        if !button.isEnabled { XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 8)) }
+        if name.hasPrefix("today.") || name.hasPrefix("week.") {
+            // The reading area ends at the persistent tab bar, not the bottom of the device.
+            let bar = app.buttons["Today"]
+            if bar.exists && button.frame.midY > bar.frame.minY { app.swipeUp() }
+        }
         button.tap()
     }
 
@@ -444,6 +947,7 @@ final class COPEUITests: XCTestCase {
         try clinic("meds")
         let note = app.textFields["meds.note"]
         XCTAssertTrue(note.waitForExistence(timeout: 10))
+        capture("Meds")
         note.tap()
         note.typeText("Fixture note")
         tapLoopButton("meds.taken")
@@ -457,6 +961,7 @@ final class COPEUITests: XCTestCase {
         try clinic("visit")
         let toggle = app.switches["visit.share"].firstMatch
         for attempt in 1...2 {
+            if !toggle.waitForExistence(timeout: 2) { app.swipeUp() }
             XCTAssertTrue(toggle.waitForExistence(timeout: 8))
             let save = app.buttons["visit.save"]
             if !save.isHittable || toggle.frame.midY > app.frame.height * 0.75 { app.swipeUp() }
@@ -476,6 +981,7 @@ final class COPEUITests: XCTestCase {
         try clinic("journal")
         let text = app.textViews["journal.body"]
         XCTAssertTrue(text.waitForExistence(timeout: 10))
+        capture("Journal")
         let pill = app.staticTexts["journal.visibility"]
         XCTAssertEqual(pill.label, "Private")
         XCTAssertTrue(app.buttons["dictation.journal"].exists)
@@ -490,12 +996,59 @@ final class COPEUITests: XCTestCase {
     }
 
     @MainActor
+    func testInsightsLetsMeReviewCoincidentScoresAndUnratedDays() throws {
+        guard waveOneFixture else { throw XCTSkip("Requires the synthetic history.") }
+        launchFixture("patterns")
+        tapLoopButton("Insights")
+        let back = app.buttons["insights.earlier"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        let next = app.buttons["insights.later"]
+        let readings = app.descendants(matching: .any)
+        func reading(_ key: String) -> String? {
+            readings["insights.reading." + key].firstMatch.value as? String
+        }
+        XCTAssertEqual(reading("mood"), "7 / 10")
+        XCTAssertEqual(reading("wired"), "7 / 10")
+        XCTAssertEqual(reading("anxiety"), "3 / 10")
+        XCTAssertEqual(reading("sleep"), "7 h 15 min")
+        XCTAssertFalse(next.isEnabled)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.8))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.18))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        capture("Day-review")
+        back.tap()
+        XCTAssertEqual(reading("sleep"), "No reading")
+        XCTAssertTrue(app.staticTexts["insights.day.detail"].label.contains("without ratings"))
+        back.tap()
+        XCTAssertEqual(reading("sleep"), "0 h")
+        next.tap()
+        next.tap()
+        XCTAssertEqual(reading("sleep"), "7 h 15 min")
+        XCTAssertFalse(next.isEnabled)
+        let moodRow = readings["insights.reading.mood"].firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        // The third date has no entry. Tap the gap, then use the buttons
+        // to navigate to its real neighbors without inventing a reading.
+        let plotWidth = moodRow.width - 30
+        let gap = origin.withOffset(CGVector(dx: moodRow.maxX - plotWidth * 11.5 / 14, dy: moodRow.maxY + 40))
+        gap.tap()
+        XCTAssertTrue(app.staticTexts["insights.day.detail"].label.contains("No check-in"))
+        XCTAssertEqual(reading("mood"), "No reading")
+        next.tap()
+        XCTAssertEqual(reading("mood"), "3 / 10")
+        back.tap()
+        XCTAssertEqual(reading("mood"), "5 / 10")
+    }
+
+    @MainActor
     func testLiveInsightsWindow() throws {
         try launchLoops()
         tapLoopButton("Insights")
         XCTAssertTrue(app.staticTexts["insights.empty"].waitForExistence(timeout: 10))
+        capture("Insights-sparse")
         tapLoopButton("30 days")
         XCTAssertTrue(app.staticTexts["insights.pattern.sleep"].waitForExistence(timeout: 10))
+        capture("Insights")
         XCTAssertFalse(app.staticTexts["insights.empty"].exists)
         XCTAssertFalse(app.buttons["insights.reflection"].exists)
         tapLoopButton("14 days")
@@ -506,7 +1059,11 @@ final class COPEUITests: XCTestCase {
     func testLiveMessageReply() throws {
         try launchLoops()
         tapLoopButton("Care")
+        XCTAssertTrue(app.buttons["messages.thread"].waitForExistence(timeout: 10))
+        capture("Care-connected")
         tapLoopButton("messages.thread")
+        XCTAssertTrue(app.buttons["messages.reply.steady"].waitForExistence(timeout: 10))
+        capture("Messages")
         tapLoopButton("messages.reply.steady")
         tapLoopButton("messages.send")
         XCTAssertTrue(app.staticTexts["Sent"].waitForExistence(timeout: 10))
@@ -530,6 +1087,7 @@ final class COPEUITests: XCTestCase {
     func testLiveTrustControls() throws {
         try launchLoops()
         tapLoopButton("You")
+        capture("Profile-connected")
         tapLoopButton("trust.settings")
         tapLoopButton("trust.access")
         XCTAssertTrue(app.staticTexts["Fixture clinician"].waitForExistence(timeout: 10))

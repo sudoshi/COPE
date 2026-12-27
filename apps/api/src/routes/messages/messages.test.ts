@@ -260,7 +260,9 @@ describe('GET /messages', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
     const listCall = db.calls.find((c) => c.text.includes('CROSS JOIN LATERAL'))!;
-    expect(listCall.text).toContain('JOIN care_team_members');
+    expect(listCall.text).toContain('witness_care_team_member');
+    expect(listCall.text).not.toContain('JOIN care_team_members');
+    expect(listCall.text).toContain('(m.created_at, m.id) <= (m2.created_at, m2.id)');
     expect(listCall.text).toContain('t.organisation_id = $?::UUID');
     expect(listCall.text).toContain('p.first_name AS patient_first_name');
     await app.close();
@@ -297,9 +299,28 @@ describe('GET /messages/:threadId', () => {
 
     expect(res.statusCode).toBe(404);
     expect(res.json().success).toBe(false);
-    const fetchCall = db.calls.find((c) => c.text.includes('JOIN care_team_members'))!;
-    expect(fetchCall.text).toContain('ctm.unassigned_at IS NULL');
+    const fetchCall = db.calls.find((c) => c.text.includes('FROM message_threads t'))!;
+    expect(fetchCall.text).toContain('witness_care_team_member');
+    expect(fetchCall.values).toContain(ORG_ID);
     await app.close();
+  });
+
+  it.each([
+    ['active member', 'psychologist', true, 'active', true],
+    ['admin outside the team', 'admin', false, 'active', false],
+    ['member on a closed thread', 'psychologist', true, 'closed', false],
+  ] as const)('reports explicit receipt eligibility for an %s', async (_, role, member, status, expected) => {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role }] },
+      { match: /FROM message_threads/, result: () => [{ ...threadRow({ status }), can_acknowledge: member }] },
+    );
+    const app = await makeApp(clinicianUser);
+    const res = await app.inject({ method: 'GET', url: `/messages/${THREAD_ID}` });
+    await app.close();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.can_acknowledge).toBe(expected);
+    const query = db.calls.find((c) => c.text.includes('FROM message_threads'))!;
+    expect(query.text).toContain('witness_care_team_member');
   });
 
   it('decrypts message bodies at the service boundary and never returns ciphertext', async () => {
@@ -468,7 +489,7 @@ describe('POST /messages/:threadId/messages', () => {
   it('does not run crisis routing for clinician-authored messages', async () => {
     db.handlers.push(
       { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
-      { match: /JOIN care_team_members/, result: () => [threadRow()] },
+      { match: /FROM message_threads t WHERE t.id/, result: () => [threadRow()] },
       { match: /INSERT INTO messages/, result: (values) => [deliveredMessageRow(values)] },
     );
 
@@ -596,7 +617,7 @@ describe('PATCH /messages/:threadId', () => {
     // in the UPDATE's WHERE, not just in a preceding read.
     const update = db.calls.find((c) => c.text.includes('UPDATE message_threads'))!;
     expect(update.text).toContain('organisation_id = $?::UUID');
-    expect(update.text).toContain('care_team_members');
+    expect(update.text).toContain('witness_care_team_member');
     await app.close();
   });
 });
@@ -634,6 +655,7 @@ describe('POST /messages/:threadId/read', () => {
     expect(body.data.reader_type).toBe('patient');
     expect(body.data.last_read_message_id).toBe(MESSAGE_ID);
     const upsert = db.calls.find((c) => c.text.includes('INSERT INTO message_read_receipts'))!;
+    expect(upsert.text).toContain('ORDER BY candidate.created_at DESC, candidate.id DESC');
     expect(upsert.text).toContain('ON CONFLICT (thread_id, reader_type, reader_id) DO UPDATE');
     await app.close();
   });
@@ -663,7 +685,7 @@ describe('structured check-in prompts', () => {
   function asClinician() {
     db.handlers.push(
       { match: /SELECT role FROM clinicians/, result: () => [{ role: 'psychiatrist' }] },
-      { match: /JOIN care_team_members/, result: () => [threadRow()] },
+      { match: /FROM message_threads t WHERE t.id/, result: () => [threadRow()] },
       { match: /INSERT INTO messages/, result: (values) => [deliveredMessageRow(values)] },
     );
   }
@@ -722,7 +744,7 @@ describe('structured check-in prompts', () => {
     expect(insertCall()).toBeUndefined();
 
     db.handlers.push(
-      { match: /SELECT id FROM care_team_members/, result: () => [{ id: 'm' }] },
+      { match: /AS id WHERE witness_care_team_member/, result: () => [{ id: 'm' }] },
       { match: /INSERT INTO message_threads/, result: () => [threadRow()] },
       { match: /INSERT INTO messages/, result: (values) => [insertedMessageRow(values)] },
     );
@@ -944,7 +966,7 @@ describe('structured check-in prompts', () => {
 
     db.handlers.push(
       { match: /SELECT role FROM clinicians/, result: () => [{ role: 'clinician' }] },
-      { match: /FROM message_threads t JOIN care_team_members/, result: () => [threadRow()] },
+      { match: /FROM message_threads t WHERE t.id/, result: () => [threadRow()] },
       {
         match: /UPDATE messages SET acknowledged_at/,
         result: () => [
@@ -977,5 +999,26 @@ describe('structured check-in prompts', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().data.message.acknowledged_at).toBe('2026-12-26T09:52:00.000Z');
     expect(res.json().data.message.acknowledged_by).toBe(CLINICIAN_ID);
+    const write = db.calls.find(({ text }) => text.startsWith('UPDATE messages SET acknowledged_at'));
+    expect(write?.text).toContain("sender_type = 'patient'");
+    expect(write?.text).toContain("t.status = 'active'");
+    expect(write?.text).toContain('t.patient_id = messages.sender_id');
+    expect(write?.text).toContain('witness_care_team_member');
+  });
+
+  it('does not report a receipt when the team member or message is ineligible', async () => {
+    db.handlers.push(
+      { match: /SELECT role FROM clinicians/, result: () => [{ role: 'clinician' }] },
+      { match: /FROM message_threads t WHERE t.id/, result: () => [threadRow()] },
+      { match: /UPDATE messages SET acknowledged_at/, result: () => [] },
+    );
+    const app = await makeApp(clinicianUser);
+    const response = await app.inject({
+      method: 'POST',
+      url: `/messages/${THREAD_ID}/messages/${MESSAGE_ID}/acknowledge`,
+    });
+    await app.close();
+    expect(response.statusCode).toBe(404);
+    expect(response.json().data).toBeUndefined();
   });
 });

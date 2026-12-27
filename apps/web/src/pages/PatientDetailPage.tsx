@@ -50,6 +50,7 @@ import { useAuthStore } from '../stores/auth.js';
 import { uiActions } from '../stores/ui.js';
 import { AssessmentRequestModal } from '../components/AssessmentRequestModal.js';
 import { PreVisitAgendaCard } from '../components/PreVisitAgendaCard.js';
+import { VisitTakeaway } from '../components/VisitTakeaway.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -96,7 +97,10 @@ interface CareTeamMember {
   care_team_role: string;
   email: string;
   assigned_at: string;
+  unassigned_at?: string | null;
 }
+
+type CareTeamState = CareTeamMember[] | 'loading' | 'unavailable';
 
 interface HeatmapEntry {
   entry_date: string;
@@ -387,7 +391,7 @@ function OverviewTab({
   patient, careTeam, patientId, navigate, invite, token, onInviteAction,
 }: {
   patient: Patient;
-  careTeam: CareTeamMember[];
+  careTeam: CareTeamState;
   patientId: string;
   navigate: ReturnType<typeof useNavigate>;
   invite: PatientInvite | null;
@@ -529,16 +533,21 @@ function OverviewTab({
         token={token}
         onOpenMessages={() => navigate(`/messages?patientId=${patientId}`)}
       />
+      <VisitTakeaway patientId={patientId} patientName={`${patient.first_name} ${patient.last_name}`} token={token} />
 
       {/* Care team — full width */}
       <div className="tab-card span-full">
-        <h3 className="tab-section-title">Care Team ({careTeam.length})</h3>
-        {careTeam.length === 0 ? (
+        <h3 className="tab-section-title">Care Team{Array.isArray(careTeam) ? ` (${careTeam.length})` : ''}</h3>
+        {!Array.isArray(careTeam) ? (
+          <p role="status" style={{ color: SUB, fontSize: 'var(--text-base)', margin: 0 }}>
+            {careTeam === 'loading' ? 'Checking care team…' : 'Care team details are unavailable.'}
+          </p>
+        ) : careTeam.length === 0 ? (
           <p style={{ color: SUB, fontSize: 'var(--text-base)', margin: 0 }}>No care team members assigned.</p>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
             {careTeam.map((m) => (
-              <div key={m.clinician_id} className="tab-inner-card">
+              <div key={m.clinician_id + '-' + m.care_team_role} className="tab-inner-card">
                 <div style={{ fontWeight: 600, fontSize: 'var(--text-base)', color: TEXT }}>
                   {m.title ? `${m.title} ` : ''}{m.first_name} {m.last_name}
                 </div>
@@ -2276,13 +2285,27 @@ function AiInsightsTab({
 export function PatientDetailPage() {
   const { patientId } = useParams<{ patientId: string }>();
   const token = useAuthStore((s) => s.accessToken);
+  const clinicianId = useAuthStore((s) => s.clinicianId);
+  const orgId = useAuthStore((s) => s.orgId);
+  const role = useAuthStore((s) => s.role);
+  if (!patientId || !token || role === 'patient') return null;
+  // Never reuse the last chart's drafts, dialog, or pending actions on a
+  // patient switch. A routine access-token refresh keeps the same workspace.
+  return <PatientWorkspace key={JSON.stringify([orgId, clinicianId, patientId])}
+    patientId={patientId} token={token} clinicianId={clinicianId} />;
+}
+
+function PatientWorkspace({ patientId, token, clinicianId }: { patientId: string; token: string; clinicianId: string | null }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('overview');
 
   // Patient + care team (loaded on mount)
   const [patient, setPatient] = useState<Patient | null>(null);
-  const [careTeam, setCareTeam] = useState<CareTeamMember[]>([]);
+  const [careTeam, setCareTeam] = useState<CareTeamState>('loading');
   const [patientLoading, setPatientLoading] = useState(true);
+  const canRequestAssessment = !patientLoading && !!clinicianId && Array.isArray(careTeam) &&
+    careTeam.some((member) => member.clinician_id === clinicianId && member.unassigned_at == null &&
+      Date.parse(member.assigned_at) <= Date.now());
   const [invite, setInvite] = useState<PatientInvite | null>(null);
 
   // Tab: Mood Trends
@@ -2327,7 +2350,12 @@ export function PatientDetailPage() {
 
   // Quick actions footer — Assessment Request modal
   const [showAssessmentModal, setShowAssessmentModal] = useState(false);
-  const [actionToast, setActionToast] = useState('');
+  const [actionToast, setActionToast] = useState<{ text: string; warning?: boolean } | null>(null);
+  useEffect(() => {
+    if (!actionToast || actionToast.warning) return;
+    const timer = setTimeout(() => setActionToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [actionToast]);
 
   // Header: inline status/risk edit
   const [editStatus, setEditStatus] = useState('');
@@ -2336,22 +2364,31 @@ export function PatientDetailPage() {
 
   // -- Load patient + care team
   // Care team loaded separately so its failure doesn't block patient rendering
-  const fetchPatient = useCallback(async () => {
-    if (!token || !patientId) return;
+  useEffect(() => {
+    let active = true;
     setPatientLoading(true);
-    try {
-      const p = await api.get<Patient>(`/patients/${patientId}`, token);
-      setPatient(p);
-    } catch (e) {
-      console.error('[patient-detail] load error', e);
-    } finally {
-      setPatientLoading(false);
+    setCareTeam('loading');
+    async function loadChart() {
+      try {
+        const p = await api.get<Patient>(`/patients/${patientId}`, token);
+        if (!active) return;
+        setPatient(p.id === patientId ? p : null);
+        if (p.id !== patientId) return;
+      } catch {
+        if (active) setPatient(null);
+        return;
+      } finally {
+        if (active) setPatientLoading(false);
+      }
+      try {
+        const members = await api.get<CareTeamMember[]>(`/patients/${patientId}/care-team`, token);
+        if (active) setCareTeam(Array.isArray(members) ? members : 'unavailable');
+      } catch {
+        if (active) setCareTeam('unavailable');
+      }
     }
-    // Care team is non-critical — load independently
-    try {
-      const ct = await api.get<CareTeamMember[]>(`/patients/${patientId}/care-team`, token);
-      setCareTeam(ct);
-    } catch { /* care-team endpoint may not be available */ }
+    void loadChart();
+    return () => { active = false; };
   }, [token, patientId]);
 
   const fetchInvite = useCallback(async (p: Patient) => {
@@ -2364,7 +2401,6 @@ export function PatientDetailPage() {
     } catch { /* non-fatal */ }
   }, [token]);
 
-  useEffect(() => { void fetchPatient(); }, [fetchPatient]);
   useEffect(() => { if (patient) void fetchInvite(patient); }, [patient, fetchInvite]);
 
   // Sync edit selects whenever the patient object updates
@@ -2516,7 +2552,7 @@ export function PatientDetailPage() {
         ...(editStatus !== patient.status ? { status: editStatus } : {}),
         ...(editRisk !== patient.risk_level ? { risk_level: editRisk } : {}),
       }, token);
-      setPatient(updated);
+      if (updated.id === patientId) setPatient(updated);
     } catch (e) {
       console.error('[patient-detail] status/risk save error', e);
     } finally {
@@ -2742,13 +2778,15 @@ export function PatientDetailPage() {
           >
             <Icon icon={Pencil} size="sm" /> Add Note
           </button>
-          <button
-            className="detail-actions-btn"
-            onClick={() => setShowAssessmentModal(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Icon icon={ClipboardList} size="sm" /> Request Assessment
-          </button>
+          {canRequestAssessment && (
+            <button
+              className="detail-actions-btn"
+              onClick={() => setShowAssessmentModal(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <Icon icon={ClipboardList} size="sm" /> Request Assessment
+            </button>
+          )}
           <button
             className="detail-actions-btn primary"
             onClick={() => navigate(`/reports?patientId=${patientId}`)}
@@ -2765,9 +2803,9 @@ export function PatientDetailPage() {
                 if (!token || !patientId) return;
                 try {
                   const updated = await api.patch<Patient>(`/patients/${patientId}`, { status: 'crisis' }, token);
+                  if (updated.id !== patientId) return;
                   setPatient(updated);
-                  setActionToast('Patient status escalated to Crisis');
-                  setTimeout(() => setActionToast(''), 4000);
+                  setActionToast({ text: 'Patient status escalated to Crisis' });
                 } catch { /* non-fatal */ }
               })();
             }}
@@ -2782,30 +2820,40 @@ export function PatientDetailPage() {
       )}
 
       {/* Assessment Request Modal */}
-      {showAssessmentModal && patient && (
+      {showAssessmentModal && patient && canRequestAssessment && (
         <AssessmentRequestModal
           patientId={patient.id}
           patientName={`${patient.first_name} ${patient.last_name}`}
           onClose={() => setShowAssessmentModal(false)}
-          onSuccess={() => {
+          onUnavailable={() => {
             setShowAssessmentModal(false);
-            setActionToast('Assessment request sent successfully');
-            setTimeout(() => setActionToast(''), 4000);
+            setCareTeam('unavailable');
+            setActionToast({ text: 'Assessment requests are no longer available for this chart.', warning: true });
+          }}
+          onSuccess={(receipt) => {
+            setShowAssessmentModal(false);
+            setActionToast(receipt.sent
+              ? { text: 'Assessment request saved. Notification sent.' }
+              : receipt.suppressed_reason === 'already_requested'
+              ? { text: 'This check-in was already requested. No new notification was sent.', warning: true }
+              : { text: 'Assessment request saved in COPE. No notification was sent.', warning: true });
           }}
         />
       )}
 
       {/* Action toast */}
       {actionToast && (
-        <div style={{
+        <div role="status" data-testid="toast" style={{
           position: 'fixed', bottom: 80, right: 24,
-          background: 'var(--safe-bg)', border: '1px solid var(--safe)',
-          color: 'var(--safe)', padding: '10px 18px', borderRadius: 10,
+          background: 'var(--surface-raised)', border: '1px solid currentColor',
+          color: actionToast.warning ? 'var(--warning)' : 'var(--safe)',
+          padding: '10px 18px', borderRadius: 10, maxWidth: 'min(440px, calc(100vw - 48px))',
           fontSize: 'var(--text-base)', fontWeight: 600, zIndex: 1200,
           boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
           display: 'inline-flex', alignItems: 'center', gap: 6,
         }}>
-          <Icon icon={Check} size="sm" /> {actionToast}
+          <Icon icon={actionToast.warning ? AlertTriangle : Check} size="sm" /> {actionToast.text}
+          <button type="button" className="modal-close" aria-label="Dismiss notice" onClick={() => setActionToast(null)}>×</button>
         </div>
       )}
     </div>

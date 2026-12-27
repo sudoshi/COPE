@@ -5,6 +5,7 @@
 import type { FastifyInstance } from 'fastify';
 import { API_PREFIX } from '@cope/shared';
 import healthRoutes from './health.js';
+import landscapeRoutes from './landscapes/index.js';
 import authRoutes from './auth.js';
 import authOidcRoutes from './auth-oidc.js';
 import patientRoutes from './patients/index.js';
@@ -40,6 +41,7 @@ export async function registerRoutes(fastify: FastifyInstance): Promise<void> {
   // Versioned API routes
   await fastify.register(
     async (api) => {
+      await api.register(landscapeRoutes, { prefix: '/landscapes' });
       await api.register(authRoutes, { prefix: '/auth' });
       // Authentik OIDC SSO — additive, same /auth prefix, distinct paths.
       await api.register(authOidcRoutes, { prefix: '/auth' });

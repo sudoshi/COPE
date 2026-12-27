@@ -1,11 +1,19 @@
 import SwiftUI
 import FeatureToday
 import SwiftPieces
+import DesignSystem
 
 struct LoginView: View {
     @EnvironmentObject private var session: SessionViewModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var mode: AuthenticationMode = .signIn
+    @State private var mode: AuthenticationMode
+    @State private var support = false
+    private let back: () -> Void
+
+    init(register: Bool = false, back: @escaping () -> Void = {}) {
+        _mode = State(initialValue: register ? .register : .signIn)
+        self.back = back
+    }
+
     @State private var email = ""
     @State private var password = ""
     @State private var inviteToken = ""
@@ -17,22 +25,32 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            PhotoBackground(reduceMotion: reduceMotion)
-            Color.black.opacity(0.36).ignoresSafeArea()
-
+            CopeColor.background.ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    Text("COPE")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(CopeColor.text)
-                        .accessibilityIdentifier("login.title")
-
-                    Text("Test build · Use only your assigned test account and fictional information. No one monitors this app for emergencies.")
-                        .font(.callout)
-                        .foregroundStyle(CopeColor.text)
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack {
+                        Button(action: back) {
+                            Image(systemName: "chevron.backward")
+                                .font(.headline).frame(width: 44, height: 44)
+                                .background(CopeColor.surface, in: Circle())
+                        }
+                        .disabled(session.isLoading)
+                        .accessibilityLabel("Back to welcome")
+                        .accessibilityIdentifier("login.back")
+                        Spacer()
+                        CrisisButton { support = true }
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("COPE").copeSectionLabel(CopeColor.primaryDark)
+                        Text(mode == .signIn ? "Welcome back." : "Your invitation")
+                            .font(CopeFont.display)
+                            .foregroundStyle(CopeColor.text)
+                            .accessibilityIdentifier("login.title")
+                    }
+                    Text("Use your assigned test account and fictional information only. No one monitors this beta for emergencies.")
+                        .font(CopeFont.callout)
+                        .foregroundStyle(CopeColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(14)
-                        .background(CopeColor.surface, in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityIdentifier("login.beta-notice")
 
                     Picker("Authentication", selection: $mode) {
@@ -57,13 +75,15 @@ struct LoginView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(24)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
                 .frame(maxWidth: 520, alignment: .leading)
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .background(CopeColor.background)
-        .statusBarHidden(true)
+        .tint(CopeColor.primaryDark)
+        .fullScreenCover(isPresented: $support) { SafetyPlanView() }
         .accessibilityIdentifier("login.screen")
         .onAppear(perform: applyPendingInviteToken)
         .onChange(of: session.pendingInviteToken) {
@@ -98,8 +118,6 @@ struct LoginView: View {
 
             SecureEntry("Password", text: $password, showsStrength: false, showsRequirements: false,
                         submitLabel: .go, style: .auth)
-                // SecureEntry draws its own placeholder, which follows the colour scheme.
-                .environment(\.colorScheme, .dark)
                 .accessibilityIdentifier("login.password")
 
             CopeCommitButton("Sign In", isLoading: session.isLoading) {
@@ -122,7 +140,7 @@ struct LoginView: View {
                 accessibilityIdentifier: "register.invite-code"
             )
 
-            HStack(spacing: 12) {
+            VStack(spacing: 16) {
                 AuthTextField(
                     title: "First Name",
                     text: $firstName,
@@ -265,14 +283,12 @@ private enum AuthenticationMode: String, CaseIterable, Identifiable {
 private struct MFAVerificationView: View {
     @EnvironmentObject private var session: SessionViewModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var code = ""
 
     var body: some View {
         NavigationStack {
             ZStack {
-                PhotoBackground(reduceMotion: reduceMotion)
-                Color.black.opacity(0.36).ignoresSafeArea()
+                CopeColor.background.ignoresSafeArea()
 
                 VStack(alignment: .leading, spacing: 18) {
                     AuthTextField(
@@ -329,7 +345,7 @@ private struct MFAVerificationView: View {
     }
 }
 
-// The sign-in screens keep their own dark palette over the photo.
+// Auth fields inherit the current appearance.
 private extension FormField.Style {
     static let auth = FormField.Style(
         field: CopeColor.surface, label: CopeColor.text, secondaryLabel: CopeColor.textMuted,

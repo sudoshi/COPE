@@ -2,18 +2,16 @@
 // COPE API — Notification preference routes (patient-facing + clinician)
 // GET  /api/v1/notifications/prefs                  — read patient notification preferences
 // PUT  /api/v1/notifications/prefs                  — update preferences + register push token
-// POST /api/v1/notifications/send-assessment-request — clinician → patient push
+// POST /api/v1/notifications/send-assessment-request — clinician request + optional push
 // =============================================================================
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
 import { ASSESSMENT_DISPLAY_COPY, ASSESSMENT_SCALE_VALUES, UuidSchema } from '@cope/shared';
-import { buildAssessmentRequestPushPayload } from '../../services/pushPayloadPolicy.js';
-import {
-  classifyPushToken,
-  dispatchPushToPatient,
-} from '../../services/push-delivery.js';
+import { decryptField, encryptField } from '../../services/field-encryption.js';
+import { classifyPushToken } from '../../services/push-delivery.js';
+import { canContactPatient, notifyPatient } from './care-team.js';
 import {
   getNotificationPrefsRouteSchema,
   registerPushTokenRouteSchema,
@@ -188,8 +186,7 @@ export default async function notificationRoutes(fastify: FastifyInstance): Prom
   );
 
   // ---------------------------------------------------------------------------
-  // POST /notifications/send-assessment-request — clinician sends assessment push
-  // Clinician auth required; validates care-team membership.
+  // POST /notifications/send-assessment-request — one pending request per scale.
   // ---------------------------------------------------------------------------
   fastify.post(
     '/send-assessment-request',
@@ -203,43 +200,68 @@ export default async function notificationRoutes(fastify: FastifyInstance): Prom
         })
         .parse(request.body);
 
-      const { sub: clinicianId } = request.user as { sub: string };
+      const { sub: clinicianId, org_id: orgId } = request.user;
+      const { patient_id: patientId, scale } = body;
+      const forbidden = () => reply.status(403).send({
+        success: false,
+        error: { code: 'FORBIDDEN', message: "Not on this patient's care team" },
+      });
+      if (!(await canContactPatient(request.user, patientId))) return forbidden();
 
-      // Verify care-team membership
-      const [access] = await sql<{ id: string }[]>`
-      SELECT ctm.id FROM care_team_members ctm
-      WHERE ctm.patient_id   = ${body.patient_id}
-        AND ctm.clinician_id = ${clinicianId}::UUID
-        AND ctm.unassigned_at IS NULL
-    `;
-      if (!access) {
-        return reply
-          .status(403)
-          .send({
-            success: false,
-            error: { code: 'FORBIDDEN', message: "Not on this patient's care team" },
-          });
+      const note = body.message?.trim() || null;
+      const encrypted = note ? await encryptField(orgId, note) : null;
+      const saved = await sql.begin(async (trx) => {
+        const tx = trx as unknown as typeof sql;
+        // Serialize even the first request. Retry equality is checked under the
+        // lock because two encryptions of an identical note differ on disk.
+        const key = `assessment_request:${patientId.toLowerCase()}:${scale}`;
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+        const [current] = await tx<{
+          id: string; requested_by: string; clinician_note_encrypted: string | null;
+        }[]>`
+          SELECT id, requested_by, clinician_note_encrypted
+          FROM assessment_requests
+          WHERE patient_id = ${patientId} AND organisation_id = ${orgId} AND scale = ${scale}
+            AND witness_care_team_member(patient_id, organisation_id, ${clinicianId})
+          FOR UPDATE
+        `;
+        if (current?.requested_by === clinicianId) {
+          const same = note && current.clinician_note_encrypted
+            ? note === await decryptField(orgId, current.clinician_note_encrypted)
+            : !note && !current.clinician_note_encrypted;
+          if (same) return { id: current.id, duplicate: true };
+        }
+
+        const [row] = await tx<{ id: string }[]>`
+          INSERT INTO assessment_requests
+            (organisation_id, patient_id, scale, requested_by, clinician_note_encrypted)
+          SELECT ${orgId}, ${patientId}, ${scale}, ${clinicianId}, ${encrypted}
+          WHERE witness_care_team_member(${patientId}, ${orgId}, ${clinicianId})
+          ON CONFLICT (patient_id, scale) DO UPDATE
+          SET id = EXCLUDED.id,
+              requested_at = EXCLUDED.requested_at,
+              requested_by = EXCLUDED.requested_by,
+              clinician_note_encrypted = EXCLUDED.clinician_note_encrypted
+          WHERE assessment_requests.organisation_id = EXCLUDED.organisation_id
+          RETURNING id
+        `;
+        return row ? { id: row.id, duplicate: false } : null;
+      });
+      if (!saved) return forbidden();
+      if (saved.duplicate) {
+        await request.auditAccess(patientId, 'assessment_request', saved.id);
+      } else {
+        await request.auditMutation('create', patientId, 'assessment_request', saved.id);
       }
-
-      const push = buildAssessmentRequestPushPayload();
-      const dispatch = await dispatchPushToPatient(body.patient_id, push);
-
-      if (!dispatch.hadTokens) {
-        return reply.status(422).send({
-          success: false,
-          error: {
-            code: 'NO_PUSH_TOKEN',
-            message: 'Patient does not have a registered push token',
-          },
-        });
-      }
+      const delivery = saved.duplicate
+        ? { sent: false, suppressed_reason: 'already_requested' }
+        : await notifyPatient(patientId, 'request');
 
       const display = ASSESSMENT_DISPLAY_COPY[body.scale];
       return reply.status(200).send({
         success: true,
         data: {
-          sent: dispatch.delivered,
-          suppressed_reason: dispatch.suppressedReason,
+          ...delivery,
           scale: body.scale,
           patient_title: display.patientTitle,
           clinician_label: display.clinicianLabel,

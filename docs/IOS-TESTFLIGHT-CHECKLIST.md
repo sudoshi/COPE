@@ -1,5 +1,22 @@
 # COPE iPhone TestFlight readiness checklist
 
+## Every deployment includes TestFlight
+
+Pair each COPE service deployment with an updated iOS version in TestFlight. Build the web app, API and iPhone app from the same commit. The server follows `main` automatically. The signed iPhone upload is a separate step on the release Mac.
+
+1. Check the latest build and tester groups in App Store Connect. Increment `MARKETING_VERSION` in [the XcodeGen specification](../apps/ios/project.yml) and reserve a higher `COPE_IOS_BUILD_NUMBER`.
+2. Archive the exact release commit, export the signed app into a new directory and verify its version, extensions, signature and service URL.
+3. Push the release commit. Check CI, the deployed web app, the API health and any changed routes. Upload the matching IPA for internal testing.
+4. Record the commit, version, build and verification results together. Confirm that Apple reports `VALID` and `IN_BETA_TESTING` for the exact build before calling deployment complete. Keep tester access unchanged unless a separate change is requested.
+
+## Redesign candidate · 0.2.0 (2612271656) · December 27, 2026
+
+This is an internal beta for fictional entries. Try a hard day with no scores, pause a draft, explore Sleep and change Scenes. Verify that a shared agenda loses its review after an edit. No one monitors this beta for emergencies.
+
+The [new walkthrough and implementation review](strategy/COPE-RETURN.md) covers the redesigned iOS experience, clinician follow-through, sleep audio and optional artwork. See [verification](strategy/COPE-RETURN.md#verification) for synthetic checks and [clinical and release boundaries](strategy/COPE-RETURN.md#clinical-and-release-boundaries) for the unresolved daily safety mapping, content review, service dependencies and physical-device work. The builds listed below predate these changes.
+
+## Earlier release history
+
 Baseline assessment · 2026-12-25 · main · `bf14884` · **Hold tester invitations**
 
 The next milestone is an invitation-only internal usability beta using synthetic accounts. A tester should be able to install COPE, sign in, complete onboarding, save a fictional check-in, confirm persistence after relaunch and sign out. No real patient information, clinical monitoring or reliance on urgent messaging. External distribution is a separate decision.

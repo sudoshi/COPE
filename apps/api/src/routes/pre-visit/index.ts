@@ -18,6 +18,7 @@ import {
   updatePreVisitAgendaRouteSchema,
 } from '../mobile-openapi-schemas.js';
 import { formatDateInTimezone } from '../daily-entries/index.js';
+import { registerClinicianResponses } from './responses.js';
 
 interface SummaryRow {
   entry_date: string;
@@ -36,6 +37,9 @@ interface AgendaRow {
   shared_at: string | null;
   revision: number;
   updated_at: string;
+  acknowledged_at?: string | null;
+  acknowledged_by_display?: string | null;
+  can_review?: boolean;
 }
 
 export function buildPreVisitDigest(entries: SummaryRow[]) {
@@ -118,6 +122,7 @@ function defaultStarterAgenda(notableShifts: string[]): PreVisitAgendaItem[] {
 
 export default async function preVisitRoutes(fastify: FastifyInstance): Promise<void> {
   const auth = { preHandler: [fastify.authenticate] };
+  registerClinicianResponses(fastify);
 
   // ---------------------------------------------------------------------------
   // GET /api/v1/pre-visit/current — patient's 14-day digest + editable agenda
@@ -133,8 +138,12 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
     const patientId = request.user.sub;
 
     const [patientRow] = await sql<{ timezone: string | null }[]>`
-      SELECT timezone FROM patients WHERE id = ${patientId} AND is_active = TRUE LIMIT 1
+      SELECT timezone FROM patients
+      WHERE id = ${patientId} AND organisation_id = ${request.user.org_id} AND is_active = TRUE
     `;
+    if (!patientRow) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access unavailable' } });
+    }
     const now = new Date();
     const today = formatDateInTimezone(patientRow?.timezone, now);
     // Exact 14-calendar-day inclusive window [today - 13d, today]
@@ -167,9 +176,14 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
         ORDER BY scale, completed_at DESC
       `,
       sql<AgendaRow[]>`
-        SELECT id, window_days, agenda_items, shared_with_care_team, shared_at, revision, updated_at
-        FROM pre_visit_agendas
-        WHERE patient_id = ${patientId}
+        SELECT a.id, a.window_days, a.agenda_items, a.shared_with_care_team, a.shared_at,
+               a.revision, a.updated_at, r.acknowledged_at,
+               NULLIF(BTRIM(CONCAT_WS(' ', c.title, c.first_name, c.last_name)), '') AS acknowledged_by_display
+        FROM pre_visit_agendas a
+        LEFT JOIN pre_visit_agenda_reviews r
+          ON r.agenda_id = a.id AND r.revision = a.revision AND a.shared_with_care_team
+        LEFT JOIN clinicians c ON c.id = r.acknowledged_by AND c.organisation_id = a.organisation_id
+        WHERE a.patient_id = ${patientId} AND a.organisation_id = ${request.user.org_id}
         LIMIT 1
       `,
     ]);
@@ -189,6 +203,8 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
           shared_at: savedAgenda.shared_at,
           revision: savedAgenda.revision,
           updated_at: savedAgenda.updated_at,
+          acknowledged_at: savedAgenda.shared_with_care_team ? savedAgenda.acknowledged_at ?? null : null,
+          acknowledged_by_display: savedAgenda.shared_with_care_team ? savedAgenda.acknowledged_by_display ?? null : null,
         }
       : {
           id: null,
@@ -197,6 +213,8 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
           shared_at: null,
           revision: 0,
           updated_at: null,
+          acknowledged_at: null,
+          acknowledged_by_display: null,
         };
 
     return reply.send({
@@ -238,6 +256,12 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
         SELECT id, window_days, agenda_items, shared_with_care_team, shared_at, revision, updated_at
         FROM pre_visit_agendas
         WHERE patient_id = ${patientId}
+          AND organisation_id = ${request.user.org_id}
+          AND EXISTS (
+            SELECT 1 FROM patients p
+            WHERE p.id = pre_visit_agendas.patient_id
+              AND p.organisation_id = pre_visit_agendas.organisation_id AND p.is_active
+          )
         LIMIT 1
         FOR UPDATE
       `;
@@ -258,10 +282,11 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
         INSERT INTO pre_visit_agendas (
           organisation_id, patient_id, agenda_items, shared_with_care_team, shared_at, revision, updated_at
         )
-        VALUES (
-          ${request.user.org_id}, ${patientId}, ${JSON.stringify(body.items)}::text::jsonb,
+        SELECT
+          p.organisation_id, p.id, ${JSON.stringify(body.items)}::text::jsonb,
           ${nextShared}, ${nextShared ? new Date().toISOString() : null}, ${nextRevision}, NOW()
-        )
+        FROM patients p
+        WHERE p.id = ${patientId} AND p.organisation_id = ${request.user.org_id} AND p.is_active
         ON CONFLICT (patient_id) DO UPDATE
           SET agenda_items          = EXCLUDED.agenda_items,
               shared_with_care_team = EXCLUDED.shared_with_care_team,
@@ -272,8 +297,10 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
                                       END,
               revision              = ${nextRevision},
               updated_at            = NOW()
+        WHERE pre_visit_agendas.organisation_id = EXCLUDED.organisation_id
         RETURNING id, window_days, agenda_items, shared_with_care_team, shared_at, revision, updated_at
       `;
+      if (!saved) return { kind: 'missing' as const };
 
       if (newlyShared) {
         await tx`
@@ -282,9 +309,12 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
         `;
       }
 
-      return { kind: 'ok' as const, saved: saved!, newlyShared };
+      return { kind: 'ok' as const, saved, newlyShared };
     });
 
+    if (txResult.kind === 'missing') {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Patient access unavailable' } });
+    }
     if (txResult.kind === 'conflict') {
       return reply.status(409).send({
         success: false,
@@ -309,6 +339,8 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
         shared_at: txResult.saved.shared_at,
         revision: txResult.saved.revision,
         updated_at: txResult.saved.updated_at,
+        acknowledged_at: null,
+        acknowledged_by_display: null,
       },
     });
   });
@@ -329,24 +361,25 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
     // "Shared with my care team" means exactly that: active care-team members and
     // org admins only (OQ-009). Everyone else gets the same 404 as "not shared".
     const [agenda] = await sql<AgendaRow[]>`
-      SELECT id, window_days, agenda_items, shared_with_care_team, shared_at, revision, updated_at
-      FROM pre_visit_agendas
-      WHERE patient_id = ${patientId}
-        AND organisation_id = ${request.user.org_id}
-        AND shared_with_care_team = TRUE
+      SELECT a.id, a.window_days, a.agenda_items, a.shared_with_care_team, a.shared_at,
+             a.revision, a.updated_at, r.acknowledged_at,
+             witness_care_team_member(a.patient_id, a.organisation_id, viewer.id) AS can_review,
+             NULLIF(BTRIM(CONCAT_WS(' ', c.title, c.first_name, c.last_name)), '') AS acknowledged_by_display
+      FROM pre_visit_agendas a
+      JOIN patients p ON p.id = a.patient_id AND p.organisation_id = a.organisation_id AND p.is_active
+      JOIN clinicians viewer ON viewer.id = ${request.user.sub}::UUID
+        AND viewer.organisation_id = a.organisation_id AND viewer.is_active
+      LEFT JOIN pre_visit_agenda_reviews r ON r.agenda_id = a.id AND r.revision = a.revision
+      LEFT JOIN clinicians c ON c.id = r.acknowledged_by AND c.organisation_id = a.organisation_id
+      WHERE a.patient_id = ${patientId}
+        AND a.organisation_id = ${request.user.org_id}
+        AND a.shared_with_care_team = TRUE
         AND (
-          ${request.user.role === 'admin'}
+          viewer.role = 'admin'
           OR EXISTS (
             SELECT 1 FROM care_team_members ctm
-            WHERE ctm.patient_id = pre_visit_agendas.patient_id
-              AND ctm.clinician_id = ${request.user.sub}::UUID
-              AND ctm.unassigned_at IS NULL
-          )
-          OR EXISTS (
-            SELECT 1 FROM clinicians c
-            WHERE c.id = ${request.user.sub}::UUID
-              AND c.organisation_id = pre_visit_agendas.organisation_id
-              AND c.role = 'admin'
+            WHERE ctm.patient_id = a.patient_id AND ctm.clinician_id = viewer.id
+              AND ctm.assigned_at <= NOW() AND ctm.unassigned_at IS NULL
           )
         )
       LIMIT 1
@@ -373,9 +406,12 @@ export default async function preVisitRoutes(fastify: FastifyInstance): Promise<
         id: agenda.id,
         patient_id: patientId,
         items: includedOnly,
+        can_review: agenda.can_review === true && includedOnly.length > 0,
         shared_at: agenda.shared_at,
         revision: agenda.revision,
         updated_at: agenda.updated_at,
+        acknowledged_at: agenda.acknowledged_at ?? null,
+        acknowledged_by_display: agenda.acknowledged_by_display ?? null,
       },
     });
   });

@@ -1,81 +1,109 @@
 import SwiftUI
 import DesignSystem
 
-#if canImport(UIKit)
-import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
-
-/// A gentle full-screen, soothing photo backdrop that softly crossfades between
-/// calm nature scenes. Warm-scrimmed so foreground content stays legible and the
-/// whole thing feels quiet rather than busy. Honors Reduce Motion by holding a
-/// single still.
-public struct PhotoBackground: View {
-    private var names: [String]
-    private let reduceMotion: Bool
-
-    @State private var index = 0
-    private let timer = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
-
-    public init(
-        names: [String] = ["bg-110", "bg-1018", "bg-1039", "bg-1043", "bg-1015"],
-        reduceMotion: Bool
-    ) {
-        self.names = names
-        self.reduceMotion = reduceMotion
-    }
-
-    public var body: some View {
-        CopeColor.canvas.overlay {
-            ForEach(names.indices, id: \.self) { i in
-                bundledImage(names[i])
-                    .resizable()
-                    .scaledToFill()
-                    .opacity(i == index ? 1 : 0)
-            }
-        }
-        .overlay(scrim)
-        .clipped()
-        .ignoresSafeArea()
-        .animation(.easeInOut(duration: 1.2), value: index)
-        .onReceive(timer) { _ in
-            guard !reduceMotion, names.count > 1 else { return }
-            index = (index + 1) % names.count
-        }
-    }
-
-    /// Warm veil — lighter over the orb (upper area), heavier behind the copy
-    /// and buttons (lower area) — so dark ink text stays readable.
-    private var scrim: some View {
-        LinearGradient(
-            stops: [
-                .init(color: CopeColor.canvas.opacity(0.75), location: 0.0),
-                .init(color: CopeColor.canvas.opacity(0.68), location: 0.28),
-                .init(color: CopeColor.canvas.opacity(0.76), location: 0.60),
-                .init(color: CopeColor.canvas.opacity(0.94), location: 1.0)
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-    }
-
-    private func bundledImage(_ name: String) -> Image {
-        guard let url = Bundle.module.url(forResource: name, withExtension: "jpg", subdirectory: "Backgrounds") else {
-            return Image(systemName: "photo")
-        }
-        #if canImport(UIKit)
-        if let image = UIImage(contentsOfFile: url.path) { return Image(uiImage: image) }
-        #elseif canImport(AppKit)
-        if let image = NSImage(contentsOf: url) { return Image(nsImage: image) }
-        #endif
-        return Image(systemName: "photo")
+public extension View {
+    /// A quiet, opaque reading surface in both appearances.
+    func copePhotoBackdrop(reduceMotion: Bool) -> some View {
+        background(CopeColor.canvas.ignoresSafeArea())
     }
 }
 
-public extension View {
-    func copePhotoBackdrop(reduceMotion: Bool) -> some View {
-        background {
-            PhotoBackground(reduceMotion: reduceMotion)
+public extension EnvironmentValues {
+    /// Sleep is a public tool. The app presents it outside the authenticated
+    /// subtree, so locking a profile cannot strand playback without a control.
+    @Entry var openSleepRoom: (@MainActor @Sendable () -> Void)? = nil
+    @Entry var openSleepGuide: (@MainActor @Sendable () -> Void)? = nil
+}
+
+struct LakeMasthead: View {
+    static let sky = Color(light: Color(hex: 0xFFE4C5), dark: Color(hex: 0x0C2831))
+    @Environment(\.openLandscapeGallery) private var gallery
+    let inset: CGFloat
+    let height: CGFloat
+    let supportID: String
+    let support: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.openSleepRoom) private var sleep
+
+    var body: some View {
+        let compact = type.isAccessibilitySize
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                if !compact { COPEWordmark() }
+                Spacer(minLength: 0)
+                CrisisButton(action: support)
+                    .accessibilityIdentifier(supportID)
+            }
+            Spacer(minLength: compact ? 0 : 52)
+            HStack(spacing: 8) {
+                if let sleep {
+                    Button { sleep() } label: {
+                        HStack(spacing: 8) {
+                            if !compact { Image(systemName: "moon.stars.fill").accessibilityHidden(true) }
+                            Text("Sleep & sounds").fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(CopeFont.figtree(15, .semibold, relativeTo: .callout))
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, 15).padding(.vertical, 8)
+                        .frame(minHeight: CopeLayout.minTarget)
+                        .background(Color(hex: 0x103634), in: RoundedRectangle(cornerRadius: 22))
+                        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.35)))
+                    }
+                    .accessibilityIdentifier("sleep.open")
+                }
+                Spacer(minLength: 0)
+                if let gallery {
+                    Button { gallery() } label: {
+                        ViewThatFits(in: .horizontal) {
+                            if type < .xxLarge {
+                                Label("Scenes", systemImage: "photo.on.rectangle")
+                                    .font(CopeFont.figtree(15, .semibold, relativeTo: .callout))
+                                    .fixedSize()
+                                    .padding(.horizontal, 14)
+                            }
+                            Image(systemName: "photo.on.rectangle")
+                                .font(.system(size: 19, weight: .medium))
+                        }
+                        .frame(minWidth: CopeLayout.minTarget, minHeight: CopeLayout.minTarget)
+                        .background(Color(hex: 0x103634), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.35)))
+                    }
+                    .accessibilityLabel("Scenes")
+                    .accessibilityHint("Choose a landscape or change automatic art downloads.")
+                    .accessibilityIdentifier("landscapes.open")
+                }
+            }
+            .foregroundStyle(.white)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, CopeSpacing.screenH)
+        .padding(.top, inset + 2)
+        .padding(.bottom, 38)
+        .frame(minHeight: inset + height)
+        .background {
+            if !compact {
+                LandscapeArt()
+                    .mask(LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.23)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .padding(.top, inset + 36)
+            }
+        }
+        .background(Self.sky)
+    }
+}
+
+extension View {
+    /// Extend the sky under the status bar without letting scrolling text
+    /// pass through the clock or the camera cutout.
+    func landscapeStatusBar(height: CGFloat) -> some View {
+        overlay(alignment: .top) {
+            LakeMasthead.sky
+                .frame(height: height)
+                .offset(y: -height)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -1,23 +1,26 @@
 import SwiftUI
 import FeatureToday
+import DesignSystem
 
 struct LockScreen: View {
     @ObservedObject var privacy: DevicePrivacy
     let unlock: () -> Void
     @State private var confirmReset = false
+    @Environment(\.openSleepRoom) private var sleep
+    @State private var pause = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Label("COPE is locked", systemImage: "lock.fill")
-                    .font(.title.bold())
+                    .font(CopeFont.display)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("privacy.locked")
                 if let message = privacy.message { Text(message) }
                 Button(action: unlock) {
                     Text("Unlock COPE").frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.copePrimary)
                 .accessibilityIdentifier("privacy.unlock")
                 .disabled(privacy.busy)
                 Button("Sign in again") { confirmReset = true }
@@ -33,11 +36,16 @@ struct LockScreen: View {
                         Text("This removes the saved sign-in and turns off biometric unlock. Saved pending check-ins stay encrypted for the original account.")
                     }
                 CrisisResources()
+                Button("Take a pause") { pause = true }.buttonStyle(.copeSecondary)
+                if let sleep {
+                    Button("Sleep & sounds") { sleep() }.buttonStyle(.copeSecondary)
+                }
             }
             .padding(24)
             .frame(maxWidth: 600, alignment: .leading)
         }
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+        .background(CopeColor.background.ignoresSafeArea())
+        .fullScreenCover(isPresented: $pause) { PauseView() }
     }
 }
 

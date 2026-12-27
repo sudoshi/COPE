@@ -1,9 +1,4 @@
-// =============================================================================
-// COPE Web — AssessmentRequestModal
-// Clinician selects a scale and sends a push notification to the patient.
-// =============================================================================
-
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   ASSESSMENT_DISPLAY_COPY,
   ASSESSMENT_SCALE_VALUES,
@@ -12,282 +7,136 @@ import {
 import { api, ApiError } from '../services/api.js';
 import { useAuthStore } from '../stores/auth.js';
 
-const SCALES = ASSESSMENT_SCALE_VALUES.map((scale) => ({
-  value: scale,
-  ...ASSESSMENT_DISPLAY_COPY[scale],
-}));
+interface RequestReceipt {
+  sent: boolean;
+  suppressed_reason?: string | null;
+}
 
 interface AssessmentRequestModalProps {
   patientId: string;
   patientName: string;
   onClose: () => void;
-  onSuccess: () => void;
+  onUnavailable: () => void;
+  onSuccess: (receipt: RequestReceipt) => void;
 }
 
-export function AssessmentRequestModal({
-  patientId,
-  patientName,
-  onClose,
-  onSuccess,
-}: AssessmentRequestModalProps) {
+export function AssessmentRequestModal(props: AssessmentRequestModalProps) {
+  return <RequestDialog key={props.patientId} {...props} />;
+}
+
+function RequestDialog({ patientId, patientName, onClose, onSuccess, onUnavailable }: AssessmentRequestModalProps) {
   const token = useAuthStore((s) => s.accessToken);
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
   const [selectedScale, setSelectedScale] = useState<AssessmentScale>('PHQ-9');
   const [customMessage, setCustomMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const display = ASSESSMENT_DISPLAY_COPY[selectedScale];
 
-  async function handleSend() {
-    if (!token) return;
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
+  }, []);
+
+  async function requestAssessment() {
+    if (!token || !patientId || sending || customMessage.length > 200) return;
     setSending(true);
     setError('');
+    const message = customMessage.trim();
     try {
-      await api.post(
+      const result = await api.post<RequestReceipt>(
         '/notifications/send-assessment-request',
-        {
-          patient_id: patientId,
-          scale: selectedScale,
-          message: customMessage.trim() || undefined,
-        },
+        { patient_id: patientId, scale: selectedScale, ...(message && { message }) },
         token,
       );
-      onSuccess();
+      if (typeof result?.sent !== 'boolean') throw new Error('Missing dispatch status');
+      // A successful request can be saved even when no push was sent.
+      if (dialog.current?.open) onSuccess(result);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to send request');
+      if (!dialog.current?.open) return;
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+        onUnavailable();
+        return;
+      }
+      setError('Couldn’t confirm the request. Check the patient’s record before trying again.');
     } finally {
       setSending(false);
     }
   }
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0,0,0,0.5)',
-          backdropFilter: 'blur(4px)',
-          zIndex: 1100,
-        }}
-      />
-
-      {/* Modal */}
-      <div
-        style={{
-          position: 'fixed',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%,-50%)',
-          width: 'min(480px, 90vw)',
-          zIndex: 1101,
-          background: 'var(--bg)',
-          border: '1px solid var(--border)',
-          borderRadius: 14,
-          boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
-          overflow: 'hidden',
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div>
-            <div
-              style={{
-                fontSize: 'var(--text-base)',
-                fontWeight: 700,
-                color: 'var(--text-primary)',
-              }}
-            >
-              Request Assessment
-            </div>
-            <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginTop: 2 }}>
-              {patientName}
-            </div>
+    <dialog
+      ref={dialog}
+      className="modal-content"
+      data-testid="assessment-modal"
+      aria-labelledby={id + '-title'}
+      aria-describedby={id + '-recipient'}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!sending) onClose();
+      }}
+      style={{ margin: 'auto', padding: 0, width: 'min(520px, calc(100vw - 32px))', color: 'var(--text-primary)' }}
+    >
+      <header className="modal-header">
+        <div>
+          <h2 id={id + '-title'} className="modal-title">Request Assessment</h2>
+          <div id={id + '-recipient'} className="modal-subtitle" style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-base)' }}>
+            For {patientName}
           </div>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-muted)',
-              fontSize: 'var(--text-2xl)',
-              cursor: 'pointer',
-              padding: 4,
-            }}
-          >
-            ×
-          </button>
         </div>
-
-        {/* Body */}
-        <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Scale selector */}
-          <div>
-            <div
-              style={{
-                fontSize: 'var(--text-sm)',
-                color: 'var(--text-muted)',
-                marginBottom: 8,
-                fontWeight: 600,
-              }}
-            >
-              SELECT SCALE
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {SCALES.map((s) => (
-                <label
-                  key={s.value}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    cursor: 'pointer',
-                    background:
-                      selectedScale === s.value ? 'rgba(45,212,191,0.12)' : 'var(--glass-01)',
-                    border: `1px solid ${selectedScale === s.value ? 'var(--safe)' : 'var(--border)'}`,
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="scale"
-                    value={s.value}
-                    checked={selectedScale === s.value}
-                    onChange={() => setSelectedScale(s.value)}
-                    style={{ accentColor: 'var(--safe)' }}
-                  />
-                  <div>
-                    <div
-                      style={{
-                        fontSize: 'var(--text-base)',
-                        fontWeight: 600,
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {s.patientTitle}
-                    </div>
-                    <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)' }}>
-                      {s.patientDescription}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 'var(--text-xs)',
-                        color: 'var(--text-ghost)',
-                        marginTop: 2,
-                      }}
-                    >
-                      {s.clinicianLabel} · {s.clinicianDescription}
-                    </div>
-                  </div>
-                </label>
-              ))}
-            </div>
+        <button className="modal-close" type="button" aria-label="Close request" onClick={onClose} disabled={sending}>×</button>
+      </header>
+      <div className="modal-body" style={{ display: 'grid', gap: 16 }}>
+        <div>
+          <label htmlFor={id + '-scale'} style={{ display: 'block', marginBottom: 6, fontWeight: 600 }}>
+            Assessment
+          </label>
+          <select id={id + '-scale'} className="form-input" value={selectedScale} disabled={sending}
+            onChange={(event) => setSelectedScale(event.target.value as AssessmentScale)}>
+            {ASSESSMENT_SCALE_VALUES.map((scale) => (
+              <option key={scale} value={scale}>
+                {ASSESSMENT_DISPLAY_COPY[scale].clinicianLabel} · {ASSESSMENT_DISPLAY_COPY[scale].patientTitle}
+              </option>
+            ))}
+          </select>
+          <div style={{ marginTop: 6, color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
+            {display.clinicianDescription}
           </div>
-
-          {/* Optional message */}
-          <div>
-            <div
-              style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginBottom: 6 }}
-            >
-              Custom message{' '}
-              <span style={{ color: 'var(--text-ghost)' }}>(optional, max 200 chars)</span>
-            </div>
-            <textarea
-              value={customMessage}
-              onChange={(e) => setCustomMessage(e.target.value.slice(0, 200))}
-              placeholder={`Please complete your ${ASSESSMENT_DISPLAY_COPY[selectedScale].patientTitle.toLowerCase()} when you have a moment.`}
-              rows={2}
-              style={{
-                width: '100%',
-                background: 'var(--glass-01)',
-                border: '1px solid var(--border)',
-                color: 'var(--text-primary)',
-                borderRadius: 8,
-                padding: '8px 10px',
-                fontSize: 'var(--text-sm)',
-                outline: 'none',
-                resize: 'none',
-                fontFamily: 'inherit',
-                boxSizing: 'border-box',
-              }}
-            />
-            <div
-              style={{ textAlign: 'right', fontSize: 'var(--text-sm)', color: 'var(--text-ghost)' }}
-            >
-              {customMessage.length}/200
-            </div>
+        </div>
+        <section className="tab-inner-card" aria-live="polite" style={{ marginBottom: 0 }}>
+          <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 4 }}>What the patient sees</div>
+          <strong>{display.patientTitle}</strong>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 'var(--text-base)' }}>{display.patientDescription}</p>
+        </section>
+        <div>
+          <label htmlFor={id + '-message'} style={{ display: 'block', marginBottom: 6, fontWeight: 600 }}>
+            Note to {patientName} (optional)
+          </label>
+          <textarea
+            id={id + '-message'} value={customMessage} maxLength={200} rows={3} disabled={sending}
+            aria-describedby={id + '-context ' + id + '-count'}
+            placeholder="Why are you asking for this check-in now?"
+            onChange={(event) => setCustomMessage(event.target.value)}
+            className="form-input" style={{ boxSizing: 'border-box', resize: 'vertical' }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 4, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+            <span id={id + '-context'}>Your note will appear with the request in COPE.</span>
+            <span id={id + '-count'}>{customMessage.length}/200</span>
           </div>
-
-          {/* Error */}
-          {error && (
-            <div
-              style={{
-                fontSize: 'var(--text-sm)',
-                color: 'var(--critical)',
-                background: 'rgba(214,40,40,0.1)',
-                padding: '8px 12px',
-                borderRadius: 6,
-              }}
-            >
-              {error}
-            </div>
-          )}
         </div>
-
-        {/* Footer */}
-        <div
-          style={{
-            padding: '12px 20px',
-            borderTop: '1px solid var(--border)',
-            display: 'flex',
-            gap: 10,
-          }}
-        >
-          <button
-            onClick={onClose}
-            style={{
-              flex: 1,
-              background: 'transparent',
-              border: '1px solid var(--border)',
-              color: 'var(--text-secondary)',
-              borderRadius: 8,
-              padding: '9px',
-              fontSize: 'var(--text-base)',
-              cursor: 'pointer',
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => void handleSend()}
-            disabled={sending}
-            style={{
-              flex: 2,
-              background: 'var(--safe)',
-              border: 'none',
-              color: '#0a0e1a',
-              borderRadius: 8,
-              padding: '9px',
-              fontSize: 'var(--text-base)',
-              fontWeight: 700,
-              cursor: sending ? 'not-allowed' : 'pointer',
-              opacity: sending ? 0.8 : 1,
-            }}
-          >
-            {sending ? 'Sending…' : 'Send Check-In Request'}
-          </button>
-        </div>
+        {error && <div role="alert" style={{ color: 'var(--critical)' }}>{error}</div>}
       </div>
-    </>
+      <footer className="modal-footer" style={{ flexWrap: 'wrap' }}>
+        <button className="btn secondary" type="button" disabled={sending} onClick={onClose}
+          style={{ minHeight: 40, fontSize: 'var(--text-base)' }}>Cancel</button>
+        <button className="btn primary" type="button" onClick={() => void requestAssessment()}
+          style={{ minHeight: 40, fontSize: 'var(--text-base)' }}
+          disabled={!token || !patientId || sending || customMessage.length > 200}>
+          {sending ? 'Saving request…' : 'Request check-in'}
+        </button>
+      </footer>
+    </dialog>
   );
 }

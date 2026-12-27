@@ -97,7 +97,7 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
   });
 
   // ---------------------------------------------------------------------------
-  // GET /patients/:id — Admin can access any patient
+  // GET /patients/:id — active organization admins and the assigned team
   // ---------------------------------------------------------------------------
   fastify.get('/:id', auth, async (request, reply) => {
     const { id } = z.object({ id: UuidSchema }).parse(request.params);
@@ -105,7 +105,7 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
 
     let patient;
     if (isAdmin) {
-      // Admin can access any patient
+      // Recheck the current admin role against the patient's organization.
       [patient] = await sql<{
         id: string; first_name: string; last_name: string; preferred_name: string | null;
         mrn: string; email: string | null; phone: string | null; date_of_birth: string;
@@ -119,7 +119,13 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
                p.last_checkin_at, p.onboarding_complete, p.app_installed, p.created_at
         FROM patients p
         WHERE p.id = ${id}
+          AND p.organisation_id = ${request.user.org_id}
           AND p.is_active = TRUE
+          AND EXISTS (
+            SELECT 1 FROM clinicians viewer
+            WHERE viewer.id = ${request.user.sub} AND viewer.role = 'admin'
+              AND viewer.organisation_id = p.organisation_id AND viewer.is_active
+          )
         LIMIT 1
       `;
     } else {
@@ -136,11 +142,10 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
                p.risk_reviewed_at, p.tracking_streak, p.longest_streak,
                p.last_checkin_at, p.onboarding_complete, p.app_installed, p.created_at
         FROM patients p
-        JOIN care_team_members ctm ON ctm.patient_id = p.id AND ctm.unassigned_at IS NULL
         WHERE p.id = ${id}
           AND p.organisation_id = ${request.user.org_id}
           AND p.is_active = TRUE
-          AND ctm.clinician_id = ${request.user.sub}
+          AND witness_care_team_member(p.id, p.organisation_id, ${request.user.sub})
         LIMIT 1
       `;
     }
@@ -297,12 +302,13 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
 
     // Verify requester is on the care team or admin
     const [access] = await sql<{ id: string }[]>`
-      SELECT ctm.id FROM care_team_members ctm
-      WHERE ctm.patient_id   = ${id}
-        AND ctm.clinician_id = ${request.user.sub}
-        AND ctm.unassigned_at IS NULL
+      SELECT p.id FROM patients p
+      JOIN clinicians viewer ON viewer.id = ${request.user.sub}
+        AND viewer.organisation_id = p.organisation_id AND viewer.is_active
+      WHERE p.id = ${id} AND p.organisation_id = ${request.user.org_id} AND p.is_active
+        AND (viewer.role = 'admin' OR witness_care_team_member(p.id, p.organisation_id, viewer.id))
     `;
-    if (!access && request.user.role !== 'admin') {
+    if (!access) {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: "Not on this patient's care team" } });
     }
 
@@ -326,6 +332,8 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
       FROM care_team_members ctm
       JOIN clinicians c ON c.id = ctm.clinician_id
       WHERE ctm.patient_id = ${id}
+        AND c.organisation_id = ${request.user.org_id} AND c.is_active
+        AND ctm.assigned_at <= NOW()
         AND ctm.unassigned_at IS NULL
       ORDER BY
         CASE ctm.role WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 ELSE 2 END,

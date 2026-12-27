@@ -10,6 +10,7 @@
 | **completedAt** | [**java.time.OffsetDateTime**](java.time.OffsetDateTime.md) |  |  [optional] |
 | **loincCode** | **kotlin.String** |  |  [optional] |
 | **scoreVerified** | **kotlin.Boolean** |  |  [optional] |
+| **requestFulfilled** | **kotlin.Boolean** |  |  [optional] |
 | **severityBand** | **kotlin.String** |  |  [optional] |
 | **flags** | [**ApiV1AssessmentsPost201ResponseDataFlags**](ApiV1AssessmentsPost201ResponseDataFlags.md) |  |  [optional] |
 

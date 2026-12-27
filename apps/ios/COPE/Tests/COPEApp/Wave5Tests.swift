@@ -247,4 +247,197 @@ final class Wave5Tests: XCTestCase {
         XCTAssertTrue(store.completedToday)
         XCTAssertTrue(store.completedAM)
     }
+
+    @MainActor
+    func testPendingAssessmentRequestContextGatesOnActualRequestAndStripsAcronymHeaders() throws {
+        let json = """
+        [
+          {
+            "scale": "PHQ-9",
+            "days_overdue": 9,
+            "interval_days": 7,
+            "patient_title": "Mood Check-In (PHQ-9)",
+            "requested_at": null,
+            "requested_by_display": "Stray Name",
+            "clinician_note": "Stray note without request timestamp"
+          },
+          {
+            "scale": "ISI",
+            "days_overdue": 2,
+            "interval_days": 14,
+            "requested_at": "2026-12-27T09:45:00Z",
+            "requested_by_display": "Dr. Maya Alvarez",
+            "clinician_note": "  Checking in on how sleep felt this week.  "
+          },
+          {
+            "scale": "GAD-7",
+            "requested_at": "2026-12-27T10:00:00.123Z",
+            "requested_by_display": "   ",
+            "clinician_note": "   "
+          },
+          {
+            "scale": "ASRM",
+            "requested_at": "not-an-iso-date",
+            "requested_by_display": "Dr. Maya Alvarez",
+            "clinician_note": "Should fail closed"
+          }
+        ]
+        """
+        let rows = try JSONDecoder().decode([PendingAssessment].self, from: Data(json.utf8))
+        XCTAssertEqual(rows.count, 4)
+
+        // Routine overdue row without valid requested_at never shows request cue or stray note
+        XCTAssertNil(rows[0].requestCue)
+        // Acronym in server patient_title is sanitized to plain human language
+        XCTAssertEqual(rows[0].display.patientTitle, "Mood check-in")
+        XCTAssertFalse(rows[0].display.patientTitle.contains("PHQ"))
+
+        // Actual clinician request with name and note
+        let isiCue = try XCTUnwrap(rows[1].requestCue)
+        XCTAssertEqual(isiCue.title, "Requested by Dr. Maya Alvarez")
+        XCTAssertEqual(isiCue.requesterName, "Dr. Maya Alvarez")
+        XCTAssertEqual(isiCue.clinicianNote, "Checking in on how sleep felt this week.")
+        XCTAssertFalse(isiCue.title.lowercased().contains("overdue"))
+
+        // Actual clinician request with blank requester name never invents a name
+        let gadCue = try XCTUnwrap(rows[2].requestCue)
+        XCTAssertEqual(gadCue.title, "Requested by your care team")
+        XCTAssertNil(gadCue.requesterName)
+        XCTAssertNil(gadCue.clinicianNote)
+
+        // Invalid timestamp fails closed
+        XCTAssertNil(rows[3].requestCue)
+
+        // ViewModel prioritizes the first clinician-requested scale on load
+        let model = AssessmentsViewModel(apiClient: APIClient())
+        model.applyPending(rows, selectInitial: true)
+        XCTAssertEqual(model.selectedScale, .isi)
+        XCTAssertEqual(model.selectedDisplay.patientTitle, "Sleep check-in")
+        XCTAssertEqual(model.selectedRequestCue?.title, "Requested by Dr. Maya Alvarez")
+    }
+
+    func testTypedAssessmentReceiptRetainsServerTimeAndChecksAnswers() throws {
+        let id = UUID()
+        let date = Date(timeIntervalSince1970: 1_800_000_000.5)
+        let receipt = try APIClient.assessmentReceipt(
+            .init(success: true, data: .init(
+                id: id, scale: .isi, score: 7, completedAt: date,
+                scoreVerified: true, requestFulfilled: true
+            )), expectedScale: "ISI", expectedScore: 7
+        )
+        XCTAssertEqual(receipt.id, id.uuidString)
+        XCTAssertEqual(PendingAssessment.parseISO8601(receipt.completedAt), date)
+        XCTAssertEqual(receipt.requestFulfilled, true)
+        XCTAssertThrowsError(try APIClient.assessmentReceipt(
+            .init(success: true, data: .init(id: id, scale: .isi, score: 6, completedAt: date)),
+            expectedScale: "ISI", expectedScore: 7
+        ))
+        XCTAssertThrowsError(try APIClient.assessmentReceipt(
+            .init(success: true, data: .init(id: id, scale: .phq9, score: 7, completedAt: date)),
+            expectedScale: "ISI", expectedScore: 7
+        ))
+        XCTAssertThrowsError(try APIClient.assessmentReceipt(
+            .init(success: false, data: .init(id: id, scale: .isi, score: 7, completedAt: date)),
+            expectedScale: "ISI", expectedScore: 7
+        ))
+    }
+
+    @MainActor
+    func testAnAssessmentNoteCannotTravelToADifferentTopic() {
+        let model = AssessmentsViewModel(apiClient: APIClient())
+        model.select(scale: .isi)
+        model.notes = "For this check-in only."
+        model.applyPending([PendingAssessment(scale: "PHQ-9")])
+        XCTAssertEqual(model.selectedScale, .isi)
+        XCTAssertFalse(model.notes.isEmpty)
+        model.select(scale: .phq9)
+        XCTAssertTrue(model.notes.isEmpty)
+    }
+
+    @MainActor
+    func testRequestedTopicIsVisibleFirstWithoutLosingOtherChoices() {
+        let model = AssessmentsViewModel(apiClient: APIClient())
+        let sleep = PendingAssessment(scale: "ISI", requestID: UUID(), requestedAt: "2026-12-27T10:02:00Z")
+        model.applyPending([PendingAssessment(scale: "GAD-7"), sleep, sleep])
+        XCTAssertEqual(model.selectedScale, .isi)
+        XCTAssertEqual(model.topicOrder.first, .isi)
+        XCTAssertEqual(model.topicOrder.count, AssessmentScale.allCases.count)
+        XCTAssertEqual(Set(model.topicOrder), Set(AssessmentScale.allCases))
+    }
+
+    @MainActor
+    func testAssessmentSubmissionUsesTheDisplayedRequestEvenIfItWasReplaced() throws {
+        let id = UUID()
+        let replacementID = UUID()
+        let json = """
+        {"scale":"PHQ-9","request_id":"\(id.uuidString.lowercased())","requested_at":"2026-12-27T10:00:00.123Z"}
+        """
+        let seen = try JSONDecoder().decode(PendingAssessment.self, from: Data(json.utf8))
+        let replacement = PendingAssessment(
+            scale: "PHQ-9", requestID: replacementID, requestedAt: "2026-12-27T10:01:00Z"
+        )
+        let model = AssessmentsViewModel(apiClient: APIClient())
+        model.applyPending([seen])
+        model.selectAnswer(0, for: "q1")
+        model.applyPending([replacement])
+        XCTAssertEqual(model.pending, [replacement])
+        XCTAssertEqual(model.selectedRequestCue?.requestID, id)
+        XCTAssertEqual(model.answers["q1"], 0)
+        for i in 2...9 { model.selectAnswer(0, for: "q\(i)") }
+        let request = try APIClient.assessmentRequest(
+            scale: model.selectedScale.rawValue, score: 0, itemResponses: model.answers,
+            notes: nil, requestID: model.selectedRequestCue?.requestID
+        )
+        let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? NSDictionary
+        XCTAssertEqual((fields?["request_id"] as? String)?.lowercased(), id.uuidString.lowercased())
+        XCTAssertEqual(fields?["scale"] as? String, "PHQ-9")
+        XCTAssertEqual(fields?["item_responses"] as? [String: Int], model.answers)
+
+        let verified = AssessmentSubmissionResult(
+            id: UUID().uuidString, scale: "PHQ-9", score: 0,
+            completedAt: "2026-12-27T10:02:00Z", loincCode: nil, scoreVerified: true, requestFulfilled: true
+        )
+        XCTAssertTrue(seen.matchesSubmission(verified, submittedRequestID: id))
+        XCTAssertFalse(replacement.matchesSubmission(verified, submittedRequestID: id))
+        XCTAssertFalse(seen.matchesSubmission(verified, submittedRequestID: nil))
+        model.select(scale: .phq9)
+        XCTAssertEqual(model.selectedRequestCue?.requestID, replacementID)
+    }
+
+    @MainActor
+    func testRoutineAndLegacyCheckInsCannotClaimUnseenOrUnverifiedRequests() throws {
+        let id = UUID()
+        let timestamp = "2026-12-27T10:00:00Z"
+        let routine = PendingAssessment(scale: "GAD-7")
+        let legacy = PendingAssessment(scale: "GAD-7", requestedAt: timestamp)
+        let unseen = PendingAssessment(scale: "GAD-7", requestID: id, requestedAt: "invalid")
+        let requested = PendingAssessment(scale: "GAD-7", requestID: id, requestedAt: timestamp)
+        let anotherScale = PendingAssessment(scale: "ISI", requestID: id, requestedAt: timestamp)
+        let saved = AssessmentSubmissionResult(
+            id: UUID().uuidString, scale: "GAD-7", score: 0, completedAt: timestamp,
+            loincCode: nil, scoreVerified: true
+        )
+        for item in [routine, legacy, unseen] {
+            let request = try APIClient.assessmentRequest(
+                scale: item.scale, score: 0, itemResponses: [:], notes: nil, requestID: item.requestCue?.requestID
+            )
+            let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? NSDictionary
+            XCTAssertNil(fields?["request_id"])
+        }
+        XCTAssertTrue(routine.matchesSubmission(saved, submittedRequestID: nil))
+        XCTAssertFalse(legacy.matchesSubmission(saved, submittedRequestID: nil))
+        XCTAssertFalse(requested.matchesSubmission(saved, submittedRequestID: id))
+        var superseded = saved
+        superseded.requestFulfilled = false
+        XCTAssertFalse(requested.matchesSubmission(superseded, submittedRequestID: id))
+        XCTAssertFalse(unseen.matchesSubmission(saved, submittedRequestID: nil))
+        XCTAssertFalse(anotherScale.matchesSubmission(saved, submittedRequestID: id))
+        for flag: Bool? in [false, nil] {
+            let unverified = AssessmentSubmissionResult(
+                id: UUID().uuidString, scale: "GAD-7", score: 0, completedAt: timestamp,
+                loincCode: nil, scoreVerified: flag, requestFulfilled: true
+            )
+            XCTAssertFalse(requested.matchesSubmission(unverified, submittedRequestID: id))
+        }
+    }
 }

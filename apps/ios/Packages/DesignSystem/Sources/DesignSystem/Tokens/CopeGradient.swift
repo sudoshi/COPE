@@ -6,7 +6,7 @@ public enum CopeGradient {
     public static var primary: LinearGradient {
         LinearGradient(
             // White foreground labels need a dark fill in both appearances.
-            colors: [Color(hex: 0x20786C), Color(hex: 0x185A52)],
+            colors: [Color(hex: 0x1F685E), Color(hex: 0x124C48)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )

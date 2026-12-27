@@ -191,6 +191,8 @@ struct DailyEntrySummary: Decodable, Equatable, Identifiable {
     var revision: Int? = nil
     var checkInMode: String? = nil
     var sleepHours: Double? = nil
+    var sleepQuality: Int? = nil
+    var sleepLatencyMinutes: Int? = nil
 
     var isSubmitted: Bool {
         submittedAt != nil
@@ -210,6 +212,8 @@ struct DailyEntrySummary: Decodable, Equatable, Identifiable {
         case revision
         case checkInMode = "check_in_mode"
         case sleepHours = "sleep_hours"
+        case sleepQuality = "sleep_quality"
+        case sleepLatencyMinutes = "sleep_latency_minutes"
     }
 }
 
@@ -333,7 +337,19 @@ struct DailyEntryDraft: Codable, Equatable {
     }
 }
 
-struct PendingAssessment: Decodable, Equatable, Identifiable {
+struct AssessmentRequestCue: Equatable, Sendable {
+    let requestID: UUID?
+    let requestedAt: Date
+    let requesterName: String?
+    let title: String
+    let clinicianNote: String?
+
+    var formattedDate: String {
+        requestedAt.formatted(date: .abbreviated, time: .omitted)
+    }
+}
+
+struct PendingAssessment: Decodable, Equatable, Identifiable, Sendable {
     let scale: String
     let daysOverdue: Int
     let intervalDays: Int
@@ -342,17 +358,118 @@ struct PendingAssessment: Decodable, Equatable, Identifiable {
     let clinicianLabel: String?
     let clinicianDescription: String?
     let sensitiveIntro: String?
+    let requestID: UUID?
+    let requestedAt: String?
+    let requestedByDisplay: String?
+    let clinicianNote: String?
+
+    init(
+        scale: String,
+        daysOverdue: Int = 0,
+        intervalDays: Int = 7,
+        patientTitle: String? = nil,
+        patientDescription: String? = nil,
+        clinicianLabel: String? = nil,
+        clinicianDescription: String? = nil,
+        sensitiveIntro: String? = nil,
+        requestID: UUID? = nil,
+        requestedAt: String? = nil,
+        requestedByDisplay: String? = nil,
+        clinicianNote: String? = nil
+    ) {
+        self.scale = scale
+        self.daysOverdue = daysOverdue
+        self.intervalDays = intervalDays
+        self.patientTitle = patientTitle
+        self.patientDescription = patientDescription
+        self.clinicianLabel = clinicianLabel
+        self.clinicianDescription = clinicianDescription
+        self.sensitiveIntro = sensitiveIntro
+        self.requestID = requestID
+        self.requestedAt = requestedAt
+        self.requestedByDisplay = requestedByDisplay
+        self.clinicianNote = clinicianNote
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.scale = try container.decode(String.self, forKey: .scale)
+        self.daysOverdue = try container.decodeIfPresent(Int.self, forKey: .daysOverdue) ?? 0
+        self.intervalDays = try container.decodeIfPresent(Int.self, forKey: .intervalDays) ?? 7
+        self.patientTitle = try container.decodeIfPresent(String.self, forKey: .patientTitle)
+        self.patientDescription = try container.decodeIfPresent(String.self, forKey: .patientDescription)
+        self.clinicianLabel = try container.decodeIfPresent(String.self, forKey: .clinicianLabel)
+        self.clinicianDescription = try container.decodeIfPresent(String.self, forKey: .clinicianDescription)
+        self.sensitiveIntro = try container.decodeIfPresent(String.self, forKey: .sensitiveIntro)
+        self.requestID = try? container.decode(UUID.self, forKey: .requestID)
+        self.requestedAt = try container.decodeIfPresent(String.self, forKey: .requestedAt)
+        self.requestedByDisplay = try container.decodeIfPresent(String.self, forKey: .requestedByDisplay)
+        self.clinicianNote = try container.decodeIfPresent(String.self, forKey: .clinicianNote)
+    }
 
     var id: String { scale }
     var display: AssessmentDisplayCopy {
         let fallback = AssessmentDisplayCopy.fallback(for: scale)
         return AssessmentDisplayCopy(
-            patientTitle: patientTitle?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.patientTitle,
+            patientTitle: AssessmentDisplayCopy.humanPatientTitle(for: scale, candidate: patientTitle),
             patientDescription: patientDescription?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.patientDescription,
             clinicianLabel: clinicianLabel?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.clinicianLabel,
             clinicianDescription: clinicianDescription?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.clinicianDescription,
             sensitiveIntro: sensitiveIntro?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? fallback.sensitiveIntro
         )
+    }
+
+    /// Surfaces care-team request context strictly when a valid `requested_at` ISO8601 timestamp proves an actual request.
+    /// Routine interval-due rows (`days_overdue > 0` without `requested_at`) never trigger request or overdue copy.
+    var requestCue: AssessmentRequestCue? {
+        guard let timestamp = Self.parseISO8601(requestedAt) else { return nil }
+        let name = Self.cleanSingleLine(requestedByDisplay, maxLength: 120)
+        let title = name.map { "Requested by \($0)" } ?? "Requested by your care team"
+        let note = Self.cleanNote(clinicianNote, maxLength: 240)
+        return AssessmentRequestCue(
+            requestID: requestID,
+            requestedAt: timestamp,
+            requesterName: name,
+            title: title,
+            clinicianNote: note
+        )
+    }
+
+    func matchesSubmission(_ receipt: AssessmentSubmissionResult, submittedRequestID: UUID?) -> Bool {
+        guard scale == receipt.scale else { return false }
+        if requestID == nil && requestedAt == nil {
+            // Routine entries may come from older servers without verification metadata.
+            return submittedRequestID == nil && receipt.scoreVerified != false
+        }
+        guard let requestID, receipt.scoreVerified == true, receipt.requestFulfilled == true else { return false }
+        return requestID == submittedRequestID
+    }
+
+    static func parseISO8601(_ rawValue: String?) -> Date? {
+        guard let trimmed = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let parsed = fractional.date(from: trimmed) { return parsed }
+        let standard = ISO8601DateFormatter()
+        standard.formatOptions = [.withInternetDateTime]
+        return standard.date(from: trimmed)
+    }
+
+    static func cleanSingleLine(_ rawValue: String?, maxLength: Int) -> String? {
+        guard let rawValue else { return nil }
+        let collapsed = rawValue
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard !collapsed.isEmpty, collapsed.count <= maxLength else { return nil }
+        return collapsed
+    }
+
+    private static func cleanNote(_ rawValue: String?, maxLength: Int) -> String? {
+        guard let trimmed = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty, trimmed.count <= maxLength else { return nil }
+        return trimmed
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -364,19 +481,47 @@ struct PendingAssessment: Decodable, Equatable, Identifiable {
         case clinicianLabel = "clinician_label"
         case clinicianDescription = "clinician_description"
         case sensitiveIntro = "sensitive_intro"
+        case requestID = "request_id"
+        case requestedAt = "requested_at"
+        case requestedByDisplay = "requested_by_display"
+        case clinicianNote = "clinician_note"
     }
 }
 
-struct AssessmentDisplayCopy: Equatable {
+struct AssessmentDisplayCopy: Equatable, Sendable {
     let patientTitle: String
     let patientDescription: String
     let clinicianLabel: String
     let clinicianDescription: String
     let sensitiveIntro: String?
 
+    private static let clinicalAcronymTokens: [String] = [
+        "PHQ-9", "PHQ9", "GAD-7", "GAD7", "ASRM", "ISI", "C-SSRS", "CSSRS", "WHODAS", "QIDS-SR", "QIDS"
+    ]
+
+    static func containsClinicalAcronym(_ text: String) -> Bool {
+        let upper = text.uppercased()
+        return clinicalAcronymTokens.contains { token in
+            guard let range = upper.range(of: token) else { return false }
+            let beforeOK = range.lowerBound == upper.startIndex || !upper[upper.index(before: range.lowerBound)].isLetter
+            let afterOK = range.upperBound == upper.endIndex || !upper[range.upperBound].isLetter
+            return beforeOK && afterOK
+        }
+    }
+
+    static func humanPatientTitle(for scale: String, candidate: String? = nil) -> String {
+        if let cleaned = candidate?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !cleaned.isEmpty,
+           !containsClinicalAcronym(cleaned) {
+            return cleaned
+        }
+        return fallback(for: scale).patientTitle
+    }
+
     static func fallback(for scale: String) -> AssessmentDisplayCopy {
-        switch scale {
-        case "PHQ-9":
+        let normalized = scale.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        switch normalized {
+        case "PHQ-9", "PHQ9":
             return AssessmentDisplayCopy(
                 patientTitle: "Mood check-in",
                 patientDescription: "A few questions about mood, energy, sleep, appetite, and thoughts over the past two weeks.",
@@ -384,7 +529,7 @@ struct AssessmentDisplayCopy: Equatable {
                 clinicianDescription: "Patient Health Questionnaire-9",
                 sensitiveIntro: "Some questions may ask about hard thoughts. Answer as honestly as you can so your care team can support you."
             )
-        case "GAD-7":
+        case "GAD-7", "GAD7":
             return AssessmentDisplayCopy(
                 patientTitle: "Anxiety check-in",
                 patientDescription: "Questions about worry, nervousness, and feeling on edge.",
@@ -400,7 +545,7 @@ struct AssessmentDisplayCopy: Equatable {
                 clinicianDescription: "Altman Self-Rating Mania Scale",
                 sensitiveIntro: nil
             )
-        case "C-SSRS":
+        case "C-SSRS", "CSSRS":
             return AssessmentDisplayCopy(
                 patientTitle: "Safety and support check-in",
                 patientDescription: "A few direct questions about whether you feel safe or have thoughts of self-harm.",
@@ -416,7 +561,7 @@ struct AssessmentDisplayCopy: Equatable {
                 clinicianDescription: "Insomnia Severity Index",
                 sensitiveIntro: nil
             )
-        case "WHODAS":
+        case "WHODAS", "WHODAS 2.0":
             return AssessmentDisplayCopy(
                 patientTitle: "Daily life check-in",
                 patientDescription: "Questions about how your health is affecting everyday tasks, relationships, and routines.",
@@ -424,7 +569,7 @@ struct AssessmentDisplayCopy: Equatable {
                 clinicianDescription: "WHO Disability Assessment Schedule 2.0",
                 sensitiveIntro: nil
             )
-        case "QIDS-SR":
+        case "QIDS-SR", "QIDSSR", "QIDS-SR16":
             return AssessmentDisplayCopy(
                 patientTitle: "Mood symptoms check-in",
                 patientDescription: "A more detailed check-in about mood, sleep, appetite, focus, and energy.",
@@ -450,6 +595,8 @@ struct AssessmentSubmissionResult: Decodable, Equatable, Identifiable {
     let score: Int
     let completedAt: String
     let loincCode: String?
+    let scoreVerified: Bool?
+    var requestFulfilled: Bool? = nil
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -457,6 +604,8 @@ struct AssessmentSubmissionResult: Decodable, Equatable, Identifiable {
         case score
         case completedAt = "completed_at"
         case loincCode = "loinc_code"
+        case scoreVerified = "score_verified"
+        case requestFulfilled = "request_fulfilled"
     }
 }
 
@@ -1031,21 +1180,25 @@ actor APIClient {
         }
     }
 
-    private func executeRevisioned<T>(_ operation: () async throws -> T) async throws -> T {
+    private func executeRevisioned<T>(dailyEntry: Bool = false, _ operation: () async throws -> T) async throws -> T {
         do { return try await executeAuthorized(operation) }
         catch {
             if isStatus(error, 409) { throw APIClientError.revisionConflict }
+            if dailyEntry, [400, 404, 410, 413, 422].contains(where: { isStatus(error, $0) }) {
+                throw APIClientError.invalidDailyEntry
+            }
             throw error
         }
     }
 
     func saveDailyEntry(_ draft: DailyEntryDraft) async throws -> DailyEntryWriteResult {
         let request = try draft.makeRequest()
-        let response = try await executeRevisioned {
+        let response = try await executeRevisioned(dailyEntry: true) {
             try await DailyEntriesAPI.apiV1DailyEntriesPost(apiV1DailyEntriesPostRequest: request)
         }
         let saved = try Self.decodeData(from: response, as: DailyEntryWriteResult.self)
-        guard response.success, saved.entryDate == draft.entryDate, UUID(uuidString: saved.id) != nil else {
+        guard response.success, saved.entryDate == draft.entryDate, UUID(uuidString: saved.id) != nil,
+              let revision = saved.revision, revision > 0 else {
             throw APIClientError.unconfirmedDailyEntry
         }
         return saved
@@ -1063,7 +1216,7 @@ actor APIClient {
     func submitDailyEntry(id: String, clientMutationId: UUID, baseRevision: Int?) async throws -> DailyEntrySubmitResult {
         guard let uuid = UUID(uuidString: id) else { throw APIClientError.invalidIdentifier }
         let request = try Self.submitRequest(clientMutationId: clientMutationId, baseRevision: baseRevision)
-        let response = try await executeRevisioned {
+        let response = try await executeRevisioned(dailyEntry: true) {
             try await DailyEntriesAPI.apiV1DailyEntriesIdSubmitPatch(
                 id: uuid, apiV1DailyEntriesIdSubmitPatchRequest: request
             )
@@ -1076,18 +1229,27 @@ actor APIClient {
         return submitted
     }
 
-    func pendingAssessments() async throws -> [PendingAssessment] {
-        let response = try await executeAuthorized {
-            try await AssessmentsAPI.apiV1AssessmentsPendingGet()
-        }
+    private struct PendingAssessmentListResponse: Decodable, Sendable {
+        let items: [PendingAssessment]
 
-        // The API returns `data` as a JSON array, but some builds serialize it as
-        // an index-keyed object ({"0": {...}}). Tolerate both.
-        if let array = try? Self.decodeData(from: response, as: [PendingAssessment].self) {
-            return array
+        init(from decoder: Decoder) throws {
+            if let array = try? [PendingAssessment](from: decoder) {
+                self.items = array
+                return
+            }
+            let keyed = try [String: PendingAssessment](from: decoder)
+            self.items = keyed.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }.map(\.value)
         }
-        let keyed = try Self.decodeData(from: response, as: [String: PendingAssessment].self)
-        return keyed.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }.map(\.value)
+    }
+
+    func pendingAssessments() async throws -> [PendingAssessment] {
+        // Decode directly from the live JSON envelope so additive optional wire fields
+        // (`request_id`, `requested_at`, `requested_by_display`, `clinician_note`) and both array /
+        // index-keyed object shapes survive without generated OpenAPI field stripping.
+        try await liveRequest(
+            path: "/api/v1/assessments/pending",
+            as: PendingAssessmentListResponse.self
+        ).items
     }
 
     func journalEntries() async throws -> [JournalEntryDTO] {
@@ -1109,23 +1271,52 @@ actor APIClient {
         return keyed.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }.map(\.value)
     }
 
-    func submitAssessment(scale: String, score: Int, itemResponses: [String: Int], notes: String?) async throws -> AssessmentSubmissionResult {
+    static func assessmentRequest(
+        scale: String, score: Int, itemResponses: [String: Int], notes: String?, requestID: UUID?
+    ) throws -> ApiV1AssessmentsPostRequest {
         guard let apiScale = ApiV1AssessmentsPostRequest.Scale(rawValue: scale) else {
             throw APIClientError.unsupportedAssessmentScale
         }
-
-        let request = ApiV1AssessmentsPostRequest(
+        return ApiV1AssessmentsPostRequest(
             scale: apiScale,
             score: score,
             itemResponses: itemResponses,
-            notes: notes
+            notes: notes,
+            requestId: requestID
         )
+    }
 
+    func submitAssessment(
+        scale: String, score: Int, itemResponses: [String: Int], notes: String?, requestID: UUID? = nil
+    ) async throws -> AssessmentSubmissionResult {
+        let request = try Self.assessmentRequest(
+            scale: scale, score: score, itemResponses: itemResponses, notes: notes, requestID: requestID
+        )
         let response = try await executeAuthorized {
             try await AssessmentsAPI.apiV1AssessmentsPost(apiV1AssessmentsPostRequest: request)
         }
 
-        return try Self.decodeData(from: response, as: AssessmentSubmissionResult.self)
+        return try Self.assessmentReceipt(response, expectedScale: scale, expectedScore: score)
+    }
+
+    static func assessmentReceipt(
+        _ response: ApiV1AssessmentsPost201Response, expectedScale: String, expectedScore: Int
+    ) throws -> AssessmentSubmissionResult {
+        // The generated client already decoded completed_at to Date. A second
+        // trip through JSONEncoder turns it into a number, losing a valid 201.
+        let result = response.data
+        guard response.success, let id = result.id, let date = result.completedAt,
+              result.scale?.rawValue == expectedScale, result.score == expectedScore else {
+            throw APIClientError.serverMessage(
+                "We couldn’t confirm this save. Check with your care team before sending these answers again."
+            )
+        }
+        return AssessmentSubmissionResult(
+            id: id.uuidString, scale: expectedScale, score: expectedScore,
+            completedAt: date.ISO8601Format(.init(includingFractionalSeconds: true)),
+            loincCode: result.loincCode, scoreVerified: result.scoreVerified,
+            requestFulfilled: result.requestFulfilled
+        )
     }
 
     func consentRecords() async throws -> [ConsentRecord] {

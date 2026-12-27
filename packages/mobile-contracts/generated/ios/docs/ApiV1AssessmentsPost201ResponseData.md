@@ -9,6 +9,7 @@ Name | Type | Description | Notes
 **completedAt** | **Date** |  | [optional] 
 **loincCode** | **String** |  | [optional] 
 **scoreVerified** | **Bool** |  | [optional] 
+**requestFulfilled** | **Bool** |  | [optional]
 **severityBand** | **String** |  | [optional] 
 **flags** | [**ApiV1AssessmentsPost201ResponseDataFlags**](ApiV1AssessmentsPost201ResponseDataFlags.md) |  | [optional] 
 

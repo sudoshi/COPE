@@ -28,12 +28,14 @@ public struct ApiV1AssessmentsPostRequest: Codable, JSONEncodable, Hashable {
     public var score: Int
     public var itemResponses: [String: Int]
     public var notes: String?
+    public var requestId: UUID?
 
-    public init(scale: Scale, score: Int, itemResponses: [String: Int], notes: String? = nil) {
+    public init(scale: Scale, score: Int, itemResponses: [String: Int], notes: String? = nil, requestId: UUID? = nil) {
         self.scale = scale
         self.score = score
         self.itemResponses = itemResponses
         self.notes = notes
+        self.requestId = requestId
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -41,6 +43,7 @@ public struct ApiV1AssessmentsPostRequest: Codable, JSONEncodable, Hashable {
         case score
         case itemResponses = "item_responses"
         case notes
+        case requestId = "request_id"
     }
 
     // Encodable protocol methods
@@ -51,6 +54,7 @@ public struct ApiV1AssessmentsPostRequest: Codable, JSONEncodable, Hashable {
         try container.encode(score, forKey: .score)
         try container.encode(itemResponses, forKey: .itemResponses)
         try container.encodeIfPresent(notes, forKey: .notes)
+        try container.encodeIfPresent(requestId, forKey: .requestId)
     }
 }
 

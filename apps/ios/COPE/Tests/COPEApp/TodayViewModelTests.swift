@@ -287,7 +287,8 @@ private actor MockDailyEntryAPI: DailyEntryAPIProviding {
             journalComplete: currentEntry?.journalComplete
         )
 
-        return DailyEntryWriteResult(id: Self.entryID, entryDate: draft.entryDate)
+        return DailyEntryWriteResult(id: Self.entryID, entryDate: draft.entryDate,
+                                     revision: (draft.baseRevision ?? 0) + 1)
     }
 
     func submitDailyEntry(id: String) async throws -> DailyEntrySubmitResult {

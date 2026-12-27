@@ -63,6 +63,7 @@ import {
 // ---------------------------------------------------------------------------
 
 interface ThreadRow {
+  can_acknowledge?: boolean;
   id: string;
   organisation_id: string;
   patient_id: string;
@@ -123,10 +124,11 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
   // Same admin detection as journal routes: JWT role may say 'clinician' while
   // the clinician row carries role 'admin' (org-wide access).
   async function isAdminUser(user: JwtPayload): Promise<boolean> {
-    if (user.role === 'admin') return true;
-    if (user.role !== 'clinician') return false;
+    if (user.role !== 'clinician' && user.role !== 'admin') return false;
     const [clinician] = await sql<{ role: string }[]>`
-      SELECT role FROM clinicians WHERE id = ${user.sub}::UUID LIMIT 1
+      SELECT role FROM clinicians WHERE id = ${user.sub}::UUID
+        AND organisation_id = ${user.org_id}::UUID AND is_active
+      LIMIT 1
     `;
     return clinician?.role === 'admin';
   }
@@ -139,6 +141,12 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
                response_expectation_hours, last_message_at, created_at, updated_at
         FROM message_threads
         WHERE id = ${threadId}::UUID AND patient_id = ${user.sub}::UUID
+          AND organisation_id = ${user.org_id}::UUID
+          AND EXISTS (
+            SELECT 1 FROM patients p
+            WHERE p.id = message_threads.patient_id AND p.organisation_id = message_threads.organisation_id
+              AND p.is_active
+          )
         LIMIT 1
       `;
       return thread ?? null;
@@ -147,9 +155,15 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
     if (await isAdminUser(user)) {
       const [thread] = await sql<ThreadRow[]>`
         SELECT id, organisation_id, patient_id, subject, status, created_by_type, created_by_id,
-               response_expectation_hours, last_message_at, created_at, updated_at
+               response_expectation_hours, last_message_at, created_at, updated_at,
+               witness_care_team_member(patient_id, organisation_id, ${user.sub}::UUID) AS can_acknowledge
         FROM message_threads
         WHERE id = ${threadId}::UUID AND organisation_id = ${user.org_id}::UUID
+          AND EXISTS (
+            SELECT 1 FROM patients p
+            WHERE p.id = message_threads.patient_id AND p.organisation_id = message_threads.organisation_id
+              AND p.is_active
+          )
         LIMIT 1
       `;
       return thread ?? null;
@@ -158,13 +172,10 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
     const [thread] = await sql<ThreadRow[]>`
       SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
              t.created_by_id, t.response_expectation_hours, t.last_message_at, t.created_at,
-             t.updated_at
+             t.updated_at, TRUE AS can_acknowledge
       FROM message_threads t
-      JOIN care_team_members ctm
-        ON ctm.patient_id = t.patient_id
-       AND ctm.clinician_id = ${user.sub}::UUID
-       AND ctm.unassigned_at IS NULL
       WHERE t.id = ${threadId}::UUID AND t.organisation_id = ${user.org_id}::UUID
+        AND witness_care_team_member(t.patient_id, t.organisation_id, ${user.sub}::UUID)
       LIMIT 1
     `;
     return thread ?? null;
@@ -191,21 +202,17 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       // clinician) share ONE query shape. Factories (not shared instances)
       // keep each interpolation independent.
 
-      /** Care-team join — only non-admin clinicians are membership-scoped. */
-      const scopeJoin = () =>
-        user.role !== 'patient' && !admin
-          ? sql`
-            JOIN care_team_members ctm
-              ON ctm.patient_id = t.patient_id
-             AND ctm.clinician_id = ${user.sub}::UUID
-             AND ctm.unassigned_at IS NULL`
-          : sql``;
+      // A clinician may have several roles for the same patient. Membership
+      // is a predicate, so it cannot duplicate threads or inflate pagination.
+      const scopeJoin = () => sql`JOIN patients p
+        ON p.id = t.patient_id AND p.organisation_id = t.organisation_id AND p.is_active`;
 
       /** Per-role WHERE: patients see own threads; clinicians org threads. */
       const scopeWhere = () =>
         user.role === 'patient'
-          ? sql`t.patient_id = ${user.sub}::UUID`
+          ? sql`t.patient_id = ${user.sub}::UUID AND t.organisation_id = ${user.org_id}::UUID`
           : sql`t.organisation_id = ${user.org_id}::UUID
+              AND (${admin}::BOOLEAN OR witness_care_team_member(t.patient_id, t.organisation_id, ${user.sub}::UUID))
               AND (${patientFilter}::UUID IS NULL OR t.patient_id = ${patientFilter}::UUID)`;
 
       /**
@@ -217,14 +224,15 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
        */
       const unreadPredicate = () => sql`
         NOT (m.sender_type = ${readerType} AND m.sender_id = ${user.sub}::UUID)
-        AND m.created_at > COALESCE((
-          SELECT m2.created_at
+        AND NOT EXISTS (
+          SELECT 1
           FROM message_read_receipts r
-          JOIN messages m2 ON m2.id = r.last_read_message_id
+          JOIN messages m2 ON m2.id = r.last_read_message_id AND m2.thread_id = r.thread_id
           WHERE r.thread_id = t.id
             AND r.reader_type = ${readerType}
             AND r.reader_id = ${user.sub}::UUID
-        ), 'epoch'::TIMESTAMPTZ)`;
+            AND (m.created_at, m.id) <= (m2.created_at, m2.id)
+        )`;
 
       const threads = await sql<ThreadListRow[]>`
         SELECT t.id, t.organisation_id, t.patient_id, t.subject, t.status, t.created_by_type,
@@ -234,7 +242,6 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
                (SELECT COUNT(*)::INT FROM messages m WHERE m.thread_id = t.id) AS message_count,
                u.unread_count
         FROM message_threads t
-        JOIN patients p ON p.id = t.patient_id
         ${scopeJoin()}
         CROSS JOIN LATERAL (
           SELECT COUNT(*)::INT AS unread_count
@@ -340,7 +347,8 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
 
       // Patient must exist in the caller's organisation
       const [patient] = await sql<{ id: string; organisation_id: string }[]>`
-        SELECT id, organisation_id FROM patients WHERE id = ${patientId}::UUID LIMIT 1
+        SELECT id, organisation_id FROM patients WHERE id = ${patientId}::UUID
+          AND organisation_id = ${user.org_id}::UUID AND is_active LIMIT 1
       `;
       if (!patient || patient.organisation_id !== user.org_id) {
         return reply.status(404).send({
@@ -352,11 +360,8 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
       // Non-admin clinicians must be on the patient's care team (OQ-009)
       if (user.role !== 'patient' && !(await isAdminUser(user))) {
         const [membership] = await sql<{ id: string }[]>`
-          SELECT id FROM care_team_members
-          WHERE patient_id = ${patientId}::UUID
-            AND clinician_id = ${user.sub}::UUID
-            AND unassigned_at IS NULL
-          LIMIT 1
+          SELECT ${patientId}::UUID AS id WHERE
+            witness_care_team_member(${patientId}::UUID, ${user.org_id}::UUID, ${user.sub}::UUID)
         `;
         if (!membership) {
           return reply.status(403).send({
@@ -599,6 +604,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         success: true,
         data: {
           thread: presentThread(thread),
+          can_acknowledge: user.role !== 'patient' && thread.can_acknowledge === true && thread.status === 'active',
           messages,
           read_receipts: receipts,
           total,
@@ -764,8 +770,16 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
           ${input.last_read_message_id}::UUID, NOW()
         )
         ON CONFLICT (thread_id, reader_type, reader_id) DO UPDATE
-          SET last_read_message_id = EXCLUDED.last_read_message_id,
-              read_at = NOW()
+          SET (last_read_message_id, read_at) = (
+            SELECT candidate.id,
+                   CASE WHEN candidate.id = message_read_receipts.last_read_message_id
+                     THEN message_read_receipts.read_at ELSE clock_timestamp() END
+            FROM messages candidate
+            WHERE candidate.thread_id = EXCLUDED.thread_id
+              AND candidate.id IN (message_read_receipts.last_read_message_id, EXCLUDED.last_read_message_id)
+            ORDER BY candidate.created_at DESC, candidate.id DESC
+            LIMIT 1
+          )
         RETURNING thread_id, reader_type, reader_id, last_read_message_id, read_at
       `;
 
@@ -789,7 +803,7 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         .parse(request.params);
       const user = request.user;
 
-      if (user.role === 'patient') {
+      if (user.role !== 'clinician' && user.role !== 'admin') {
         return reply.status(403).send({
           success: false,
           error: { code: 'FORBIDDEN', message: 'Only the care team can acknowledge messages' },
@@ -804,12 +818,23 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         });
       }
 
+      // A receipt is a clinician action on a specific incoming patient message.
+      // Recheck membership and thread state in the write, even for org admins.
       const [updated] = await sql<MessageRow[]>`
         UPDATE messages
         SET acknowledged_at = COALESCE(acknowledged_at, NOW()),
             acknowledged_by = COALESCE(acknowledged_by, ${user.sub}::UUID)
         WHERE id = ${messageId}::UUID
           AND thread_id = ${threadId}::UUID
+          AND sender_type = 'patient'
+          AND message_type IN ('text', 'checkin_response')
+          AND EXISTS (
+            SELECT 1 FROM message_threads AS t
+            WHERE t.id = messages.thread_id AND t.status = 'active'
+              AND t.organisation_id = ${user.org_id}::UUID
+              AND t.patient_id = messages.sender_id
+              AND witness_care_team_member(t.patient_id, t.organisation_id, ${user.sub}::UUID)
+          )
         RETURNING ${selectMessageColumns()}
       `;
 
@@ -858,12 +883,11 @@ export default async function messageRoutes(fastify: FastifyInstance): Promise<v
         UPDATE message_threads SET status = ${input.status}, updated_at = NOW()
         WHERE id = ${threadId}::UUID
           AND organisation_id = ${user.org_id}::UUID
-          AND (${admin}::BOOLEAN OR EXISTS (
-            SELECT 1 FROM care_team_members ctm
-            WHERE ctm.patient_id = message_threads.patient_id
-              AND ctm.clinician_id = ${user.sub}::UUID
-              AND ctm.unassigned_at IS NULL
-          ))
+          AND (${admin}::BOOLEAN OR witness_care_team_member(patient_id, organisation_id, ${user.sub}::UUID))
+          AND EXISTS (
+            SELECT 1 FROM patients p WHERE p.id = message_threads.patient_id
+              AND p.organisation_id = message_threads.organisation_id AND p.is_active
+          )
         RETURNING id, organisation_id, patient_id, subject, status, created_by_type,
                   created_by_id, response_expectation_hours, last_message_at, created_at,
                   updated_at

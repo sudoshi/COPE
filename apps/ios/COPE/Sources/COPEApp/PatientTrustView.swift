@@ -264,6 +264,7 @@ private struct PatientDeletionView: View {
             else { status = try await api.deletionStatus() }
             if let status, status.accepted {
                 await session.signOut()
+                guard !session.signOutFailed else { return }
                 session.deletionReceipt = status.retentionNotice ?? "Your request was received. You have been signed out."
             }
         } catch {

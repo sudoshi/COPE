@@ -14,6 +14,7 @@ final class DevicePrivacy: ObservableObject {
     private let defaults: UserDefaults
     private let now: () -> ContinuousClock.Instant
     private let clearCredentials: () throws -> Void
+    private let clearDeviceReminders: @MainActor () async -> Void
     private var lastActivity: ContinuousClock.Instant
     private var timer: Task<Void, Never>?
     private var retirement: Task<Void, Never>?
@@ -22,11 +23,13 @@ final class DevicePrivacy: ObservableObject {
     init(vault: any BiometricUnlocking = BiometricVault(),
          defaults: UserDefaults = .standard,
          now: @escaping () -> ContinuousClock.Instant = { .now },
+         clearDeviceReminders: @escaping @MainActor () async -> Void = { await RhythmReminders.clear() },
          clearCredentials: @escaping () throws -> Void = { try KeychainTokenStore().deleteTokens() }) {
         self.vault = vault
         self.defaults = defaults
         self.now = now
         self.clearCredentials = clearCredentials
+        self.clearDeviceReminders = clearDeviceReminders
         lastActivity = now()
         let stored = defaults.integer(forKey: Self.intervalKey)
         minutes = (2...5).contains(stored) ? stored : 2
@@ -139,6 +142,10 @@ final class DevicePrivacy: ObservableObject {
         await retirement?.value
         do {
             try clearCredentials()
+            // Keep account-specific drafts and preferences. A subsequent
+            // sign-in must not inherit deliveries scheduled by the last user.
+            await clearDeviceReminders()
+            QuickLogRouter.shared.clear()
             try vault.disable()
             enabled = false
             open()

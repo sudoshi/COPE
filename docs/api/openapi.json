@@ -9607,6 +9607,10 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 2000
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -9670,6 +9674,9 @@
                           ]
                         },
                         "score_verified": {
+                          "type": "boolean"
+                        },
+                        "request_fulfilled": {
                           "type": "boolean"
                         },
                         "severity_band": {
@@ -9852,6 +9859,10 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 2000
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -9934,6 +9945,9 @@
                           ]
                         },
                         "score_verified": {
+                          "type": "boolean"
+                        },
+                        "request_fulfilled": {
                           "type": "boolean"
                         },
                         "severity_band": {
@@ -10151,6 +10165,48 @@
                             "type": "string"
                           },
                           "sensitive_intro": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "request_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "requested_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "requested_by_display": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "clinician_note": {
                             "anyOf": [
                               {
                                 "type": "string"
@@ -11144,6 +11200,70 @@
     },
     "/api/v1/search/": {
       "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/pre-visit/patient/{patientId}/acknowledge": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "patientId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/pre-visit/current/takeaway": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/pre-visit/patient/{patientId}/takeaway": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "patientId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "patientId",
+            "required": true
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response"

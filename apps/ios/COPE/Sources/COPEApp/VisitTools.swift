@@ -60,7 +60,7 @@ struct VisitTools: View {
     @Environment(\.scenePhase) private var phase
 
     private enum Tool: String, Identifiable, CaseIterable {
-        case visit, assessments, meds, journal
+        case journal, meds, assessments, visit
         var id: String { rawValue }
         var label: String {
             switch self {
@@ -81,24 +81,33 @@ struct VisitTools: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
+            NoteForLater(account: account)
             TimelineView(.periodic(from: .now, by: 60)) { tick in
                 if let day = week?.day(at: tick.date, zone: TimeZone(identifier: timezone) ?? .current),
                    day != 1 || allowQuick {
                     tip(day)
                 }
             }
+            Text("Your tools")
+                .font(CopeFont.sectionTitle)
+                .foregroundStyle(CopeColor.text)
+                .accessibilityAddTraits(.isHeader)
             CopeCard {
                 VStack(spacing: 0) {
                     ForEach(Tool.allCases) { tool in
-                        if tool != .visit { Divider() }
+                        if tool != .journal { Divider() }
                         Button {
                             destination = tool
                         } label: {
                             HStack {
-                                Label(tool.label, systemImage: tool.icon)
+                                Image(systemName: tool.icon)
+                                    .foregroundStyle(CopeColor.primaryDark)
+                                    .frame(width: 30)
+                                    .accessibilityHidden(true)
+                                Text(tool.label).font(CopeFont.bodyStrong).multilineTextAlignment(.leading)
                                 Spacer()
-                                Image(systemName: "chevron.right").accessibilityHidden(true)
+                                Image(systemName: "chevron.forward").font(.footnote.bold()).accessibilityHidden(true)
                             }
                             .frame(minHeight: 50).contentShape(Rectangle())
                         }
@@ -147,9 +156,11 @@ struct VisitTools: View {
                 Text(tips[day - 1]).foregroundStyle(DesignSystem.CopeColor.ink)
                 if day == 1 {
                     Button("Start Quick check-in") { dismiss(day); quick() }
+                        .frame(minHeight: 44)
                         .accessibilityIdentifier("week.quick")
                 }
                 Button("Dismiss tip") { dismiss(day) }
+                    .frame(minHeight: 44)
                     .accessibilityIdentifier("week.dismiss")
             }
         }

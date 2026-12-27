@@ -29,16 +29,18 @@ public struct ApiV1AssessmentsPost201ResponseData: Codable, JSONEncodable, Hasha
     public var completedAt: Date?
     public var loincCode: String?
     public var scoreVerified: Bool?
+    public var requestFulfilled: Bool?
     public var severityBand: String?
     public var flags: ApiV1AssessmentsPost201ResponseDataFlags?
 
-    public init(id: UUID? = nil, scale: Scale? = nil, score: Int? = nil, completedAt: Date? = nil, loincCode: String? = nil, scoreVerified: Bool? = nil, severityBand: String? = nil, flags: ApiV1AssessmentsPost201ResponseDataFlags? = nil) {
+    public init(id: UUID? = nil, scale: Scale? = nil, score: Int? = nil, completedAt: Date? = nil, loincCode: String? = nil, scoreVerified: Bool? = nil, requestFulfilled: Bool? = nil, severityBand: String? = nil, flags: ApiV1AssessmentsPost201ResponseDataFlags? = nil) {
         self.id = id
         self.scale = scale
         self.score = score
         self.completedAt = completedAt
         self.loincCode = loincCode
         self.scoreVerified = scoreVerified
+        self.requestFulfilled = requestFulfilled
         self.severityBand = severityBand
         self.flags = flags
     }
@@ -50,6 +52,7 @@ public struct ApiV1AssessmentsPost201ResponseData: Codable, JSONEncodable, Hasha
         case completedAt = "completed_at"
         case loincCode = "loinc_code"
         case scoreVerified = "score_verified"
+        case requestFulfilled = "request_fulfilled"
         case severityBand = "severity_band"
         case flags
     }
@@ -79,6 +82,7 @@ public struct ApiV1AssessmentsPost201ResponseData: Codable, JSONEncodable, Hasha
         try container.encodeIfPresent(completedAt, forKey: .completedAt)
         try container.encodeIfPresent(loincCode, forKey: .loincCode)
         try container.encodeIfPresent(scoreVerified, forKey: .scoreVerified)
+        try container.encodeIfPresent(requestFulfilled, forKey: .requestFulfilled)
         try container.encodeIfPresent(severityBand, forKey: .severityBand)
         try container.encodeIfPresent(flags, forKey: .flags)
         var additionalPropertiesContainer = encoder.container(keyedBy: String.self)
@@ -96,6 +100,7 @@ public struct ApiV1AssessmentsPost201ResponseData: Codable, JSONEncodable, Hasha
         completedAt = try container.decodeIfPresent(Date.self, forKey: .completedAt)
         loincCode = try container.decodeIfPresent(String.self, forKey: .loincCode)
         scoreVerified = try container.decodeIfPresent(Bool.self, forKey: .scoreVerified)
+        requestFulfilled = try container.decodeIfPresent(Bool.self, forKey: .requestFulfilled)
         severityBand = try container.decodeIfPresent(String.self, forKey: .severityBand)
         flags = try container.decodeIfPresent(ApiV1AssessmentsPost201ResponseDataFlags.self, forKey: .flags)
         var nonAdditionalPropertyKeys = Set<String>()
@@ -105,6 +110,7 @@ public struct ApiV1AssessmentsPost201ResponseData: Codable, JSONEncodable, Hasha
         nonAdditionalPropertyKeys.insert("completed_at")
         nonAdditionalPropertyKeys.insert("loinc_code")
         nonAdditionalPropertyKeys.insert("score_verified")
+        nonAdditionalPropertyKeys.insert("request_fulfilled")
         nonAdditionalPropertyKeys.insert("severity_band")
         nonAdditionalPropertyKeys.insert("flags")
         let additionalPropertiesContainer = try decoder.container(keyedBy: String.self)

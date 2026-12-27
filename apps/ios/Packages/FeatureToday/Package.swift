@@ -22,9 +22,10 @@ let package = Package(
                 // UIKit-backed, so the macOS verification build goes without it.
                 .product(name: "SwiftPieces", package: "SwiftPieces", condition: .when(platforms: [.iOS]))
             ],
+            exclude: ["Resources/Backgrounds"],
             resources: [
-                // Soothing full-screen welcome backgrounds (CC0/Unsplash via Lorem Picsum).
-                .copy("Resources/Backgrounds")
+                // Local artwork remains available without a network connection.
+                .copy("Resources/Lake")
             ]
         ),
         .testTarget(name: "FeatureTodayTests", dependencies: ["FeatureToday"])

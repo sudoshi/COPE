@@ -1,10 +1,13 @@
 import SwiftUI
 import struct DesignSystem.DictationControl
 import SwiftPieces
+import DesignSystem
+import FeatureToday
 
 struct OnboardingIntakeView: View {
     var checkInOnly = false
     @State private var preferences = false
+    @State private var support = false
     @EnvironmentObject private var session: SessionViewModel
     @State private var isDictating = false
     @State private var primaryConcern = ""
@@ -59,7 +62,13 @@ struct OnboardingIntakeView: View {
             .task {
                 if !checkInOnly { await loadCataloguesIfNeeded() }
             }
+            .fullScreenCover(isPresented: $support) { SafetyPlanView() }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { support = true } label: {
+                        Label("Crisis support", systemImage: "lifepreserver").labelStyle(.titleAndIcon)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) {
                         Task {
@@ -76,26 +85,26 @@ struct OnboardingIntakeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Intake")
-                .font(.system(size: 34, weight: .bold))
+            Text(checkInOnly ? "Where would you like to start?" : "Intake")
+                .font(CopeFont.display)
                 .foregroundStyle(CopeColor.text)
 
             if checkInOnly {
-                Text("Your check-ins will summarize mood and sleep for your next visit. Use a fictional goal. Nobody monitors this beta.")
+                Text("A few words are enough. Try a fictional goal like “notice how I sleep.” No one monitors this beta.")
                     .foregroundStyle(CopeColor.text)
             }
             Text(session.profile?.displayName ?? "Patient profile")
-                .font(.system(size: 15))
+                .font(CopeFont.body)
                 .foregroundStyle(CopeColor.textMuted)
         }
     }
 
     private var primaryConcernSection: some View {
-        OnboardingSection(title: "Primary Concern", systemImage: "stethoscope") {
+        OnboardingSection(title: checkInOnly ? "Your goal" : "Primary Concern", systemImage: "leaf") {
             ZStack(alignment: .topLeading) {
                 if primaryConcern.isEmpty {
                     Text("What would you like to track?")
-                        .font(.system(size: 15))
+                        .font(CopeFont.body)
                         .foregroundStyle(CopeColor.textMuted)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 8)
@@ -104,16 +113,16 @@ struct OnboardingIntakeView: View {
                 TextEditor(text: $primaryConcern)
                     .disabled(isDictating)
                     .accessibilityIdentifier("intake.concern")
-                    .font(.system(size: 15))
+                    .font(CopeFont.body)
                     .foregroundStyle(CopeColor.text)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 132)
             }
             .padding(10)
             .background(CopeColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: 16)
                     .stroke(CopeColor.border, lineWidth: 1)
             )
             DictationControl(text: $primaryConcern, isActive: $isDictating, field: "primary concern")
@@ -173,9 +182,9 @@ struct OnboardingIntakeView: View {
                         }
                         .padding(14)
                         .background(CopeColor.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8)
+                            RoundedRectangle(cornerRadius: 16)
                                 .stroke(CopeColor.border, lineWidth: 1)
                         )
                     }
@@ -210,7 +219,7 @@ struct OnboardingIntakeView: View {
                 if let catalogueError {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(catalogueError)
-                            .font(.system(size: 14))
+                            .font(CopeFont.callout)
                             .foregroundStyle(CopeColor.danger)
                             .fixedSize(horizontal: false, vertical: true)
 
@@ -279,7 +288,7 @@ struct OnboardingIntakeView: View {
     private var messageSection: some View {
         if let errorMessage = session.errorMessage {
             Text(errorMessage)
-                .font(.system(size: 14))
+                .font(CopeFont.callout)
                 .foregroundStyle(CopeColor.danger)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -370,9 +379,9 @@ private struct OnboardingSection<Content: View>: View {
         }
         .padding(16)
         .background(CopeColor.surfaceElevated)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: 16)
                 .stroke(CopeColor.border, lineWidth: 1)
         )
     }
@@ -409,12 +418,12 @@ private struct CataloguePicker: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(CopeColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
             }
 
             if options.isEmpty {
                 Text(emptyText)
-                    .font(.system(size: 13))
+                    .font(CopeFont.callout)
                     .foregroundStyle(CopeColor.textMuted)
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
@@ -452,7 +461,7 @@ private struct CatalogueOptionButton: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(CopeFont.bodyStrong)
                         .foregroundStyle(isSelected ? CopeColor.primary : CopeColor.textMuted)
 
                     Text(item.name)
@@ -473,9 +482,9 @@ private struct CatalogueOptionButton: View {
             .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
             .padding(10)
             .background(isSelected ? CopeColor.surfaceElevated : CopeColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: 16)
                     .stroke(isSelected ? CopeColor.primary : CopeColor.border, lineWidth: 1)
             )
         }
@@ -504,9 +513,9 @@ private struct ReminderToggleRow: View {
         .tint(CopeColor.primary)
         .padding(14)
         .background(CopeColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: 16)
                 .stroke(CopeColor.border, lineWidth: 1)
         )
     }
@@ -528,9 +537,9 @@ private struct IntakeTextField: View {
             .padding(14)
             .background(CopeColor.surface)
             .foregroundStyle(CopeColor.text)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: 16)
                     .stroke(CopeColor.border, lineWidth: 1)
             )
     }

@@ -59,7 +59,7 @@ public enum CheckInMode: String, Codable, Sendable {
 
 /// Nil means unanswered. In particular, a Heavy Day is a real entry without
 /// implying a mood, a sleep duration, or a negative safety response.
-public struct CheckInResult: Sendable, Equatable {
+public struct CheckInResult: Sendable, Equatable, Codable {
     public var mood: Int?
     public var feelings: [String]
     public var sleepHours: Double?

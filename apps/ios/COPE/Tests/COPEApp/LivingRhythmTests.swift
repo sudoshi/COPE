@@ -35,6 +35,38 @@ final class LivingRhythmTests: XCTestCase {
         XCTAssertTrue(snap.protectSleep)    // median 450 - 300 = 150 >= 120 min drop
     }
 
+    func testReturnGapUsesPatientMidnightForInstantsOnly() throws {
+        let now = makeDate(2026, 12, 26, 14)
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let report = PatientInsights(period_days: 14, summary: .init(check_in_days: 0), mood_trend: [],
+                                     correlations: nil, ai_reflection_allowed: false)
+        func returning(_ last: String) -> Bool? {
+            RhythmSnapshot(report: report, now: now, zone: zone, bipolar: false, lastCheckin: last)?.returning
+        }
+        XCTAssertEqual(returning("2026-12-23T02:00:00.000Z"), true)
+        XCTAssertEqual(returning("2026-12-23T04:59:59Z"), true)
+        XCTAssertEqual(returning("2026-12-23T05:00:00Z"), false)
+        XCTAssertEqual(returning("2026-12-23"), false)
+        XCTAssertEqual(returning("2026-12-22"), true)
+        XCTAssertEqual(returning("2026-12-22invalid"), false)
+    }
+
+    func testSleepSuggestionRequiresRecordedSleepOrOptedInEnergy() throws {
+        let now = makeDate(2026, 12, 26)
+        func suggest(_ sleep: Int?, bipolar: Bool = false) -> Bool? {
+            let report = PatientInsights(period_days: 14, summary: .init(check_in_days: 2), mood_trend: [
+                .init(entry_date: "2026-12-24", mood: 4, sleep_minutes: 420, mania_score: nil, anxiety_score: nil, anhedonia_score: nil),
+                .init(entry_date: "2026-12-26", mood: 5, sleep_minutes: sleep, mania_score: 7, anxiety_score: nil, anhedonia_score: nil)
+            ], correlations: nil, ai_reflection_allowed: false)
+            return RhythmSnapshot(report: report, now: now, zone: utc, bipolar: bipolar, lastCheckin: nil)?.protectSleep
+        }
+        XCTAssertEqual(suggest(nil), false)
+        XCTAssertEqual(suggest(-1), false)
+        XCTAssertEqual(suggest(301), false)
+        XCTAssertEqual(suggest(300), true)
+        XCTAssertEqual(suggest(nil, bipolar: true), true)
+    }
+
     func testScheduleAutoTapersAfterFiveIgnoredNudgesAndRespectsPauseAndQuietHours() {
         let start = makeDate(2026, 12, 20, 8)
         var schedule = RhythmSchedule()

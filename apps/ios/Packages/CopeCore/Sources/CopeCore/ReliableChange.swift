@@ -75,7 +75,7 @@ public enum ReliableChange {
             return ReliableChangeAssessment(
                 status: .stable,
                 delta: delta,
-                summary: "Recorded and ready to share with your care team."
+                summary: "Your answers are available to your care team."
             )
         }
     }
@@ -127,7 +127,7 @@ public enum ReliableChange {
             return ReliableChangeAssessment(
                 status: .stable,
                 delta: nil,
-                summary: "Recorded and ready to share with your care team."
+                summary: "Your answers are available to your care team."
             )
         }
         return ReliableChangeAssessment(

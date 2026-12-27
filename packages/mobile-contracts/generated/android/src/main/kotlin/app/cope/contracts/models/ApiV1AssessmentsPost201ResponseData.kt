@@ -37,6 +37,7 @@ import com.squareup.moshi.JsonClass
  * @param completedAt 
  * @param loincCode 
  * @param scoreVerified 
+ * @param requestFulfilled
  * @param severityBand 
  * @param flags 
  */
@@ -61,6 +62,9 @@ data class ApiV1AssessmentsPost201ResponseData (
 
     @Json(name = "score_verified")
     val scoreVerified: kotlin.Boolean? = null,
+
+    @Json(name = "request_fulfilled")
+    val requestFulfilled: kotlin.Boolean? = null,
 
     @Json(name = "severity_band")
     val severityBand: kotlin.String? = null,

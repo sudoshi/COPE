@@ -499,6 +499,10 @@ const pendingAssessmentItem = {
     sensitive_intro: {
       anyOf: [{ type: 'string' }, { type: 'null' }],
     },
+    request_id: { anyOf: [uuid, { type: 'null' }] },
+    requested_at: { anyOf: [isoDateTime, { type: 'null' }] },
+    requested_by_display: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    clinician_note: { anyOf: [{ type: 'string' }, { type: 'null' }] },
   },
 } as const;
 
@@ -1070,6 +1074,8 @@ const submitAssessmentSuccessResponse = {
         loinc_code: { type: ['string', 'null'] },
         /** True when the server recomputed the score from item_responses. */
         score_verified: { type: 'boolean' },
+        /** True only when this submission fulfilled the exact pending request shown. */
+        request_fulfilled: { type: 'boolean' },
         /** Server-computed severity band; null when unverified. */
         severity_band: { type: ['string', 'null'] },
         /** Server-computed clinical flags; null when unverified. */
@@ -1102,6 +1108,7 @@ export const submitAssessmentRouteSchema = {
         additionalProperties: { type: 'integer', minimum: 0, maximum: 9 },
       },
       notes: { type: 'string', maxLength: 2000 },
+      request_id: uuid,
     },
   },
   response: {
@@ -1135,6 +1142,7 @@ export const submitAssessmentByScaleRouteSchema = {
         additionalProperties: { type: 'integer', minimum: 0, maximum: 9 },
       },
       notes: { type: 'string', maxLength: 2000 },
+      request_id: uuid,
     },
   },
   response: {

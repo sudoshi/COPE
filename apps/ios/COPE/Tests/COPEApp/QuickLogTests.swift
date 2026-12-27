@@ -4,6 +4,22 @@ import XCTest
 @testable import COPE
 
 final class QuickLogTests: XCTestCase {
+    func testBundledFontsHaveTheirOriginalNotices() throws {
+        for name in ["Figtree", "Fraunces"] {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: "OFL-" + name, withExtension: "txt"))
+            let notice = try String(contentsOf: url, encoding: .utf8)
+            XCTAssertTrue(notice.contains("The \(name) Project Authors"))
+            XCTAssertTrue(notice.contains("SIL Open Font License, Version 1.1"))
+        }
+    }
+
+    func testShortcutsHaveADevelopmentLanguageAndNoInternalDocsInTheApp() {
+        // With no development region Xcode can finish an archive while
+        // silently omitting the default-language shortcut training data.
+        XCTAssertEqual(Bundle.main.infoDictionary?["CFBundleDevelopmentRegion"] as? String, "en")
+        XCTAssertNil(Bundle.main.url(forResource: "DEPRECATED", withExtension: "md"))
+    }
+
     @MainActor
     func testIntentOpensAnAuthenticatedOneShotRequestOnly() async throws {
         let router = QuickLogRouter.shared

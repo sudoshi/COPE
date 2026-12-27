@@ -23,6 +23,13 @@ struct PrivacyRoot: View {
     @Environment(\.scenePhase) private var phase
     @State private var unlockTask: Task<Void, Never>?
     @State private var attemptedFixtureLogin = false
+    private enum SleepDestination: String, Identifiable {
+        case sounds, guide
+        var id: String { rawValue }
+    }
+    @State private var sleepDestination: SleepDestination?
+    @State private var galleryPresented = false
+    @State private var gallery = LandscapeLibrary()
 
     var body: some View {
         ZStack {
@@ -37,6 +44,17 @@ struct PrivacyRoot: View {
                     unlockTask = Task { await privacy.unlock() }
                 })
             }
+        }
+        .environment(\.openSleepRoom, { sleepDestination = .sounds })
+        .environment(\.openSleepGuide, { sleepDestination = .guide })
+        .environment(\.currentLandscape, gallery.selection)
+        .environment(\.openLandscapeGallery, { galleryPresented = true })
+        .sheet(isPresented: $galleryPresented) { LandscapeGallery(library: gallery) }
+        .task(id: phase) {
+            if phase == .active { await gallery.onReturn() }
+        }
+        .fullScreenCover(item: $sleepDestination) { destination in
+            SleepRoom(startWithGuide: destination == .guide)
         }
         .background(PrivacyShield(onActivity: privacy.activity, onResume: privacy.checkDeadline)
             .allowsHitTesting(false))

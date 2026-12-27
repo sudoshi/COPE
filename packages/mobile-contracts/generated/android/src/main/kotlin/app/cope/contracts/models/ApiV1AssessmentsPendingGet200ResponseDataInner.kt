@@ -38,6 +38,10 @@ import com.squareup.moshi.JsonClass
  * @param clinicianLabel 
  * @param clinicianDescription 
  * @param sensitiveIntro 
+ * @param requestId
+ * @param requestedAt
+ * @param requestedByDisplay
+ * @param clinicianNote
  */
 
 
@@ -65,7 +69,19 @@ data class ApiV1AssessmentsPendingGet200ResponseDataInner (
     val clinicianDescription: kotlin.String?,
 
     @Json(name = "sensitive_intro")
-    val sensitiveIntro: kotlin.String?
+    val sensitiveIntro: kotlin.String?,
+
+    @Json(name = "request_id")
+    val requestId: java.util.UUID? = null,
+
+    @Json(name = "requested_at")
+    val requestedAt: java.time.OffsetDateTime? = null,
+
+    @Json(name = "requested_by_display")
+    val requestedByDisplay: kotlin.String? = null,
+
+    @Json(name = "clinician_note")
+    val clinicianNote: kotlin.String? = null
 
 ) : kotlin.collections.HashMap<String, kotlin.Any>() {
 

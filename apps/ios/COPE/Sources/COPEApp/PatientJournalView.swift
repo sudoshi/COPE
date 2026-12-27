@@ -1,6 +1,7 @@
 import SwiftUI
 import SQLite3
-import struct DesignSystem.DictationControl
+import DesignSystem
+import FeatureToday
 
 struct PatientJournalRow: Codable, Identifiable, Equatable {
     let id: UUID
@@ -276,44 +277,96 @@ private final class JournalModel: ObservableObject {
 }
 
 struct PatientJournalView: View {
+    private typealias Palette = DesignSystem.CopeColor
+    private enum Field { case entry, search }
+
     @StateObject private var model: JournalModel
     @State private var listening = false
     @State private var query = ""
     @State private var confirmShare = false
     @State private var confirmEdit = false
     @State private var discard = false
+    @FocusState private var field: Field?
+    @ScaledMetric(relativeTo: .body) private var writingHeight: CGFloat = 144
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(api: APIClient, account: UUID, timezone: String) {
         _model = StateObject(wrappedValue: JournalModel(api: api, account: account, timezone: timezone))
     }
 
     private var shared: Bool { model.entry?.shared_with_clinician == true }
-    private var prompts: [String] {
-        ["What felt a little easier?", "What took energy today?", "What would you like to remember?", "What helped you feel supported?"]
-    }
     private var disabled: Bool { listening || model.busy }
+    private var text: Binding<String> { Binding(get: { model.text }, set: { model.edit($0) }) }
+    private var tooLong: Bool { model.text.utf16.count > 10_000 }
+    private var olderDraft: Bool { model.entry == nil && model.day != model.today }
+    private var prompt: String {
+        let prompts = [
+            "What felt good, or took a little extra effort?",
+            "What would you like to remember about this day?",
+            "What helped, even a little?",
+            "What felt easy or hard today?"
+        ]
+        return prompts[(Int(model.day.suffix(2)) ?? 0) % prompts.count]
+    }
 
     var body: some View {
-        Form {
-            if model.ready && (!model.busy || model.online) { editor }
-            if model.busy { ProgressView("Checking journal") }
-            if model.storageError { Text("Couldn’t save on this device. Keep the journal open and try again.") }
-            if !model.notice.isEmpty { Text(model.notice) }
-            if model.ready { history }
-            if !model.ready || !model.online {
-                Button("Retry") {
-                    Task {
-                        if model.ready { await model.open(model.day) }
-                        else { await model.start() }
+        ScrollViewReader { reader in
+            PatientLogPage(kind: .journal) {
+                if model.busy || (!model.ready && model.notice.isEmpty) {
+                    ProgressView("Checking journal")
+                }
+                if model.storageError {
+                    Label("Couldn’t save on this device. Keep the journal open and try again.", systemImage: "exclamationmark.circle")
+                        .font(CopeFont.bodyStrong)
+                }
+                if !model.busy && ((!model.ready && !model.notice.isEmpty) || (model.ready && !model.online)) {
+                    Text(model.notice.isEmpty ? "Reconnect to check sharing and save to COPE." : model.notice)
+                        .font(CopeFont.callout)
+                    Button("Retry") {
+                        field = nil
+                        Task {
+                            if model.ready { await model.open(model.day) }
+                            else { await model.start() }
+                        }
                     }
-                }.disabled(disabled)
+                    .buttonStyle(.copeSecondary)
+                    .disabled(disabled)
+                }
+                if model.ready && (!model.busy || model.online) {
+                    editor
+                }
+                if model.online && !model.notice.isEmpty {
+                    Text(model.notice).font(CopeFont.callout)
+                }
+                if model.ready { history(reader) }
             }
         }
-        .navigationTitle("Journal")
-        .scrollDismissesKeyboard(.interactively)
-        .privacySensitive()
+        .safeAreaInset(edge: .bottom) {
+            if field == .entry {
+                HStack(spacing: 12) {
+                    Button { field = nil } label: {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .font(.title3)
+                            .frame(width: CopeLayout.minTarget, height: CopeLayout.minTarget)
+                    }
+                    .accessibilityLabel("Hide keyboard")
+                    if !model.conflict && !olderDraft && model.online {
+                        saveButton
+                    } else {
+                        Text("Drafts stay on this iPhone.").font(CopeFont.callout)
+                    }
+                }
+                .frame(maxWidth: 620)
+                .padding(.horizontal, CopeSpacing.screenH)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(Palette.canvas)
+            }
+        }
         .task { await model.start() }
+        .onChange(of: listening) { _, active in if active { field = nil } }
         .onChange(of: phase) { _, value in
             if value != .active { query = ""; model.matches = nil }
         }
@@ -332,83 +385,285 @@ struct PatientJournalView: View {
         }
     }
 
-    @ViewBuilder private var editor: some View {
-        Section(model.day == model.today ? "Today" : model.day) {
-            let state = !model.online ? "Sharing unverified" : shared ? "Shared" : "Private"
-            Text(state)
-                .font(.headline).padding(.vertical, 5).padding(.horizontal, 12)
-                .background((shared ? Color.orange : Color.teal).opacity(0.16), in: Capsule())
-                .accessibilityIdentifier("journal.visibility")
-            if model.online {
-                Text(shared ? "Your care team can read the saved entry." : "This entry isn’t shared with your care team.")
-                    .font(.footnote)
-            }
-            if model.text.isEmpty {
-                Text(prompts[(Int(model.day.suffix(2)) ?? 0) % prompts.count]).foregroundStyle(.secondary)
-            }
-            TextEditor(text: Binding(get: { model.text }, set: { model.edit($0) }))
-                .frame(minHeight: 120).autocorrectionDisabled().textInputAutocapitalization(.sentences)
-                .accessibilityLabel("Journal entry").accessibilityIdentifier("journal.body")
-                .disabled(disabled)
-            DictationControl(text: Binding(get: { model.text }, set: { model.edit($0) }), isActive: $listening, field: "journal")
-                .disabled(model.busy)
-            if model.draft != nil {
-                Text("Local draft · Only on this iPhone").font(.footnote)
-                if model.text.utf16.count > 10_000 { Text("Shorten this entry to 10,000 characters.") }
-                Button("Discard local draft", role: .destructive) { discard = true }.disabled(disabled)
-            }
-            if model.conflict {
-                Text("The saved entry changed. Review the saved version below.")
-                Text(verbatim: model.entry?.body ?? "")
-                Button("Keep my draft for review") { model.resolve(keep: true) }.disabled(disabled)
-            } else if model.entry == nil && model.day != model.today {
-                Text("This older draft is available only on this iPhone.")
-            } else {
-                Button(shared ? "Save shared changes" : "Save private entry") {
-                    if shared { confirmEdit = true } else { Task { await model.submit() } }
+    private var editor: some View {
+        CopeCard {
+            VStack(alignment: .leading, spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    HStack { dayHeading; Spacer(); visibility }
+                    VStack(alignment: .leading, spacing: 8) { dayHeading; visibility }
                 }
-                .accessibilityIdentifier("journal.save")
-                .disabled(disabled || !model.online || model.draft == nil || model.text.utf16.count > 10_000 ||
-                          model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            if model.entry != nil && model.online {
-                Button(shared ? "Stop sharing" : "Share with care team") {
-                    if shared { Task { await model.submit(sharing: false) } }
-                    else { confirmShare = true }
+                if model.online {
+                    Text(shared
+                         ? "Your care team can read the saved entry. Edits stay here until you save."
+                         : "Saving adds this to your COPE account. Your care team can only read it if you share.")
+                        .font(CopeFont.callout).foregroundStyle(Palette.ink2)
                 }
-                .accessibilityIdentifier("journal.share")
-                .disabled(disabled || (!shared && model.draft != nil) || model.entry?.updated_at == nil)
+                if typeSize.isAccessibilitySize && model.text.isEmpty {
+                    Text(prompt).foregroundStyle(Palette.ink2).accessibilityHidden(true)
+                }
+                writingArea
+                DictationControl(text: text, isActive: $listening, field: "journal")
+                    .disabled(model.busy)
+                if model.draft != nil {
+                    if !model.storageError {
+                        Label("Draft on this iPhone only", systemImage: "iphone")
+                            .font(CopeFont.callout).foregroundStyle(Palette.ink2)
+                    }
+                    if tooLong { Text("Shorten this entry to 10,000 characters.").font(CopeFont.bodyStrong) }
+                }
+                if model.conflict {
+                    Divider()
+                    Text("The saved entry changed. Review the saved version below.")
+                        .font(CopeFont.bodyStrong)
+                    Text(verbatim: model.entry?.body ?? "")
+                    Button("Keep my draft for review") { field = nil; model.resolve(keep: true) }
+                        .buttonStyle(.copeSecondary).disabled(disabled)
+                } else if olderDraft {
+                    Text("This older draft is available only on this iPhone.").font(CopeFont.callout)
+                } else if field != .entry {
+                    saveButton
+                }
+                if model.entry != nil && model.online {
+                    Button(shared ? "Stop sharing" : "Share with care team") {
+                        field = nil
+                        if shared { Task { await model.submit(sharing: false) } }
+                        else { confirmShare = true }
+                    }
+                    .buttonStyle(.copeSecondary)
+                    .accessibilityIdentifier("journal.share")
+                    .disabled(disabled || (!shared && model.draft != nil) || model.entry?.updated_at == nil)
+                }
+                if model.draft != nil {
+                    Button("Discard local draft", role: .destructive) { field = nil; discard = true }
+                        .font(CopeFont.callout)
+                        .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget)
+                        .disabled(disabled)
+                }
             }
         }
     }
 
-    private var history: some View {
-        Section("Entries") {
-            TextField("Search opened entries and drafts", text: $query)
-                .autocorrectionDisabled().textInputAutocapitalization(.never)
-                .accessibilityIdentifier("journal.search")
-                .onChange(of: query) { _, input in
-                    let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
-                    do { model.matches = value.isEmpty ? nil : try model.cache.search(String(value.prefix(100))) }
-                    catch { model.notice = "Local search unavailable."; model.matches = [] }
-                }
-            if model.days.isEmpty { Text("No local matches.") }
-            ForEach(model.days, id: \.self) { day in
-                Button {
-                    query = ""
-                    Task { await model.open(day) }
-                } label: {
-                    HStack {
-                        Text(day == model.today ? "Today" : day)
-                        Spacer()
-                        if model.cache.drafts[day] != nil { Text("Draft") }
-                        if let row = model.rows.first(where: { $0.day == day }) {
-                            Text(row.shared_with_clinician ? "Shared" : "Private")
-                        }
-                    }.font(.subheadline)
-                }.disabled(disabled)
-            }
-            if model.next != nil { Button("Load older entries") { Task { await model.more() } }.disabled(disabled) }
+    private var dayHeading: some View {
+        Text(model.day == model.today ? "Today" : model.day)
+            .font(CopeFont.sectionTitle).accessibilityAddTraits(.isHeader)
+    }
+
+    private var visibility: some View {
+        let state = !model.online ? "Sharing unverified" : shared ? "Shared" : "Private"
+        return HStack(spacing: 6) {
+            Image(systemName: !model.online ? "icloud.slash" : shared ? "person.2.fill" : "lock.fill")
+                .accessibilityHidden(true)
+            Text(state).accessibilityIdentifier("journal.visibility")
         }
+        .font(CopeFont.label)
+        .foregroundStyle(shared || !model.online ? Palette.ink : Palette.tealInk)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(shared || !model.online ? Palette.claySoft : Palette.tealSoft, in: Capsule())
+    }
+
+    private var writingArea: some View {
+        TextEditor(text: text)
+            .font(CopeFont.body)
+            .scrollContentBackground(.hidden)
+            .frame(height: min(writingHeight, 280))
+            .overlay(alignment: .topLeading) {
+                if !typeSize.isAccessibilitySize && model.text.isEmpty {
+                    Text(prompt)
+                        .font(CopeFont.body).foregroundStyle(Palette.ink2)
+                        .padding(.horizontal, 5).padding(.vertical, 8)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .padding(8)
+            .background(Palette.canvas, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+            .overlay {
+                RoundedRectangle(cornerRadius: CopeRadius.button)
+                    .strokeBorder(field == .entry ? Palette.tealInk : contrast == .increased ? Palette.ink2 : Palette.line,
+                                  lineWidth: field == .entry ? 2 : 1)
+            }
+            .autocorrectionDisabled().textInputAutocapitalization(.sentences)
+            .focused($field, equals: .entry)
+            .accessibilityLabel("Journal entry")
+            .accessibilityHint(model.text.isEmpty ? prompt : "")
+            .accessibilityIdentifier("journal.body")
+            .disabled(disabled)
+    }
+
+    private var saveButton: some View {
+        Button(shared ? "Save shared changes" : "Save private entry") {
+            field = nil
+            if shared { confirmEdit = true } else { Task { await model.submit() } }
+        }
+        .buttonStyle(.copePrimary)
+        .accessibilityIdentifier("journal.save")
+        .disabled(disabled || !model.online || model.draft == nil || tooLong ||
+                  model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func history(_ reader: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Entries").font(CopeFont.sectionTitle).accessibilityAddTraits(.isHeader)
+            CopeCard(padding: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                        TextField("Search entries and drafts", text: $query)
+                            .font(CopeFont.callout)
+                            .focused($field, equals: .search)
+                            .submitLabel(.search).onSubmit { field = nil }
+                            .autocorrectionDisabled().textInputAutocapitalization(.never)
+                            .accessibilityLabel("Search opened entries and drafts on this iPhone")
+                            .accessibilityIdentifier("journal.search")
+                            .onChange(of: query) { _, input in
+                                let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+                                do { model.matches = value.isEmpty ? nil : try model.cache.search(String(value.prefix(100))) }
+                                catch { model.notice = "Local search unavailable."; model.matches = [] }
+                            }
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .frame(width: CopeLayout.minTarget, height: CopeLayout.minTarget)
+                            }.accessibilityLabel("Clear search")
+                        }
+                    }
+                    .frame(minHeight: CopeLayout.minTarget)
+                    .padding(.horizontal, 10)
+                    .background(Palette.surface2, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+                    if field == .search || !query.isEmpty {
+                        Text("Search covers drafts and entries you’ve opened on this iPhone.")
+                            .font(CopeFont.callout).foregroundStyle(Palette.ink2)
+                    }
+                    if model.days.isEmpty { Text("No local matches.").font(CopeFont.callout) }
+                    ForEach(model.days, id: \.self) { day in
+                        Button {
+                            field = nil
+                            query = ""
+                            reader.scrollTo(PatientLogKind.journal, anchor: .top)
+                            Task { await model.open(day) }
+                        } label: {
+                            let layout = typeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                : AnyLayout(HStackLayout(spacing: 10))
+                            layout {
+                                Text(day == model.today ? "Today" : day).font(CopeFont.bodyStrong)
+                                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                                if model.cache.drafts[day] != nil { Text("Draft") }
+                                if let row = model.rows.first(where: { $0.day == day }) {
+                                    Text(!model.online ? "Unverified" : row.shared_with_clinician ? "Shared" : "Private")
+                                }
+                                if !typeSize.isAccessibilitySize {
+                                    Image(systemName: "chevron.forward").accessibilityHidden(true)
+                                }
+                            }
+                            .font(CopeFont.callout).foregroundStyle(Palette.tealInk)
+                            .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).disabled(disabled)
+                    }
+                    if model.next != nil {
+                        Button("Load older entries") { Task { await model.more() } }
+                            .buttonStyle(.copeSecondary).disabled(disabled)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The two daily logs live inside VisitTools' sheet, which supplies Done.
+enum PatientLogKind { case journal, medications }
+
+struct PatientLogPage<Content: View>: View {
+    private typealias Palette = DesignSystem.CopeColor
+    let kind: PatientLogKind
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showSupport = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(kind == .journal ? "In your own words" : "Today’s log")
+                            .copeSectionLabel(Palette.tealInk)
+                        Text(kind == .journal ? "Journal" : "Medications")
+                            .font(CopeFont.display)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize { illustration }
+                }
+                .id(kind)
+                content
+            }
+            .font(CopeFont.body)
+            .foregroundStyle(Palette.ink)
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(.horizontal, CopeSpacing.screenH)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+        }
+        .background(Palette.canvas.ignoresSafeArea())
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Palette.canvas, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showSupport = true } label: {
+                    Label("Crisis support", systemImage: "lifepreserver")
+                        .labelStyle(.titleAndIcon)
+                        .font(CopeFont.figtree(15, .semibold, relativeTo: .callout))
+                        .foregroundStyle(Palette.tealInk)
+                }
+            }
+        }
+        .tint(Palette.tealInk)
+        .privacySensitive()
+        .fullScreenCover(isPresented: $showSupport) { SafetyPlanView() }
+    }
+
+    // A sunrise over an open book or a pair of young leaves.
+    private var illustration: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 76, y: size.height / 50)
+            let sun = CGRect(x: 32, y: 1, width: 34, height: 34)
+            context.fill(Path(ellipseIn: sun), with: .color(Palette.claySoft))
+            context.fill(Path(ellipseIn: sun.insetBy(dx: 8, dy: 8)), with: .color(Palette.clay))
+            for side: CGFloat in [-1, 1] {
+                func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 35 + side * x, y: y) }
+                var shape = Path()
+                shape.move(to: point(0, 44))
+                if kind == .journal {
+                    shape.addLine(to: point(0, 26))
+                    shape.addQuadCurve(to: point(27, 20), control: point(12, 16))
+                    shape.addLine(to: point(27, 38))
+                    shape.addQuadCurve(to: point(0, 44), control: point(12, 35))
+                    context.fill(shape, with: .color(Palette.canvas))
+                    context.stroke(shape, with: .color(Palette.teal), lineWidth: 2)
+                    shape = Path()
+                    shape.move(to: point(4, 47))
+                    shape.addQuadCurve(to: point(32, 43), control: point(16, 40))
+                    shape.addLine(to: point(32, 25))
+                } else {
+                    let top: CGFloat = side < 0 ? 15 : 28
+                    shape.addQuadCurve(to: point(32, top), control: point(2, top - 6))
+                    shape.addQuadCurve(to: point(0, 44), control: point(26, 48))
+                    context.fill(shape, with: .color(Palette.teal))
+                    shape = Path()
+                    shape.move(to: point(5, 42))
+                    shape.addQuadCurve(to: point(24, top + 5), control: point(13, top + 7))
+                }
+                context.stroke(shape, with: .color(kind == .journal ? Palette.teal : Palette.canvas),
+                               style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(maxWidth: 76, maxHeight: 50)
+        .aspectRatio(76 / 50, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 }

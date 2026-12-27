@@ -12,6 +12,8 @@
     <string>COPE uses the microphone when you tap Dictate to turn speech into editable text. COPE does not save audio.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>COPE uses on-device speech recognition to write your notes. You can review and edit the text before submitting.</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
     <string>COPE</string>
     <key>CFBundleExecutable</key>
@@ -39,6 +41,10 @@
     </array>
     <key>COPEAPIBaseURL</key>
     <string>$(COPE_API_BASE_URL)</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+    </array>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UISupportedInterfaceOrientations</key>

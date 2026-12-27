@@ -4,6 +4,14 @@ import Foundation
 /// into this; views render it. `.sample` is the demo content used for previews
 /// and the mock build until real data is wired.
 public struct TodayModel: Sendable, Equatable {
+    public enum Status: Equatable, Sendable {
+        case open, draft, waiting, review, submitted, morning, heavy
+    }
+
+    public var status: Status = .open
+    public var returning = false
+    public var offerSleepGuide = false
+    public var timeZone: TimeZone = .current
     public var greeting: String          // e.g. "Tuesday · Good morning"
     public var name: String              // e.g. "Maya"
     public var heroLabel: String         // e.g. "Morning check-in"
@@ -37,6 +45,26 @@ public struct TodayModel: Sendable, Equatable {
     }
 
     public var avatarInitial: String { String(name.first ?? "·") }
+
+    /// Greet people where they are. The entry itself still belongs to the
+    /// patient's calendar, including when they cross a date boundary.
+    func salutation(at date: Date, localZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = localZone
+        let hour = calendar.component(.hour, from: date)
+        let hello = returning ? "Welcome back" :
+            (hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening")
+        let first = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return first.isEmpty ? hello : "\(hello), \(first)"
+    }
+
+    func checkInDayDiffers(at date: Date, localZone: TimeZone) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = localZone
+        let local = calendar.dateComponents([.year, .month, .day], from: date)
+        calendar.timeZone = timeZone
+        return calendar.dateComponents([.year, .month, .day], from: date) != local
+    }
 }
 
 public struct TodayTask: Identifiable, Sendable, Equatable {

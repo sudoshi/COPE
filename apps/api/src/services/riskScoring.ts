@@ -5,7 +5,7 @@
 // ten graduated rules grounded in the latest psychiatric literature.
 //
 // Literature basis:
-//   R01  C-SSRS — OR 1.5–6.9 per ideation level (Columbia validation)
+//   R01  Legacy composite of daily responses and assessment totals (review required)
 //   R02  PHQ-9  — MCID 5 pts; exponential decay model (Jacobson-Truax)
 //   R03  Mood streak — digital phenotyping evidence
 //   R04  Engagement — post-discharge disengagement as highest risk window
@@ -76,12 +76,65 @@ function daysBetween(a: Date, b: Date): number {
 }
 
 // ---------------------------------------------------------------------------
-// R01 — C-SSRS Suicidal Ideation (graduated + recency decay) — max 35
+// R01 — Legacy safety factor (graduated + recency decay) — max 35
 //
-// Evidence: OR 1.5 per ideation level; OR 6.9 for suicidal behavior.
-// Levels 4–5 (intent ± plan) had significantly higher odds of attempt.
-// Recency decay: ideation reported recently is more clinically urgent.
+// The existing numerical rule is provisional. The daily response is a distinct
+// item. Our C-SSRS scorer stores a count of positive answers. Neither input
+// establishes an ideation level. Reconciliation of the rule requires clinical
+// review. Keep provenance for display without changing contributions or bands.
 // ---------------------------------------------------------------------------
+
+type SafetySource = 'daily' | 'assessment' | 'both' | 'none';
+
+function safetyPresentation(value: unknown): Pick<RiskFactor, 'label' | 'detail'> {
+  const legacy = {
+    label: 'Safety screening',
+    detail: 'This earlier summary does not identify the source. Review the original safety responses.',
+  };
+  if (!value || typeof value !== 'object' || !('source' in value) || !('level' in value)) return legacy;
+  const { source, level } = value;
+  if (typeof level !== 'number' || !Number.isInteger(level) || level < 0) return legacy;
+  if (source === 'none' && level === 0) {
+    return {
+      label: 'Safety screening',
+      detail: 'No positive response found in the 30-day window. Answers may be missing.',
+    };
+  }
+  if (level === 0) return legacy;
+  // A maximum and the latest date are independent aggregates. They can come
+  // from different entries. Never attach that date to the highest response.
+  if (source === 'daily' && level <= 3) {
+    return {
+      label: 'Daily safety check-in',
+      detail: `The highest daily response in the 30-day window was ${level} on a 0–3 scale. Review the original answers. This number alone cannot establish method or intent.`,
+    };
+  }
+  if (source === 'assessment') {
+    return {
+      label: 'C-SSRS screening',
+      detail: `The highest recorded C-SSRS total in the 30-day window was ${level}. Review the individual answers. The total alone cannot establish severity.`,
+    };
+  }
+  if (source === 'both' && level <= 3) {
+    return {
+      label: 'Daily safety check-in and C-SSRS',
+      detail: `The highest daily response and highest C-SSRS total were each ${level} in the 30-day window. They measure different things. Review both sets of answers.`,
+    };
+  }
+  return legacy;
+}
+
+/** Older persisted factors described a maximum as a specific clinical finding.
+ * Rebuild only that description on read, without rewriting a historical record. */
+export function displayRiskFactors(factors: unknown): unknown[] | null {
+  if (!Array.isArray(factors)) return null;
+  return factors.map((factor: unknown) => {
+    if (!factor || typeof factor !== 'object' || !('rule' in factor) || factor.rule !== 'CSSRS_GRADUATED') {
+      return factor;
+    }
+    return { ...factor, ...safetyPresentation('value' in factor ? factor.value : null) };
+  });
+}
 
 async function evalCSSRS_Graduated(patientId: string): Promise<RiskFactor> {
   const WEIGHT = 35;
@@ -133,20 +186,23 @@ async function evalCSSRS_Graduated(patientId: string): Promise<RiskFactor> {
   }
 
   const contribution = Math.round(baseContribution * recencyMultiplier);
-  const levelLabel = maxLevel >= 4 ? 'intent/plan' : maxLevel >= 3 ? 'method identified'
-    : maxLevel >= 1 ? 'passive ideation' : 'none';
+  const source: SafetySource = maxLevel === 0 ? 'none'
+    : assessScore === dailySI ? 'both'
+    : dailySI > assessScore ? 'daily' : 'assessment';
+  const value = {
+    level: maxLevel, // legacy field retained for compatibility
+    daysAgo: latestDateStr ? daysBetween(new Date(), new Date(latestDateStr)) : null,
+    source,
+  };
 
   return {
     rule:         'CSSRS_GRADUATED',
-    label:        'Suicidal ideation (C-SSRS)',
+    ...safetyPresentation(value),
     domain:       'safety',
     weight:       WEIGHT,
     contribution,
     fired:        contribution > 0,
-    value:        { level: maxLevel, daysAgo: latestDateStr ? daysBetween(new Date(), new Date(latestDateStr)) : null },
-    detail:       maxLevel > 0
-      ? `C-SSRS level ${maxLevel} (${levelLabel}) reported ${latestDateStr ? daysBetween(new Date(), new Date(latestDateStr)) + 'd ago' : 'recently'}`
-      : 'No suicidal ideation reported in 30 days',
+    value,
   };
 }
 

@@ -2,24 +2,33 @@ import SwiftUI
 
 /// Primary CTA: teal→tealDeep gradient, white label, soft teal shadow, press-scale.
 public struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(CopeFont.buttonLabel)
-            .foregroundStyle(.white)
+            .foregroundStyle(enabled ? Color.white : CopeColor.ink2)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(CopeGradient.primary)
+            .background {
+                if enabled { CopeGradient.primary } else { CopeColor.surface3 }
+            }
             .clipShape(RoundedRectangle(cornerRadius: CopeRadius.button, style: .continuous))
-            .shadow(color: CopeColor.teal.opacity(0.45), radius: 14, x: 0, y: 12)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .shadow(color: .black.opacity(enabled ? 0.09 : 0), radius: 7, x: 0, y: 4)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
 /// Secondary: surface background, hairline border, ink label.
 public struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
@@ -34,8 +43,9 @@ public struct SecondaryButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: CopeRadius.button, style: .continuous)
                     .strokeBorder(CopeColor.line, lineWidth: 1)
             )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .opacity(enabled ? (configuration.isPressed ? 0.82 : 1) : 0.55)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

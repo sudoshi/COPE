@@ -5,6 +5,7 @@ import SwiftUI
 final class SessionViewModel: ObservableObject {
     @Published private(set) var offlinePlan: PlanCopy?
     @Published private(set) var restoreFailed = false
+    @Published private(set) var signOutFailed = false
     @Published private(set) var isRestoring = true
     @Published private(set) var isAuthenticated = false
     @Published private(set) var isLoading = false
@@ -18,16 +19,32 @@ final class SessionViewModel: ObservableObject {
 
     let apiClient: APIClient
     private let localDataWiper: LocalPatientDataWiper
+    private let defaults: UserDefaults
+    private let clearDeviceReminders: @MainActor () async -> Void
+    private var signingOut = false
+    private var generation = UUID()
+    private enum Exit: String { case patient, credentialsOnly }
+    // Never store an identity, a binding or any patient data in defaults.
+    private static let exitKey = "privacy.pendingSignOut." + AppConfiguration.current.apiBaseURL.absoluteString
+    private var pendingExit: Exit? {
+        defaults.string(forKey: Self.exitKey).flatMap(Exit.init(rawValue:))
+    }
 
     init(
         apiClient: APIClient = APIClient(),
-        localDataWiper: LocalPatientDataWiper = .shared
+        localDataWiper: LocalPatientDataWiper = .shared,
+        defaults: UserDefaults = .standard,
+        clearDeviceReminders: @escaping @MainActor () async -> Void = { await RhythmReminders.clear() }
     ) {
         self.apiClient = apiClient
         self.localDataWiper = localDataWiper
+        self.defaults = defaults
+        self.clearDeviceReminders = clearDeviceReminders
     }
 
     func clearForPrivacyLock() {
+        generation = UUID()
+        offlinePlan = nil
         isAuthenticated = false
         profile = nil
         pendingMFAToken = nil
@@ -38,16 +55,29 @@ final class SessionViewModel: ObservableObject {
     }
 
     func restoreSession() async {
+        if let pendingExit {
+            await endSession(pendingExit)
+            return
+        }
+        let expected = generation
         isRestoring = true
         restoreFailed = false
         offlinePlan = nil
         errorMessage = nil
 
         do {
+            // The encrypted marker also survives a process exit before the
+            // pending flag in defaults has reached disk.
+            if try await localDataWiper.hasStagedRemoval() {
+                await endSession(.patient)
+                return
+            }
             let hasSession = try await apiClient.restoreSession()
             if hasSession {
                 let restoredProfile = try await apiClient.currentPatient()
+                try await recordOwner(restoredProfile)
                 await refreshRequiredConsentStatus()
+                guard generation == expected else { return }
                 profile = restoredProfile
                 isAuthenticated = true
             } else {
@@ -59,9 +89,9 @@ final class SessionViewModel: ObservableObject {
         } catch {
             // A network outage or 5xx server failure during restoration must not erase a pending check-in
             // or hide the patient's saved offline Safety Plan.
-            if APIClient.isTransientOutage(error), let binding = try? await apiClient.planBinding() {
-                offlinePlan = try? await DailyEntryDraftStore.shared.planCopy(binding: binding, account: nil)
-            }
+            guard generation == expected else { return }
+            await restoreOfflinePlan(after: error)
+            guard generation == expected else { return }
             restoreFailed = true
             isAuthenticated = false
             profile = nil
@@ -297,19 +327,24 @@ final class SessionViewModel: ObservableObject {
     }
 
     func refreshRequiredConsentStatus() async {
+        let expected = generation
         errorMessage = nil
+        offlinePlan = nil
 
         do {
             let records = try await apiClient.consentRecords()
+            guard generation == expected else { return }
             let grantedTypes = ConsentRecord.activeTypes(records)
             grantedRequiredConsentTypes = grantedTypes.intersection(PatientConsentType.requiredOnboardingConsents)
             requiredConsentsSatisfied = PatientConsentType.requiredOnboardingConsents.allSatisfy {
                 grantedTypes.contains($0)
             }
         } catch {
+            guard generation == expected else { return }
             requiredConsentsSatisfied = nil
             grantedRequiredConsentTypes = []
             errorMessage = Self.message(for: error)
+            await restoreOfflinePlan(after: error)
         }
     }
 
@@ -390,21 +425,42 @@ final class SessionViewModel: ObservableObject {
     }
 
     func signOut() async {
+        await endSession(pendingExit ?? .patient)
+    }
+
+    private func endSession(_ exit: Exit) async {
+        guard !signingOut else { return }
+        signingOut = true
+        let account = profile.flatMap { UUID(uuidString: $0.id) } ?? offlinePlan?.account
+        defaults.set(exit.rawValue, forKey: Self.exitKey)
         isRestoring = true
-        defer { isRestoring = false }
+        defer { signingOut = false; isRestoring = false }
+        clearForPrivacyLock()
         restoreFailed = false
-        offlinePlan = nil
-        pendingInviteToken = nil
-        try? await apiClient.logout()
-        await RhythmReminders.clear()
-        QuickLogRouter.shared.clear()
-        await wipeLocalPatientData()
-        isAuthenticated = false
-        profile = nil
-        pendingMFAToken = nil
-        requiredConsentsSatisfied = nil
-        grantedRequiredConsentTypes = []
-        errorMessage = nil
+        signOutFailed = false
+        do {
+            if exit == .patient {
+                var binding: Data?
+                if account == nil {
+                    do { binding = try await apiClient.planBinding() }
+                    catch APIClientError.missingSession { /* Retrying after credentials were removed. */ }
+                }
+                try await localDataWiper.prepareSignOut(account: account, binding: binding)
+            }
+            try await apiClient.logout()
+            if exit == .patient {
+                await clearDeviceReminders()
+                QuickLogRouter.shared.clear()
+                try await localDataWiper.finishSignOut()
+            }
+            defaults.removeObject(forKey: Self.exitKey)
+        } catch {
+            // The recovery screen's retry continues cleanup, including after
+            // relaunch. Never restore the saved credentials after a failed exit.
+            signOutFailed = true
+            restoreFailed = true
+            errorMessage = "Sign-out is unfinished. Unlock this iPhone and retry."
+        }
     }
 
     private func completeAuthentication(_ result: AuthFlowResult) async throws {
@@ -418,22 +474,35 @@ final class SessionViewModel: ObservableObject {
         }
     }
 
-    private func completePatientSession(_ session: AuthSession) async throws {
+    func completePatientSession(_ session: AuthSession) async throws {
         guard session.role == "patient" else {
-            try? await apiClient.logout()
-            await wipeLocalPatientData()
+            await endSession(.credentialsOnly)
             throw APIClientError.patientRoleRequired
         }
 
+        let expected = generation
         pendingMFAToken = nil
         let authenticatedProfile = try await apiClient.currentPatient()
+        try await recordOwner(authenticatedProfile)
         await refreshRequiredConsentStatus()
+        guard generation == expected else { return }
         profile = authenticatedProfile
         isAuthenticated = true
     }
 
-    private func wipeLocalPatientData() async {
-        await localDataWiper.wipe()
+    private func recordOwner(_ patient: PatientProfileSummary) async throws {
+        guard patient.role == "patient", let account = UUID(uuidString: patient.id) else {
+            throw APIClientError.invalidIdentifier
+        }
+        try await localDataWiper.remember(account, binding: apiClient.planBinding())
+    }
+
+    private func restoreOfflinePlan(after error: Error) async {
+        let expected = generation
+        guard APIClient.isTransientOutage(error), let binding = try? await apiClient.planBinding(),
+              let copy = try? await localDataWiper.offlinePlan(binding: binding),
+              generation == expected else { return }
+        offlinePlan = copy
     }
 
     static func message(for error: Error) -> String {

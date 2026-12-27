@@ -50,21 +50,25 @@ final class DevicePrivacyTests: XCTestCase {
     func testEnrollmentChangeRequiresClearingSavedSessionBeforeDisabling() async {
         let vault = TestVault()
         vault.failure = .reauthenticationRequired
-        let privacy = DevicePrivacy(vault: vault, defaults: preferences(), clearCredentials: {
+        let privacy = DevicePrivacy(vault: vault, defaults: preferences(), clearDeviceReminders: {
+            vault.actions.append("reminders")
+        }, clearCredentials: {
             vault.actions.append("clear")
         })
         await privacy.unlock()
         XCTAssertNil(privacy.session)
         XCTAssertNotNil(privacy.message)
         await privacy.recover()
-        XCTAssertEqual(vault.actions, ["proof", "clear", "disable"])
+        XCTAssertEqual(vault.actions, ["proof", "clear", "reminders", "disable"])
         XCTAssertFalse(privacy.enabled)
         XCTAssertEqual(privacy.session?.isAuthenticated, false)
     }
 
     func testFailedCredentialDeletionCannotOpenOrDisableLock() async {
         let vault = TestVault()
-        let privacy = DevicePrivacy(vault: vault, defaults: preferences(), clearCredentials: {
+        let privacy = DevicePrivacy(vault: vault, defaults: preferences(), clearDeviceReminders: {
+            XCTFail("A failed credential reset must leave device reminders untouched.")
+        }, clearCredentials: {
             throw BiometricFailure.unavailable
         })
         await privacy.recover()

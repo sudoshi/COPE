@@ -1,4 +1,5 @@
 import SwiftUI
+import DesignSystem
 
 struct PatientMedication: Identifiable, Decodable {
     let id: UUID
@@ -214,32 +215,46 @@ final class PatientMedicationStore: ObservableObject {
 }
 
 struct PatientMedicationsView: View {
+    private typealias Palette = DesignSystem.CopeColor
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @StateObject private var store: PatientMedicationStore
+    @FocusState private var editing: UUID?
 
     init(api: APIClient, timezone: String) {
         _store = StateObject(wrappedValue: PatientMedicationStore(api: api, timezone: timezone))
     }
 
     var body: some View {
-        Form {
-            if let items = store.items {
-                if items.isEmpty {
-                    ContentUnavailableView("No medications listed", systemImage: "pills",
-                                           description: Text("Your care team can add medications here."))
+        ScrollViewReader { reader in
+            PatientLogPage(kind: .medications) {
+                if let items = store.items {
+                    if items.isEmpty {
+                        CopeCard {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("No medications listed").font(CopeFont.sectionTitle)
+                                Text("Your care team can add medications here.").foregroundStyle(Palette.ink2)
+                            }
+                        }
+                    } else {
+                        Text("Choose a status to save or update today’s entry for each medication. You can leave it blank.")
+                            .font(CopeFont.callout).foregroundStyle(Palette.ink2)
+                        ForEach(items) { item in medicationCard(item).id(item.id) }
+                    }
+                } else if let error = store.error {
+                    Text(error)
+                    Button("Reload medications") { Task { await store.load() } }
+                        .buttonStyle(.copeSecondary).disabled(store.busy)
                 } else {
-                    Text("Each medication has one daily entry. Choose a status to save or update it and any note. You can leave it blank.")
-                    ForEach(items) { item in medicationSection(item) }
+                    ProgressView("Loading medications")
                 }
-            } else if store.busy {
-                ProgressView("Loading medications")
-            } else if let error = store.error {
-                Text(error)
-                Button("Reload medications") { Task { await store.load() } }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _ in
+                // Keep both status choices in view as the keyboard opens.
+                if let editing { reader.scrollTo(editing, anchor: .bottom) }
             }
         }
-        .navigationTitle("Medications")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await store.load() }
         .onChange(of: phase) { _, phase in
             if phase == .active { Task { await store.checkDate() } }
@@ -249,42 +264,100 @@ struct PatientMedicationsView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if store.items != nil, let error = store.error {
-                Text(error).padding().frame(maxWidth: .infinity).background(.regularMaterial)
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(CopeFont.bodyStrong).foregroundStyle(Palette.ink)
+                    .padding().frame(maxWidth: .infinity).background(Palette.claySoft)
             }
         }
     }
 
-    @ViewBuilder
-    private func medicationSection(_ item: PatientMedication) -> some View {
+    private func medicationCard(_ item: PatientMedication) -> some View {
         let note = store.notes[item.id] ?? ""
-        Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: item.medication_name).font(.headline).accessibilityAddTraits(.isHeader)
-                if !item.details.isEmpty { Text(verbatim: item.details) }
-                if let instructions = item.instructions, !instructions.isEmpty { Text(verbatim: instructions) }
-                Text(item.status).font(.subheadline.bold())
-                    .padding(.horizontal, 10).padding(.vertical, 6).background(.quaternary, in: Capsule())
-            }
-            TextField("Side effects or notes (optional)", text: Binding(get: { store.notes[item.id] ?? "" }, set: { store.notes[item.id] = $0 }))
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("meds.note")
-            if note.utf16.count > 500 { Text("Shorten this note to 500 characters.") }
-            if store.saving == item.id { ProgressView("Saving entry") }
-            else {
-                HStack {
-                    ForEach([true, false], id: \.self) { taken in
-                        Button {
-                            Task { await store.save(item, taken: taken) }
-                        } label: {
-                            Text(taken ? "Taken" : "Skipped").frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityHint("Save today's entry for \(item.medication_name)")
-                        .accessibilityIdentifier(taken ? "meds.taken" : "meds.skipped")
+        let tooLong = note.utf16.count > 500
+        let unsaved = note != (item.log_notes ?? "")
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return CopeCard {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: item.medication_name)
+                        .font(CopeFont.sectionTitle).accessibilityAddTraits(.isHeader)
+                    if !item.details.isEmpty {
+                        Text(verbatim: item.details).font(CopeFont.bodyStrong)
+                    }
+                    if let instructions = item.instructions, !instructions.isEmpty {
+                        Text(verbatim: instructions)
                     }
                 }
-                .disabled(note.utf16.count > 500)
+                Text(item.status)
+                    .font(CopeFont.label)
+                    .foregroundStyle(item.taken == nil ? Palette.ink2 : Palette.tealInk)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(item.taken == nil ? Palette.surface2 : Palette.tealSoft, in: Capsule())
+
+                Divider()
+                Label("Your care team can see your saved status and any note.", systemImage: "person.2")
+                    .font(CopeFont.callout).foregroundStyle(Palette.ink2)
+                TextField("Add a note (optional)", text: Binding(
+                    get: { store.notes[item.id] ?? "" }, set: { store.notes[item.id] = $0 }
+                ))
+                .autocorrectionDisabled()
+                .focused($editing, equals: item.id)
+                .submitLabel(.done).onSubmit { editing = nil }
+                .frame(minHeight: CopeLayout.minTarget)
+                .padding(.horizontal, 12).padding(.vertical, 2)
+                .background(Palette.canvas, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CopeRadius.button)
+                        .strokeBorder(editing == item.id ? Palette.tealInk : contrast == .increased ? Palette.ink2 : Palette.line,
+                                      lineWidth: editing == item.id ? 2 : 1)
+                }
+                .accessibilityLabel("Optional note for \(item.medication_name)")
+                .accessibilityIdentifier("meds.note")
+
+                if tooLong {
+                    Text("Shorten this note to 500 characters.").font(CopeFont.bodyStrong)
+                } else if unsaved && store.saving != item.id {
+                    Text("Choose a status to save your note.").font(CopeFont.callout).foregroundStyle(Palette.ink2)
+                }
+                if store.saving == item.id {
+                    ProgressView("Saving entry").frame(minHeight: CopeLayout.minTarget)
+                } else {
+                    layout {
+                        statusButton(item, taken: true)
+                        statusButton(item, taken: false)
+                    }
+                    .disabled(tooLong)
+                    .opacity(tooLong || store.busy ? 0.6 : 1)
+                }
             }
-        }.disabled(store.busy)
+        }
+        .disabled(store.busy)
+    }
+
+    private func statusButton(_ item: PatientMedication, taken: Bool) -> some View {
+        let selected = item.taken == taken
+        return Button {
+            editing = nil
+            Task { await store.save(item, taken: taken) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
+                Text(taken ? "Taken" : "Skipped")
+            }
+            .font(CopeFont.buttonLabel)
+            .foregroundStyle(Palette.tealInk)
+            .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget)
+            .padding(.vertical, 3)
+            .background(selected ? Palette.tealSoft : Palette.surface, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+            .overlay {
+                RoundedRectangle(cornerRadius: CopeRadius.button)
+                    .strokeBorder(Palette.teal, lineWidth: selected ? 2 : 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint("Save today's entry and any note for \(item.medication_name)")
+        .accessibilityIdentifier(taken ? "meds.taken" : "meds.skipped")
     }
 }

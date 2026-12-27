@@ -32,8 +32,12 @@ public struct ApiV1AssessmentsPendingGet200ResponseDataInner: Codable, JSONEncod
     public var clinicianLabel: String?
     public var clinicianDescription: String?
     public var sensitiveIntro: String?
+    public var requestId: UUID?
+    public var requestedAt: Date?
+    public var requestedByDisplay: String?
+    public var clinicianNote: String?
 
-    public init(scale: Scale, daysOverdue: Int, intervalDays: Int, patientTitle: String?, patientDescription: String?, clinicianLabel: String?, clinicianDescription: String?, sensitiveIntro: String?) {
+    public init(scale: Scale, daysOverdue: Int, intervalDays: Int, patientTitle: String?, patientDescription: String?, clinicianLabel: String?, clinicianDescription: String?, sensitiveIntro: String?, requestId: UUID? = nil, requestedAt: Date? = nil, requestedByDisplay: String? = nil, clinicianNote: String? = nil) {
         self.scale = scale
         self.daysOverdue = daysOverdue
         self.intervalDays = intervalDays
@@ -42,6 +46,10 @@ public struct ApiV1AssessmentsPendingGet200ResponseDataInner: Codable, JSONEncod
         self.clinicianLabel = clinicianLabel
         self.clinicianDescription = clinicianDescription
         self.sensitiveIntro = sensitiveIntro
+        self.requestId = requestId
+        self.requestedAt = requestedAt
+        self.requestedByDisplay = requestedByDisplay
+        self.clinicianNote = clinicianNote
     }
 
     public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -53,6 +61,10 @@ public struct ApiV1AssessmentsPendingGet200ResponseDataInner: Codable, JSONEncod
         case clinicianLabel = "clinician_label"
         case clinicianDescription = "clinician_description"
         case sensitiveIntro = "sensitive_intro"
+        case requestId = "request_id"
+        case requestedAt = "requested_at"
+        case requestedByDisplay = "requested_by_display"
+        case clinicianNote = "clinician_note"
     }
 
     public var additionalProperties: [String: AnyCodable] = [:]
@@ -82,6 +94,10 @@ public struct ApiV1AssessmentsPendingGet200ResponseDataInner: Codable, JSONEncod
         try container.encode(clinicianLabel, forKey: .clinicianLabel)
         try container.encode(clinicianDescription, forKey: .clinicianDescription)
         try container.encode(sensitiveIntro, forKey: .sensitiveIntro)
+        try container.encodeIfPresent(requestId, forKey: .requestId)
+        try container.encodeIfPresent(requestedAt, forKey: .requestedAt)
+        try container.encodeIfPresent(requestedByDisplay, forKey: .requestedByDisplay)
+        try container.encodeIfPresent(clinicianNote, forKey: .clinicianNote)
         var additionalPropertiesContainer = encoder.container(keyedBy: String.self)
         try additionalPropertiesContainer.encodeMap(additionalProperties)
     }
@@ -99,6 +115,10 @@ public struct ApiV1AssessmentsPendingGet200ResponseDataInner: Codable, JSONEncod
         clinicianLabel = try container.decodeIfPresent(String.self, forKey: .clinicianLabel)
         clinicianDescription = try container.decodeIfPresent(String.self, forKey: .clinicianDescription)
         sensitiveIntro = try container.decodeIfPresent(String.self, forKey: .sensitiveIntro)
+        requestId = try container.decodeIfPresent(UUID.self, forKey: .requestId)
+        requestedAt = try container.decodeIfPresent(Date.self, forKey: .requestedAt)
+        requestedByDisplay = try container.decodeIfPresent(String.self, forKey: .requestedByDisplay)
+        clinicianNote = try container.decodeIfPresent(String.self, forKey: .clinicianNote)
         var nonAdditionalPropertyKeys = Set<String>()
         nonAdditionalPropertyKeys.insert("scale")
         nonAdditionalPropertyKeys.insert("days_overdue")
@@ -108,6 +128,10 @@ public struct ApiV1AssessmentsPendingGet200ResponseDataInner: Codable, JSONEncod
         nonAdditionalPropertyKeys.insert("clinician_label")
         nonAdditionalPropertyKeys.insert("clinician_description")
         nonAdditionalPropertyKeys.insert("sensitive_intro")
+        nonAdditionalPropertyKeys.insert("request_id")
+        nonAdditionalPropertyKeys.insert("requested_at")
+        nonAdditionalPropertyKeys.insert("requested_by_display")
+        nonAdditionalPropertyKeys.insert("clinician_note")
         let additionalPropertiesContainer = try decoder.container(keyedBy: String.self)
         additionalProperties = try additionalPropertiesContainer.decodeMap(AnyCodable.self, excludedKeys: nonAdditionalPropertyKeys)
     }

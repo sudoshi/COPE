@@ -1,4 +1,5 @@
 import SwiftUI
+import DesignSystem
 import UniformTypeIdentifiers
 import CoreText
 
@@ -36,7 +37,8 @@ struct PatientVisit: Decodable, Sendable {
             for result in latest_assessments {
                 guard let score = result.total_score else { continue }
                 let date = result.completed_at.map { " (\($0.prefix(10)))" } ?? ""
-                lines.append("Latest \(result.scale.uppercased())\(date): \(score.formatted())")
+                let friendlyTitle = AssessmentDisplayCopy.humanPatientTitle(for: result.scale)
+                lines.append("Latest \(friendlyTitle)\(date): \(score.formatted())")
             }
             return lines
         }
@@ -49,10 +51,34 @@ struct PatientVisit: Decodable, Sendable {
         var source: String
     }
 
+    struct AgendaReviewCue: Equatable, Sendable {
+        let acknowledgedAt: Date
+        let reviewerName: String?
+        let title: String
+        let detail: String
+    }
+
     struct Agenda: Decodable, Equatable, Sendable {
         var items: [Item]
         var shared_with_care_team: Bool
         let revision: Int
+        var acknowledged_at: String?
+        var acknowledged_by_display: String?
+
+        init(
+            items: [Item],
+            shared_with_care_team: Bool,
+            revision: Int,
+            acknowledged_at: String? = nil,
+            acknowledged_by_display: String? = nil
+        ) {
+            self.items = items
+            self.shared_with_care_team = shared_with_care_team
+            self.revision = revision
+            self.acknowledged_at = acknowledged_at
+            self.acknowledged_by_display = acknowledged_by_display
+        }
+
         var included: [String] { items.filter(\.included).map(\.text) }
         var valid: Bool {
             items.count <= 20 && Set(items.map(\.id)).count == items.count &&
@@ -65,6 +91,8 @@ struct PatientVisit: Decodable, Sendable {
             guard items.count < 20, Self.validText(question) else { return }
             items.append(Item(id: UUID().uuidString, text: question.trimmingCharacters(in: .whitespacesAndNewlines),
                               included: true, source: "patient"))
+            acknowledged_at = nil
+            acknowledged_by_display = nil
         }
         func payload() throws -> Data {
             struct Request: Encodable {
@@ -106,8 +134,40 @@ final class VisitStore: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var notice: String?
     @Published private(set) var needsRefresh = false
+    @Published private(set) var saveUnconfirmed = false
+    private var acknowledgedSnapshot: PatientVisit.Agenda?
 
     init(api: any VisitAPI) { self.api = api }
+
+    /// Only a currently-shared, unmodified, confirmed-saved, acknowledged agenda at its acknowledged revision may display review.
+    func reviewCue(draftQuestion: String = "") -> PatientVisit.AgendaReviewCue? {
+        guard !busy,
+              !saveUnconfirmed,
+              !needsRefresh,
+              previous == nil,
+              draftQuestion.isEmpty,
+              let confirmed = acknowledgedSnapshot,
+              let saved,
+              let current = visit?.agenda,
+              saved.revision == confirmed.revision,
+              current.revision == confirmed.revision,
+              saved.items == confirmed.items,
+              current.items == confirmed.items,
+              saved.shared_with_care_team,
+              current.shared_with_care_team,
+              let ackDate = PendingAssessment.parseISO8601(confirmed.acknowledged_at) else {
+            return nil
+        }
+        let name = PendingAssessment.cleanSingleLine(confirmed.acknowledged_by_display, maxLength: 120)
+        let title = name.map { "Reviewed by \($0)" } ?? "Reviewed by your care team"
+        let detail = "Your shared topics were noted for your visit · \(ackDate.formatted(date: .abbreviated, time: .shortened))"
+        return PatientVisit.AgendaReviewCue(
+            acknowledgedAt: ackDate,
+            reviewerName: name,
+            title: title,
+            detail: detail
+        )
+    }
 
     func refresh() async {
         guard !busy else { return }
@@ -122,23 +182,38 @@ final class VisitStore: ObservableObject {
             visit = latest
             saved = latest.agenda
             needsRefresh = false
+            saveUnconfirmed = false
+            if latest.agenda.shared_with_care_team,
+               PendingAssessment.parseISO8601(latest.agenda.acknowledged_at) != nil {
+                acknowledgedSnapshot = latest.agenda
+            } else {
+                acknowledgedSnapshot = nil
+            }
             notice = previous == nil ? nil : "Another device changed your agenda. Review the latest version before saving."
         } catch {
             notice = "Couldn’t refresh your story. Check your connection and try again."
             needsRefresh = true
+            acknowledgedSnapshot = nil
         }
     }
 
     func save() async {
         guard let agenda = visit?.agenda, !busy, !needsRefresh, agenda.valid else { return }
         busy = true
+        saveUnconfirmed = true
+        acknowledgedSnapshot = nil
         defer { busy = false }
         do {
             let updated = try await api.saveVisit(agenda)
             guard updated.revision > agenda.revision else { throw LiveRequestError.invalidResponse }
-            visit?.agenda = updated
-            saved = updated
+            var nextAgenda = updated
+            // Any newly saved patient revision supersedes prior clinician review until re-acknowledged.
+            nextAgenda.acknowledged_at = nil
+            nextAgenda.acknowledged_by_display = nil
+            visit?.agenda = nextAgenda
+            saved = nextAgenda
             previous = nil
+            saveUnconfirmed = false
             notice = "Agenda saved."
         } catch LiveRequestError.status(409) {
             previous = agenda
@@ -158,17 +233,53 @@ struct PatientPreVisitView: View {
 
     init(api: APIClient) { _store = StateObject(wrappedValue: VisitStore(api: api)) }
 
+    private var hasUnsavedChanges: Bool {
+        guard let saved = store.saved, let current = store.visit?.agenda else { return false }
+        return saved.items != current.items || saved.shared_with_care_team != current.shared_with_care_team
+    }
+
     var body: some View {
         Form {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("For your visit").copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                Text("What matters to you?")
+                    .font(CopeFont.title)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("visit.title")
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 10, trailing: 14))
             if store.busy { ProgressView("Updating your story") }
             if let notice = store.notice { Text(notice) }
             if store.needsRefresh {
                 Button("Try again") { Task { await store.refresh() } }
             }
+            if let cue = store.reviewCue(draftQuestion: question) {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: cue.title)
+                            .font(CopeFont.bodyStrong)
+                            .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                            .accessibilityIdentifier("visit.review.title")
+                        Text(verbatim: cue.detail)
+                            .font(CopeFont.callout)
+                            .foregroundStyle(DesignSystem.CopeColor.ink2)
+                            .accessibilityIdentifier("visit.review.detail")
+                    }
+                    .padding(.vertical, 4)
+                }
+                .listRowBackground(DesignSystem.CopeColor.tealSoft)
+            }
             if let visit = Binding($store.visit) {
                 let summary = visit.wrappedValue.summary
-                Section("Last \(summary.window_days) days") {
-                    ForEach(Array(summary.lines.enumerated()), id: \.offset) { line in Text(verbatim: line.element) }
+                Section {
+                    DisclosureGroup {
+                        ForEach(Array(summary.lines.enumerated()), id: \.offset) { line in Text(verbatim: line.element) }
+                    } label: {
+                        Text("Last \(summary.window_days) days").font(CopeFont.bodyStrong)
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("visit.summary")
                 }
                 if let previous = store.previous {
                     DisclosureGroup("Review my unsaved topics") {
@@ -198,6 +309,12 @@ struct PatientPreVisitView: View {
                 }
             }
         }
+        .font(CopeFont.body)
+        .foregroundStyle(DesignSystem.CopeColor.ink)
+        .tint(DesignSystem.CopeColor.tealInk)
+        .scrollContentBackground(.hidden)
+        .background(DesignSystem.CopeColor.canvas.ignoresSafeArea())
+        .privacySensitive()
         .navigationTitle("Pre-visit story")
         .navigationBarTitleDisplayMode(.inline)
         .task { if store.visit == nil { await store.refresh() } }
@@ -212,7 +329,7 @@ struct PatientPreVisitView: View {
 
     @ViewBuilder
     private func editor(_ agenda: Binding<PatientVisit.Agenda>) -> some View {
-        Section("What I want to cover") {
+        Section("My topics") {
             ForEach(agenda.items) { item in
                 VStack(alignment: .leading) {
                     Toggle("Include topic", isOn: item.included)
@@ -242,7 +359,7 @@ struct PatientPreVisitView: View {
             }
             .disabled(!agenda.wrappedValue.valid || !question.isEmpty)
             .accessibilityIdentifier("visit.save")
-            if store.saved != agenda.wrappedValue { Text("Unsaved changes") }
+            if hasUnsavedChanges { Text("Unsaved changes") }
         } footer: {
             Text("Changes apply when you save. Only included agenda topics are shared. Turning sharing off cannot recall copies already seen.")
         }

@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>COPE · A place to come back to</title>
+<style>
+@font-face{font-family:Figtree;src:url('../../../../apps/ios/Packages/DesignSystem/Sources/DesignSystem/Resources/Fonts/Figtree.ttf') format('truetype');font-weight:300 900;font-display:swap}
+@font-face{font-family:Fraunces;src:url('../../../../apps/ios/Packages/DesignSystem/Sources/DesignSystem/Resources/Fonts/Fraunces.ttf') format('truetype');font-weight:300 900;font-display:swap}
+:root{--paper:#faf8f2;--pine:#113734;--teal:#105f57;--sea:#d9eae4;--ink:#163834;--muted:#48635f;--clay:#9f4526;--line:#d6dfd9;--display:Fraunces,Georgia,serif;--sans:Figtree,system-ui,sans-serif;color:var(--ink);background:var(--paper);font-family:var(--sans);font-size:17px}
+*{box-sizing:border-box}
+body,h1,h2,h3,figure,p,ol{margin:0}
+body{min-width:0}
+a{color:var(--teal);text-underline-offset:.24em}
+a:hover{text-decoration-thickness:.12em}
+:focus-visible{outline:3px solid #cf6629;outline-offset:4px}
+button,select{font:inherit;color:inherit;background:transparent;border:none;min-height:46px;cursor:pointer}
+img{display:block;max-width:100%}
+h1,h2,h3{font-family:var(--display);line-height:1.08;font-weight:560;text-wrap:balance}
+h1{font-size:clamp(2.25rem,4.9vw,4.4rem);letter-spacing:-.042em;line-height:1.01;max-width:14ch}
+h2{font-size:clamp(2rem,4.2vw,3.45rem);letter-spacing:-.032em}
+h3{font-size:clamp(1.25rem,2.4vw,1.6rem);letter-spacing:-.012em}
+p{line-height:1.52;font-size:1.04rem;color:var(--muted);max-width:56ch}
+.wrap{width:min(1180px,90%);margin-inline:auto}
+.skip{position:absolute;left:16px;top:-200px;background:white;padding:12px 18px;z-index:2}
+.skip:focus{top:12px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:14px 0;gap:18px}
+.word{font:620 1.65rem var(--display);letter-spacing:.06em;display:flex;align-items:center;gap:.48em;color:var(--pine);text-decoration:none}
+.word svg{width:1.45em;height:1.02em}
+header nav,footer nav{display:flex;align-items:center;gap:clamp(14px,3vw,38px)}
+nav a,.subtle{font-weight:620;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;font-size:.94rem}
+nav a:hover,.subtle:hover{text-decoration:underline}
+#journey{display:flex;align-items:center;gap:clamp(8px,1.8vw,24px);flex-wrap:wrap;min-height:52px;padding:16px 0 6px}
+#journey button,.chips button{border-radius:40px;font-weight:600;padding:9px 17px;font-size:.97rem;line-height:1.24}
+#journey button[aria-pressed=true],.chips button[aria-pressed=true]{color:white;background:var(--pine)}
+#journey button:hover:not([aria-pressed=true]),.chips button:hover:not([aria-pressed=true]){background:#ebeee9}
+.stage{display:grid;grid-template-columns:1fr minmax(335px,45%);align-items:center;gap:clamp(24px,5vw,90px);padding:16px 0 40px}
+.copy{padding-left:3%;display:grid;align-content:center;gap:18px;min-width:0}
+.meta{text-transform:uppercase;letter-spacing:.125em;line-height:1.4;font-size:.755rem;font-weight:700;color:var(--teal)}
+.screen-choice{display:grid;gap:9px;margin:10px 0 2px}
+.screen-choice label{color:var(--muted);font-size:.88rem;font-weight:600}
+.rail{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:10px;align-items:center}
+.rail button{border:1px solid #a6c3b9;border-radius:50%;display:grid;place-items:center}
+.rail button:hover{background:var(--sea)}
+.arrow{width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#previous .arrow{transform:rotate(180deg)}
+select{appearance:none;border:1px solid #a6c3b9;border-radius:14px;padding:10px 32px 10px 14px;font-weight:600;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4 7 5 5 5-5' stroke='%23113734' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") right 10px center/18px auto no-repeat;text-overflow:ellipsis;width:100%;min-width:0}
+#caption{min-height:5.6em;max-width:47ch}
+.detail{display:flex;flex-wrap:wrap;align-items:center;gap:7px 23px}
+.detail button{padding:0 3px;color:var(--teal)}
+.detail [hidden]{display:none}
+.viewport{position:relative;display:grid;place-items:center;isolation:isolate;padding:16px 0}
+.viewport:before,.viewport:after{content:"";position:absolute;z-index:-2}
+.viewport:before{width:100%;height:82%;border-radius:300px 300px 45px 45px;background:linear-gradient(#ffe5c8,#e6ebe0 54%,#badad0)}
+.viewport.night:before{background:linear-gradient(#87afab,#315e62 54%,#113734)}
+.viewport:after{width:4.5rem;height:4.5rem;top:20%;right:6%;border-radius:100%;background:#ffba78;opacity:.85}
+.viewport.night:after{background:#ffe9bb}
+.device{display:block;max-width:72%;border-radius:38px;overflow:hidden;background:var(--pine);border:6px solid var(--pine);box-shadow:0 30px 40px -24px #16383470,0 0 0 1px #637870}
+.device img{width:clamp(237px,30vh,336px);height:auto}
+.device.compact img{width:clamp(250px,36vh,350px)}
+.device.compact{border-radius:22px}
+.band{padding:70px 0}
+.band-head{display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin:0 0 32px}
+#listen{background:#0e2c2d;color:#fff6e7}
+#listen .meta{color:#a0dbca}
+#listen p{color:#d6e4e1;max-width:64ch}
+#listen .tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.track{background:#183d3c;border-radius:24px;padding:0 0 20px;overflow:hidden}
+.track img{width:100%;aspect-ratio:1.7;object-fit:cover}
+.track h3{font-size:1.32rem;padding:20px 16px}
+audio{display:block;width:calc(100% - 24px);margin:auto;min-width:0;max-height:46px;color-scheme:dark}
+.paired{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1fr);gap:clamp(30px,6vw,90px);align-items:center}
+#art{background:#e3efe9}
+#art select{margin-top:18px;max-width:20em}
+#art figure img{border-radius:22px;width:100%;height:auto;aspect-ratio:1.5;object-fit:cover}
+figcaption{font-size:.84rem;color:var(--muted);margin-top:14px;line-height:1.5}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px}
+.chips button{border:1px solid #91ada3;font-size:.89rem}
+#team .band-head{margin-bottom:0}
+#team figure{display:grid;justify-items:center;gap:14px}
+#team img{width:auto;max-height:420px;border-radius:12px;border:1px solid var(--line)}
+footer{border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;padding:32px 0;gap:16px;flex-wrap:wrap}
+footer p{font-size:.9rem}
+@media (min-width:1000px) and (min-height:870px){.stage{min-height:min(80vh,890px)}}
+@media (max-width:1020px){#journey{gap:5px}#journey button{font-size:.9rem;padding-inline:12px}#listen .tracks{grid-template-columns:repeat(2,minmax(0,1fr))}.copy{padding-left:0;gap:13px}.rail{gap:5px}.detail{gap:4px 14px}.band{padding:52px 0}}
+@media (max-width:760px){
+:root{font-size:16px}.wrap{width:min(92%,580px)}header{gap:8px;flex-wrap:wrap;padding-block:10px}.word{font-size:1.34rem}header nav{gap:13px}header nav a{font-size:.86rem}
+#journey{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 0 4px;gap:4px}#journey button{padding:7px 4px;font-size:.91rem}
+.stage,.paired{grid-template-columns:minmax(0,1fr);gap:22px}.stage{padding:18px 0 30px;grid-template-areas:"text" "screen" "description" "more"}
+.copy{display:contents}.copy>.meta,.copy>h1{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.screen-choice{grid-area:text;margin:0;gap:5px}.screen-choice label{text-align:center;font-size:.83rem}#caption{grid-area:description;min-height:0;max-width:none}.detail{grid-area:more}
+.viewport{grid-area:screen;padding:0}.viewport:before{height:86%}.viewport:after{width:3rem;height:3rem}.device img{width:clamp(187px,26vh,271px)}.device.compact img{width:clamp(206px,30vh,300px)}
+.device{max-width:78%;border-width:4px;border-radius:27px}.band{padding:40px 0}.band-head{margin-bottom:20px}#art .band-head{margin:0}#listen .tracks{gap:12px}.track h3{font-size:1.1rem;padding:14px 10px}.track{border-radius:15px;padding-bottom:14px}.track audio{width:calc(100% - 12px)}
+}
+@media(max-width:525px){#listen .tracks{grid-template-columns:1fr}.track{display:grid;grid-template-columns:28% 72%;padding:0;align-items:center}.track img{grid-row:span 2;height:100%;min-height:122px}.track h3{padding:16px 14px 0}.track audio{width:calc(100% - 18px);margin:8px 9px 16px}}
+@media(max-width:360px){.rail{grid-template-columns:44px minmax(0,1fr) 44px}select{font-size:.91rem}.word{font-size:1.18rem}header nav a{font-size:.8rem}header nav{gap:9px}nav a{font-size:.87rem}}
+@media(prefers-contrast:more){:root{--muted:#223a37;--line:var(--pine)}button,select{outline:1px solid currentColor}}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#tour">Skip to the walkthrough</a>
+<header class="wrap">
+  <a class="word" href="#tour" aria-label="COPE walkthrough">
+    <svg viewBox="0 0 48 33" fill="none" aria-hidden="true"><path d="M12 24a12 12 0 0 1 24 0Z" fill="#bd5326"/><path stroke-linecap="round" stroke-width="3" stroke="#bd5326" d="M4 22H1m11-12L9 7m15-2V1m12 9 3-3m5 15h3"/><path stroke="#13706a" stroke-linecap="round" stroke-width="3" d="M2 30h44"/></svg>COPE
+  </a>
+  <nav aria-label="On this page"><a href="#listen">Sounds</a><a href="#art">Art</a><a href="#team">Care</a><a href="../../COPE-RETURN.md">Research ↗</a></nav>
+</header>
+<main>
+<section id="tour" class="wrap" aria-label="Interactive iOS walkthrough">
+  <nav id="journey" aria-label="Choose a part of the app"></nav>
+  <noscript><p>Turn on JavaScript to switch screens. You can also read the <a href="../../COPE-RETURN.md">research and implementation review</a> or listen below.</p></noscript>
+  <div class="stage">
+    <div class="copy">
+      <p class="meta">iPhone walkthrough · Fictional records</p>
+      <h1 id="chapter">A place to come back to.</h1>
+      <div class="screen-choice">
+        <label for="screen" id="count">Choose a screen</label>
+        <div class="rail">
+          <button id="previous" aria-label="Previous screen"><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16m-7-7 7 7-7 7"/></svg></button>
+          <select id="screen" aria-describedby="caption"></select>
+          <button id="next" aria-label="Next screen"><svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16m-7-7 7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <p id="caption" aria-live="polite" aria-atomic="true">Choose a screen to explore the iPhone experience.</p>
+      <div class="detail">
+        <button class="subtle" id="compare" hidden>See the earlier design</button>
+        <button class="subtle" id="appearance" hidden>Dark appearance</button>
+        <a class="subtle" id="large" href="today.jpg">Full size ↗</a>
+      </div>
+    </div>
+    <figure class="viewport">
+      <a id="frame" class="device" href="today.jpg" aria-label="Open current screen at full size">
+        <img id="capture" width="530" height="1152" alt="Today in COPE" src="today.jpg">
+      </a>
+    </figure>
+  </div>
+</section>
+<section class="band" id="listen">
+  <div class="wrap">
+    <div class="band-head">
+      <div class="meta">Sleep &amp; sounds</div>
+      <h2>Pick a sound for tonight.</h2>
+      <p>All eight sounds work offline. Try one at a comfortable volume. Each plays once here. On the phone, choose a timer with a gentle fade or listen until you stop.</p>
+    </div>
+    <div class="tracks">
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/Packages/FeatureToday/Sources/FeatureToday/Resources/Lake/CoastNight.jpg">
+        <h3>Ocean waves</h3>
+        <audio controls preload="none" aria-label="Ocean waves preview" src="../../../../apps/ios/COPE/Resources/Sleep/ocean.m4a"></audio>
+      </article>
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/Packages/FeatureToday/Sources/FeatureToday/Resources/Lake/GardenNight.jpg">
+        <h3>Soft rain</h3>
+        <audio controls preload="none" aria-label="Soft rain preview" src="../../../../apps/ios/COPE/Resources/Sleep/rain.m4a"></audio>
+      </article>
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/Packages/FeatureToday/Sources/FeatureToday/Resources/Lake/RiverNight.jpg">
+        <h3>River</h3>
+        <audio controls preload="none" aria-label="River preview" src="../../../../apps/ios/COPE/Resources/Sleep/river.m4a"></audio>
+      </article>
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/Packages/FeatureToday/Sources/FeatureToday/Resources/Lake/PinesNight.jpg">
+        <h3>Pine forest</h3>
+        <audio controls preload="none" aria-label="Pine forest preview" src="../../../../apps/ios/COPE/Resources/Sleep/pines.m4a"></audio>
+      </article>
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/COPE/Resources/Sleep/room-fan.jpg">
+        <h3>Soft fan</h3>
+        <audio controls preload="none" aria-label="Soft fan preview" src="../../../../apps/ios/COPE/Resources/Sleep/fan.m4a"></audio>
+      </article>
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/COPE/Resources/Sleep/room-hearth.jpg">
+        <h3>Fireplace</h3>
+        <audio controls preload="none" aria-label="Fireplace preview" src="../../../../apps/ios/COPE/Resources/Sleep/hearth.m4a"></audio>
+      </article>
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/COPE/Resources/Sleep/room-train.jpg">
+        <h3>Night train</h3>
+        <audio controls preload="none" aria-label="Night train preview" src="../../../../apps/ios/COPE/Resources/Sleep/train.m4a"></audio>
+      </article>
+      <article class="track">
+        <img alt="" loading="lazy" src="../../../../apps/ios/COPE/Resources/Sleep/room-window.jpg">
+        <h3>Rain on glass</h3>
+        <audio controls preload="none" aria-label="Rain on glass preview" src="../../../../apps/ios/COPE/Resources/Sleep/window.m4a"></audio>
+      </article>
+    </div>
+  </div>
+</section>
+<section id="art" class="band">
+  <div class="wrap paired">
+    <div class="band-head">
+      <div class="meta">The landscape collection</div>
+      <h2>A familiar view, or a new one.</h2>
+      <p>Five pairs come with the phone app. Five more are in the current catalogue. COPE checks for art on unmetered Wi-Fi unless you turn off downloads in Scenes. Your mood never determines what appears.</p>
+      <select id="scene" aria-label="Choose a print"></select>
+      <div class="chips" role="group" aria-label="Print appearance">
+        <button id="day" aria-pressed="true">Daylight</button><button id="night" aria-pressed="false">Night</button>
+      </div>
+    </div>
+    <figure>
+      <img id="artwork" loading="lazy" alt="A canoe on a mountain lake" src="../../../../apps/ios/Packages/FeatureToday/Sources/FeatureToday/Resources/Lake/Day.jpg">
+      <figcaption id="credit" aria-live="polite">Still water · Bundled artwork</figcaption>
+    </figure>
+  </div>
+</section>
+<section id="team" class="wrap paired band">
+  <div class="band-head">
+    <div class="meta">The clinician’s side</div>
+    <h2>When someone has read it.</h2>
+    <p>A receipt in the patient app comes from an explicit action by a team member. The clinician can also give a reason for a survey and leave a takeaway. These are fictional web examples.</p>
+    <div class="chips" id="examples" role="group" aria-label="Clinician examples">
+      <button data-example="agenda" aria-pressed="true">Visit topics</button>
+      <button data-example="messages" aria-pressed="false">Message</button>
+      <button data-example="assessment" aria-pressed="false">Request</button>
+      <button data-example="focus" aria-pressed="false">Takeaway</button>
+    </div>
+    <p id="team-caption" aria-live="polite">When the patient changes their topics, the previous review no longer applies.</p>
+  </div>
+  <figure>
+    <a href="clinic-agenda.jpg" id="team-link"><img src="clinic-agenda.jpg" id="team-shot" loading="lazy" alt="Clinician review of shared topics for a fictional patient"></a>
+    <figcaption>Open the screenshot for a closer look.</figcaption>
+  </figure>
+</section>
+</main>
+<footer class="wrap">
+  <p>Simulator captures · Fictional records only · Unmonitored beta</p>
+  <nav aria-label="More information"><a href="artwork.md">Art &amp; sound notes</a><a href="#tour">Back to top ↑</a></nav>
+</footer>
+<!-- Offline report slot -->
+<script>
+"use strict";
+const localAsset = path => path;
+const chapters = [
+  ["Today", "A place to come back to.", [
+    ["today","Choose what would help","Choose a check-in, a private pause or a hard day without scores. Sleep and crisis support stay in the same place as on the welcome screen.","Today with a red canoe on a mountain lake and check-in, pause and hard day actions."],
+    ["today-dark","The same place at night","Dark appearance swaps the print and the palette together. A score never changes the scenery.","Today in dark appearance with moonlit water."],
+    ["before-today","The previous Today","The earlier version led with a daily form and a list of tasks. Sleep and a private pause were hard to discover.","Previous Today screen with a large check-in panel and four tools."],
+    ["returning","Nothing to catch up on","After a gap there is no streak to fix. The next entry is for today.","Welcome back greeting with an invitation to start today."],
+    ["compact-catalogue","New art on a first visit","Scenes checks for new art on unmetered Wi-Fi, even before sign-in. This iPhone SE has all ten landscapes from the local demo.","The download switch is on. Ten landscapes are available and the art changes through the day."],
+    ["landscapes","A view of your choice","Keep a favorite or let the view change through the day. Here downloads are off, leaving the five built-in scenes.","Rain garden is pinned in the offline gallery. The download switch is off."],
+    ["meadow","Another place to visit","A meadow from the optional collection, selected through the same gallery. The real app verifies the complete set before using it.","The poppy meadow selected in the landscape gallery."]
+  ]],
+  ["First visit", "Come as you are.", [
+    ["welcome","Something useful before sign-in","Stop here for a sensory pause, go straight to sleep sounds or find urgent support. Account actions remain available below.","New welcome screen with a landscape and a Take a pause button."],
+    ["welcome-dark","Keep the lights low","A night arrival keeps the same choices and their positions.","Moonlit welcome page in dark appearance."],
+    ["before-welcome","The previous welcome","The original front door offered sign-in or onboarding. Both options required an account to proceed.","Previous welcome screen with sign-in and Get started."],
+    ["compact-large","Room for bigger type","On a small screen with larger text, decorative artwork steps aside. Support and sleep stay near the top.","iPhone SE welcome screen at an accessibility text size."]
+  ]],
+  ["Hard days", "When words are hard.", [
+    ["pause","One sense at a time","Notice a texture, a color or a sound. Choose any order. Stop without a timer, a score or a record of the exercise.","A circular pond illustration above the touch, look and listen choices."],
+    ["note-link","A reminder in your own words","The hard-day screen offers a sealed note only if you left one. Open it, take a pause, or confirm a score-free check-in. None of these actions asks someone to intervene.","The hard day confirmation screen, with private note and pause controls."],
+    ["note","From you, for you","The note is private to this account on this iPhone. Open it on a hard day, or edit and delete it from Today. Signing out removes it.","The private reader showing a fictional reminder about a favorite song."],
+    ["unfinished","Finish another time","An unfinished form is kept only by choice, until the patient day changes or the person signs out. There is a separate queue for entries already sent for submission.","Today shows a draft, a resume action and an option to delete it."]
+  ]],
+  ["Sleep", "A quieter night.", [
+    ["sleep","An offline bedside player","Ocean, rain, river or pines. Play is always deliberate. Change the sound without resetting the timer. The final seconds fade away.","A dark sleep library with a coastal scene, four sounds, a timer and volume."],
+    ["sleep-indoors","A quiet room","A fan, a fireplace, a train or rain at the window. Browse the other collection without interrupting playback. Choose Until I stop to listen without a timer.","The Indoors tab with Rain on glass selected and no timer."],
+    ["sleep-guide","Tonight","Choose a suggestion without starting audio. The guide separates lying awake tired from needing much less sleep while unusually energized.","Sleep guide with optional ideas and when to seek help."],
+    ["sleep-tomorrow","Tomorrow","A few practical ideas for the day ahead, plus clinical sources and help for ongoing insomnia.","Tomorrow view of the sleep guide with a bedtime suggestion expanded."],
+    ["short-night","Support when it fits","A shorter recorded night can bring the guide closer on Today. This suggestion never starts playback or makes a diagnosis.","Today offers the sleep guide alongside Take a pause."],
+    ["compact-sleep","Accessible while locked","The privacy lock keeps records covered. Public listening controls and support remain available, including at larger text sizes.","iPhone SE with enlarged sleep controls."]
+  ]],
+  ["Check in", "As much as feels useful.", [
+    ["quick","Start small","Mood, sleep and anxiety. Choosing an answer opens the next section. Editing and switching modes remain possible until submission.","A short check-in with a single expanded mood scale and optional detail."],
+    ["wired","More than one axis","Track wired energy separately when that choice is enabled. High energy can coexist with a difficult mood.","A completed Quick form with four distinct values."],
+    ["feelings","Use your words","An optional step for naming feelings, without having to write a paragraph.","The feelings step of the longer form."],
+    ["body","Show where it is","Use the clothed figure or equivalent text buttons to describe a sensation. The whole step can be skipped.","Interactive figure with matching labels for the body regions."],
+    ["history","One day still matters","An early entry is already useful. COPE shows what was recorded and holds back pattern claims.","Sparse Insights with recorded values and blanks for days without entries."],
+    ["insights","Look back on your terms","Change the time window. Different shapes identify different measurements. A missing night stays missing.","Insights over 30 days with recorded days and sleep average."],
+    ["day-review","A day at a time","Tap a date or move between entries with the arrows. Mood and energy can both be seven and you can still see each one.","A selected day with separate rows for mood, sleep, anxiety and wired energy."],
+    ["journal","Keep a longer story","A private account journal is distinct from the on-device note. The screen tells the person what sharing would mean.","Journal editor marked private with an optional dictation control."],
+    ["medications","A neutral medication log","Show who can see the record and leave space for uncertainty. A missing entry is separate from a skipped dose.","Medication status and note controls for a fictional medicine."],
+    ["profile","Control the pace","Change tracking preferences, pause reminders, choose privacy settings and review access.","You screen with tracking, lock, data and sign-out actions."]
+  ]],
+  ["Shared care", "A response from a person.", [
+    ["acknowledged","A specific acknowledgement","A team member explicitly marked this message as seen. Opening a thread alone cannot create the acknowledgement.","The patient’s message with its acknowledgement and a distinct team reply."],
+    ["visit-request","A reason for the questions","A plain-language title and a personal note explain who requested this check-in and why. Survey scoring stays intact.","Sleep check-in requested by a fictional clinician, with a personal message."],
+    ["sleep-saved","A clear finish","A saved check-in and a completed request are two different facts. The app shows both when the server confirms them.","Sleep check-in saved with confirmation that the specific request was completed."],
+    ["visit-review","Reviewed means this version","The care team reviewed these shared topics. Edit them and the review disappears until the new version has been reviewed.","A visit agenda with a named review and patient-controlled topics."],
+    ["visit-focus","One thing to keep","A takeaway from the visit is hidden until the patient opens it. The team has to write it.","A care-team takeaway expanded in Care."]
+  ]]
+];
+const scenes = [
+  {"title":"Still water","base":"bundled","description":"A canoe floats in a misty mountain lake.","day":"Day","night":"Night"},
+  {"title":"Tidal pools","base":"bundled","description":"A lighthouse looks out over a cove.","day":"CoastDay","night":"CoastNight"},
+  {"title":"Rain garden","base":"bundled","description":"Raindrops on a lily pond and a red footbridge.","day":"GardenDay","night":"GardenNight"},
+  {"title":"River bend","base":"bundled","description":"A river winds through a forest in autumn.","day":"RiverDay","night":"RiverNight"},
+  {"title":"Cedar grove","base":"bundled","description":"A fox in a forest clearing.","day":"PinesDay","night":"PinesNight"},
+  {"title":"Poppy meadow","base":"optional","description":"Poppies and cornflowers fill a mountain meadow, with a small house on the next hill.","day":"641d48e38ff709e5ae7d45ae2ad12523bcbcd797ff065f4f3296e2f25901e5fb","night":"f18c8c5c068295f45115f9f038dcf7b393e710a73ba2797a357b02b73fe3029a"},
+  {"title":"Desert bloom","base":"optional","description":"An arch of red stone rises above prickly pear flowers and layers of distant mesas.","day":"f751b6edb298930daba019c4f04545a8c7c31c6553624251816c43e064cac4f3","night":"f11186b54eaac2ace131dfd7f91c1c6f749cd5527ffcaf4f1969b239d2245b64"},
+  {"title":"Lemon terrace","base":"optional","description":"A branch of golden lemons frames a Mediterranean bay with houses on the shore.","day":"9dc6dc0e9364c61a1c4e887cc3b8e76ac04d5e5e80f3459a51d8fa62e6553b42","night":"ee2946bbca9004a48b0a8104688ab20f0169eec510c56af4c70b745eedbcff1a"},
+  {"title":"Snowlight","base":"optional","description":"A small red cottage sits among snow-covered trees beside a glassy fjord.","day":"261c6daf899faf63d499821dd1473eda05f8279c36387940834e9b6b479cbdf5","night":"84c81fd62e774ebaac202cd480f826c844d90b9a69e3075729ac06f9b9679802"},
+  {"title":"Heron pool","base":"optional","description":"A white egret stands in still, shallow water between reeds and blue irises.","day":"bbec2304c450834228b26a1e2b2cff565df788cbafcb4530139ea32e93aac678","night":"61b814de636a67710c52bd7407694afd2dc473c2b89d1a1451b0e5d49736d4bd"}
+];
+const byId = id => document.getElementById(id);
+const screens = chapters.flatMap(([, , list], group) =>
+  list.map(([id, name, caption, alt], index) => ({id, name, caption, alt, index, group}))
+);
+const scenePath = "../../../../apps/ios/Packages/FeatureToday/Sources/FeatureToday/Resources/Lake/";
+const extraPath = "../../../../apps/api/public/landscapes/";
+const expand = new Map([["today","before-today"],["welcome","before-welcome"]]);
+const getIndex = key => screens.findIndex(screen => screen.id === key);
+const choose = byId("screen");
+const jump = key => { const index = getIndex(key); if (index >= 0) show(index); };
+let current = -1;
+const topicButtons = chapters.map(([name, , list]) => {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.addEventListener("click", () => jump(list[0][0]));
+  byId("journey").append(button);
+  const options = document.createElement("optgroup");
+  options.label = name;
+  list.forEach(([key, title]) => options.append(new Option(title, key)));
+  choose.append(options);
+  return button;
+});
+function show(number) {
+  current = (number + screens.length) % screens.length;
+  const item = screens[current];
+  const [name, title, list] = chapters[item.group];
+  topicButtons.forEach((button, i) => button.setAttribute("aria-pressed", i === item.group));
+  byId("chapter").textContent = title;
+  byId("caption").textContent = item.caption;
+  choose.value = item.id;
+  byId("count").textContent = name + " · " + (item.index + 1) + " of " + list.length;
+  const file = localAsset(item.id + ".jpg");
+  byId("capture").alt = item.alt;
+  byId("capture").src = file;
+  byId("large").href = file;
+  byId("frame").href = file;
+  byId("frame").setAttribute("aria-label", "Open full size. " + item.alt);
+  byId("frame").classList.toggle("compact", item.id.startsWith("compact-"));
+  const dark = item.id.endsWith("-dark");
+  byId("frame").parentNode.classList.toggle("night", dark || ["sleep","sleep-indoors","sleep-guide","sleep-tomorrow","compact-sleep"].includes(item.id));
+  const old = item.id.startsWith("before-");
+  const base = item.id.replace(/^before-/, "").replace(/-dark$/, "");
+  const hasEarlier = expand.has(base);
+  const compare = byId("compare");
+  compare.hidden = !hasEarlier;
+  compare.textContent = old ? "See the redesign" : "See the earlier design";
+  compare.onclick = () => jump(old ? base : expand.get(base));
+  const appearance = byId("appearance");
+  appearance.hidden = !hasEarlier || old;
+  appearance.textContent = dark ? "Daylight" : "Dark appearance";
+  appearance.onclick = () => jump(dark ? base : base + "-dark");
+}
+byId("next").onclick = () => show(current + 1);
+byId("previous").onclick = () => show(current - 1);
+choose.onchange = () => jump(choose.value);
+byId("tour").addEventListener("keydown", event => {
+  if (event.target === choose || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    show(current + (event.key === "ArrowLeft" ? -1 : 1));
+  }
+});
+show(Math.max(0, getIndex(location.hash.slice(1))));
+
+const tracks = Array.from(document.querySelectorAll("audio"));
+for (const sound of tracks) {
+  sound.volume = 0.3;
+  sound.addEventListener("play", () => {
+    for (const other of tracks) if (other !== sound) other.pause();
+  });
+}
+const art = byId("scene");
+scenes.forEach(({title}, index) => art.append(new Option(title, index)));
+function displayPrint(night) {
+  const scene = scenes[art.selectedIndex];
+  const local = scene.base === "bundled";
+  byId("artwork").src = localAsset((local ? scenePath : extraPath) + (night ? scene.night : scene.day) + ".jpg");
+  byId("artwork").alt = (night ? "Night. " : "Daylight. ") + scene.description;
+  byId("credit").textContent = scene.title + " · " + (local ? "Bundled" : "Optional download") + " · AI-generated illustration";
+  byId("day").setAttribute("aria-pressed", !night);
+  byId("night").setAttribute("aria-pressed", night);
+}
+byId("day").onclick = () => displayPrint(false);
+byId("night").onclick = () => displayPrint(true);
+art.onchange = () => displayPrint(byId("night").getAttribute("aria-pressed") === "true");
+displayPrint(false);
+
+const webExamples = {
+  agenda: ["Clinician review of shared topics for a fictional patient", "When the patient changes their topics, the previous review no longer applies."],
+  messages: ["A patient message with a separate acknowledgement button", "Opening the thread leaves this button untouched. A team member chooses whether to acknowledge that specific message."],
+  assessment: ["A sleep check-in request with a personal note", "A short preview shows the patient-facing title and description before the request is sent."],
+  focus: ["The current visit takeaway and an editor for the next one", "A clinician can leave a single current takeaway. The patient decides when to read it."]
+};
+const examples = document.querySelectorAll("#examples button");
+for (const button of examples) button.onclick = () => {
+  const name = button.dataset.example;
+  for (const other of examples) other.setAttribute("aria-pressed", other === button);
+  const [alt, caption] = webExamples[name];
+  byId("team-shot").src = byId("team-link").href = localAsset("clinic-" + name + ".jpg");
+  byId("team-shot").alt = alt;
+  byId("team-caption").textContent = caption;
+};
+</script>
+</body>
+</html>

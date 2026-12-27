@@ -71,4 +71,153 @@ final class PatientPreVisitTests: XCTestCase {
         XCTAssertFalse(text.contains("TooMany"))
         XCTAssertTrue(text.contains("LastTopic"))
     }
+
+    func testSummaryAndPDFUseHumanFriendlySurveyNamesWithoutAcronyms() throws {
+        let visit = try JSONDecoder().decode(PatientVisit.self, from: Data("""
+        {
+          "summary": {
+            "window_days": 14,
+            "days_present": 5,
+            "heavy_day_count": 1,
+            "sleep_drop_nights": 0,
+            "notable_shifts": [],
+            "latest_assessments": [
+              {"scale": "PHQ-9", "total_score": 11, "completed_at": "2026-12-20T10:00:00Z"},
+              {"scale": "gad-7", "total_score": 8, "completed_at": "2026-12-21T10:00:00Z"},
+              {"scale": "WHODAS", "total_score": 14, "completed_at": null}
+            ]
+          },
+          "agenda": {
+            "items": [{"id": "q1", "text": "Sleep schedule", "included": true, "source": "patient"}],
+            "shared_with_care_team": true,
+            "revision": 2
+          }
+        }
+        """.utf8))
+
+        let joined = visit.summary.lines.joined(separator: "\n")
+        XCTAssertTrue(joined.contains("Latest Mood check-in (2026-12-20): 11"), joined)
+        XCTAssertTrue(joined.contains("Latest Anxiety check-in (2026-12-21): 8"), joined)
+        XCTAssertTrue(joined.contains("Latest Daily life check-in: 14"), joined)
+        for code in ["PHQ-9", "GAD-7", "WHODAS"] {
+            XCTAssertFalse(joined.uppercased().contains(code), "Summary leaked \(code)")
+        }
+
+        let pdf = try VisitPDF(visit)
+        let pdfText = try XCTUnwrap(PDFDocument(data: pdf.data)?.string)
+        XCTAssertTrue(pdfText.contains("Latest Mood check-in (2026-12-20): 11"))
+        for code in ["PHQ-9", "GAD-7", "WHODAS"] {
+            XCTAssertFalse(pdfText.uppercased().contains(code), "PDF leaked \(code)")
+        }
+    }
+
+    func testAgendaReviewCueGatesOnSharedUnmodifiedConfirmedStateAndNeverInventsNames() async throws {
+        final class ConfigurableVisitAPI: VisitAPI, @unchecked Sendable {
+            var storyJSON: String
+            var saveResult: Result<PatientVisit.Agenda, Error>
+
+            init(storyJSON: String, saveResult: Result<PatientVisit.Agenda, Error>) {
+                self.storyJSON = storyJSON
+                self.saveResult = saveResult
+            }
+
+            func visitStory() async throws -> PatientVisit {
+                try JSONDecoder().decode(PatientVisit.self, from: Data(storyJSON.utf8))
+            }
+
+            func saveVisit(_ agenda: PatientVisit.Agenda) async throws -> PatientVisit.Agenda {
+                try saveResult.get()
+            }
+        }
+
+        func makeStoryJSON(
+            shared: Bool = true,
+            revision: Int = 3,
+            acknowledgedAt: String? = "2026-12-27T10:15:00Z",
+            acknowledgedBy: String? = "Dr. Maya Alvarez"
+        ) -> String {
+            let ackAtField = acknowledgedAt.map { "\"\($0)\"" } ?? "null"
+            let ackByField = acknowledgedBy.map { "\"\($0)\"" } ?? "null"
+            return """
+            {
+              "summary": {"window_days":14,"days_present":4,"heavy_day_count":0,"sleep_drop_nights":0,"notable_shifts":[],"latest_assessments":[]},
+              "agenda": {
+                "items": [{"id":"t1","text":"Morning energy","included":true,"source":"patient"}],
+                "shared_with_care_team": \(shared),
+                "revision": \(revision),
+                "acknowledged_at": \(ackAtField),
+                "acknowledged_by_display": \(ackByField)
+              }
+            }
+            """
+        }
+
+        let api = ConfigurableVisitAPI(
+            storyJSON: makeStoryJSON(),
+            saveResult: .failure(LiveRequestError.status(503))
+        )
+        let store = VisitStore(api: api)
+        await store.refresh()
+
+        // 1. Currently-shared, unmodified, acknowledged agenda shows named review cue
+        let initialCue = try XCTUnwrap(store.reviewCue())
+        XCTAssertEqual(initialCue.title, "Reviewed by Dr. Maya Alvarez")
+        XCTAssertEqual(initialCue.reviewerName, "Dr. Maya Alvarez")
+
+        // 2. Typing in draft question field clears cue immediately
+        XCTAssertNil(store.reviewCue(draftQuestion: "What about evening dose?"))
+        XCTAssertNotNil(store.reviewCue(draftQuestion: ""))
+
+        // 3. Local edit to topic text, inclusion, or sharing clears cue immediately
+        store.visit?.agenda.items[0].text = "Edited topic"
+        XCTAssertNil(store.reviewCue())
+        store.visit?.agenda.items[0].text = "Morning energy"
+        XCTAssertNotNil(store.reviewCue())
+
+        store.visit?.agenda.items[0].included = false
+        XCTAssertNil(store.reviewCue())
+        store.visit?.agenda.items[0].included = true
+        XCTAssertNotNil(store.reviewCue())
+
+        store.visit?.agenda.shared_with_care_team = false
+        XCTAssertNil(store.reviewCue())
+        store.visit?.agenda.shared_with_care_team = true
+        XCTAssertNotNil(store.reviewCue())
+
+        // 4. Unconfirmed save clears cue even when items match saved state
+        await store.save()
+        XCTAssertTrue(store.saveUnconfirmed)
+        XCTAssertNil(store.reviewCue())
+
+        // 5. Missing/blank clinician name uses care-team fallback without inventing a name
+        api.storyJSON = makeStoryJSON(acknowledgedBy: "   ")
+        await store.refresh()
+        let unnamedCue = try XCTUnwrap(store.reviewCue())
+        XCTAssertEqual(unnamedCue.title, "Reviewed by your care team")
+        XCTAssertNil(unnamedCue.reviewerName)
+
+        // 6. Confirmed save (revision change) clears cue even if response echoed old acknowledged_at
+        api.saveResult = .success(
+            PatientVisit.Agenda(
+                items: store.visit?.agenda.items ?? [],
+                shared_with_care_team: true,
+                revision: 4,
+                acknowledged_at: "2026-12-27T10:15:00Z",
+                acknowledged_by_display: "Dr. Maya Alvarez"
+            )
+        )
+        await store.save()
+        XCTAssertFalse(store.saveUnconfirmed)
+        XCTAssertEqual(store.saved?.revision, 4)
+        XCTAssertNil(store.reviewCue())
+
+        // 7. Private or invalid timestamp never shows review cue
+        api.storyJSON = makeStoryJSON(shared: false)
+        await store.refresh()
+        XCTAssertNil(store.reviewCue())
+
+        api.storyJSON = makeStoryJSON(shared: true, acknowledgedAt: "not-a-date")
+        await store.refresh()
+        XCTAssertNil(store.reviewCue())
+    }
 }
