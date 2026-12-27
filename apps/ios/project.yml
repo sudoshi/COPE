@@ -24,6 +24,9 @@ packages:
     path: Packages/FeatureToday
   SwiftPieces:
     path: Packages/SwiftPieces
+  SharedSwiftUI:
+    url: https://github.com/sudoshi/SharedSwiftUI
+    exactVersion: 1.1.0
 targets:
   COPE:
     type: application
@@ -52,6 +55,8 @@ targets:
       - package: DesignSystem
       - package: FeatureToday
       - package: SwiftPieces
+      - package: SharedSwiftUI
+        product: SharedSwiftUI
     settings:
       base:
         INFOPLIST_FILE: COPE/Resources/Info.plist
@@ -127,6 +132,8 @@ targets:
       - path: Extensions/NoteService/NoteService.swift
     dependencies:
       - target: COPE
+      - package: SharedSwiftUI
+        product: SharedSwiftUITesting
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -9,6 +9,78 @@
           "revision": "862808b2070cd908cb04f9aafe7de83d35f81b05",
           "version": "0.6.7"
         }
+      },
+      {
+        "package": "ConfettiSwiftUI",
+        "repositoryURL": "https://github.com/simibac/ConfettiSwiftUI",
+        "state": {
+          "branch": null,
+          "revision": "9ae5bc2ce2149980884d4612321c3a266d6bf82c",
+          "version": "3.0.0"
+        }
+      },
+      {
+        "package": "FabBar",
+        "repositoryURL": "https://github.com/ryanashcraft/FabBar",
+        "state": {
+          "branch": null,
+          "revision": "4f05fc7815fc676683807574fec4a826f49588da",
+          "version": "1.1.0"
+        }
+      },
+      {
+        "package": "PopupView",
+        "repositoryURL": "https://github.com/exyte/PopupView",
+        "state": {
+          "branch": null,
+          "revision": "59e78e1a15f9cb00e325e4dd9df654a480d21b44",
+          "version": "5.0.11"
+        }
+      },
+      {
+        "package": "Pow",
+        "repositoryURL": "https://github.com/EmergeTools/Pow",
+        "state": {
+          "branch": null,
+          "revision": "a504eb6d144bcf49f4f33029a2795345cb39e6b4",
+          "version": "1.0.5"
+        }
+      },
+      {
+        "package": "SharedSwiftUI",
+        "repositoryURL": "https://github.com/sudoshi/SharedSwiftUI",
+        "state": {
+          "branch": null,
+          "revision": "0ebf4d321abb07465b8a3c63a5bdeddc40b6a1c3",
+          "version": "1.1.0"
+        }
+      },
+      {
+        "package": "UniversalGlass",
+        "repositoryURL": "https://github.com/Aeastr/UniversalGlass",
+        "state": {
+          "branch": null,
+          "revision": "58c094f1061f2af342c5ac45bb8d682d0142c851",
+          "version": "1.1.1"
+        }
+      },
+      {
+        "package": "ViewInspector",
+        "repositoryURL": "https://github.com/nalexn/ViewInspector",
+        "state": {
+          "branch": null,
+          "revision": "2dacb6e514be19379c605a5a11564d0f3fea89d9",
+          "version": "0.10.5"
+        }
+      },
+      {
+        "package": "WhatsNewKit",
+        "repositoryURL": "https://github.com/SvenTiigi/WhatsNewKit",
+        "state": {
+          "branch": null,
+          "revision": "6157c77e8be9b3d2310bc680681b61a8d9e290ac",
+          "version": "2.2.1"
+        }
       }
     ]
   },
