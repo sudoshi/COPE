@@ -19,6 +19,7 @@ import { PatientFilterSchema, UpdatePatientProfileSchema, UuidSchema } from '@co
 import { auditLog } from '../../middleware/audit.js';
 import { publishPatientStatusChange } from '../../plugins/websocket.js';
 import patientMeRoutes from './me.js';
+import patientCrisisRoutes from './crisis.js';
 import { canAccessPatient } from '../../services/patient-access.js';
 
 export default async function patientRoutes(fastify: FastifyInstance): Promise<void> {
@@ -34,6 +35,8 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
 
   // Register /me sub-routes first — static prefix takes priority over /:id
   await fastify.register(patientMeRoutes, { prefix: '/me' });
+  // Crisis status: its basis, and a recorded way out of it
+  await fastify.register(patientCrisisRoutes);
 
   // ---------------------------------------------------------------------------
   // GET /patients — list clinician's caseload

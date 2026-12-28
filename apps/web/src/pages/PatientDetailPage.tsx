@@ -17,6 +17,7 @@ import {
   Legend,
 } from 'recharts';
 import { format, parseISO, differenceInYears, subDays } from 'date-fns';
+import { CrisisStatusPanel } from '../components/CrisisStatusPanel.js';
 import { mergeRecordUpdate } from '../lib/patient-update.js';
 import { alertActions } from '../lib/alert-actions.js';
 import {
@@ -2709,6 +2710,19 @@ function PatientWorkspace({ patientId, token, clinicianId }: { patientId: string
           )}
         </div>
       </div>
+
+      {patient && patient.status === 'crisis' && patientId && (
+        <CrisisStatusPanel
+          patientId={patientId}
+          patientName={`${patient.first_name} ${patient.last_name}`}
+          token={token}
+          onEnded={(updated) => {
+            setPatient((current) => (current ? mergeRecordUpdate(current, updated as Partial<Patient>) : current));
+            setEditStatus('active');
+            setActionToast({ text: 'Crisis status ended. Patient is Active.' });
+          }}
+        />
+      )}
 
       {/* ── Tab bar (prototype .detail-tab-bar style) ── */}
       <div className="detail-tab-bar">

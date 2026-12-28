@@ -306,6 +306,7 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 ## L. Cross-cutting and data integrity
 
 - [ ] `L-01` **Blocker · Live** — 147 of 156 active patients are in Crisis status, and 144 of them have no open critical alert. A daily check-in with any suicidal ideation sets the patient to Crisis, and nothing ever returns them. Crisis has lost its meaning on every screen that shows it. Needs a clinical decision on when and how a patient leaves Crisis.
+  - Partly fixed 2026-12-28: the chart now shows what the Crisis status rests on and a clinician can end it with a recorded reason. Still open: the rule (owner's decision) and correcting the patients already stuck (data change, owner's confirmation).
 - [ ] `L-02` **Major · Code** — Errors are swallowed as "no data" across the app: chart tabs, Reports, Trends, global search, the OMOP tab, invites. Plan item `P0-W2-05` covers this; it is done for Alerts, Dashboard and Patients only.
 - [ ] `L-03` **Major · Code** — Administrator paths cross organisations in several routes: alerts list, caseload, trends, reports list, OMOP exports, and the chart routes in `F-12`.
 - [ ] `L-04` **Major · Code** — Two different ideas of "administrator" are in use. Some routes ask the token; others look the person up in the database. That is why the demo administrators are refused by the Admin Panel yet can open every patient.
