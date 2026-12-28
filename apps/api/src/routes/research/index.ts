@@ -140,7 +140,7 @@ export default async function researchRoutes(fastify: FastifyInstance): Promise<
     };
 
     await researchQueue.add('export', jobData, {
-      jobId:    `research:${row.id}`,
+      jobId:    `research-${row.id}`, // no colon: BullMQ refuses a two-part custom id
       attempts: 2,
       backoff: { type: 'fixed', delay: 10000 },
     });

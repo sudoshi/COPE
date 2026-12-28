@@ -72,6 +72,17 @@ describe('POST /reports', () => {
     expect(res.statusCode).toBe(202);
     expect(inserted()).toBe(true);
     expect(queue.add).toHaveBeenCalledTimes(1);
+    // BullMQ throws on a custom id containing a colon; that was a 500 on every request.
+    const [, , opts] = queue.add.mock.calls[0] as unknown as [string, unknown, { jobId: string }];
+    expect(opts.jobId).toBe('report-r1');
+    expect(opts.jobId).not.toContain(':');
+  });
+
+  it('marks the report failed when the job cannot be queued', async () => {
+    queue.add.mockRejectedValueOnce(new Error('redis down'));
+    const res = await request(await buildApp(), { report_type: 'weekly_summary', patient_id: PATIENT_ID });
+    expect(res.statusCode).toBe(500);
+    expect(db.calls.some((c) => c.text.includes("SET status = 'failed'"))).toBe(true);
   });
 
   it.each(['monthly_summary', 'clinical_export'])(

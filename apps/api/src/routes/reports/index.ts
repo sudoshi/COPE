@@ -138,11 +138,19 @@ export default async function reportRoutes(fastify: FastifyInstance): Promise<vo
       title: reportTitle,
     };
 
-    await reportQueue.add('generate', jobData, {
-      jobId: `report:${report.id}`, // idempotent re-enqueue
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 5000 },
-    });
+    // BullMQ refuses a custom job id with a colon in it (it throws "Custom Id
+    // cannot contain :"), which made every report request a 500.
+    try {
+      await reportQueue.add('generate', jobData, {
+        jobId: `report-${report.id}`, // idempotent re-enqueue
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+      });
+    } catch (err) {
+      // Do not leave a row that reads "pending" for a job that was never queued.
+      await sql`UPDATE clinical_reports SET status = 'failed' WHERE id = ${report.id}`;
+      throw err;
+    }
 
     return reply.status(202).send({
       success: true,
