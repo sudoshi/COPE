@@ -38,6 +38,11 @@ const REPORT_TYPE_LABEL: Record<string, string> = {
 // Reports that require a patient_id + care-team check
 const REQUIRES_PATIENT = new Set(['weekly_summary', 'cda_handover']);
 
+// Report types the worker can actually produce. Population Summary and the
+// cover-clinician Handover have no generator yet (planned for Phase 5); until
+// then a request for one is refused here rather than queued to fail.
+const GENERATABLE = new Set(['weekly_summary', 'cda_handover']);
+
 export default async function reportRoutes(fastify: FastifyInstance): Promise<void> {
   const clinicianOnly = { preHandler: [fastify.requireRole(['clinician', 'admin'])] };
 
@@ -46,6 +51,16 @@ export default async function reportRoutes(fastify: FastifyInstance): Promise<vo
   // ---------------------------------------------------------------------------
   fastify.post('/', clinicianOnly, async (request, reply) => {
     const body = CreateReportSchema.parse(request.body);
+    if (!GENERATABLE.has(body.report_type)) {
+      return reply.status(422).send({
+        success: false,
+        error: {
+          code: 'REPORT_TYPE_UNAVAILABLE',
+          message: `${REPORT_TYPE_LABEL[body.report_type] ?? 'This report'} is not available yet.`,
+        },
+      });
+    }
+
     const isAdmin = await isAdminUser(request.user.sub);
 
     // For individual patient reports, verify care team access (admin bypasses)
@@ -54,6 +69,18 @@ export default async function reportRoutes(fastify: FastifyInstance): Promise<vo
         return reply.status(400).send({
           success: false,
           error: { code: 'BAD_REQUEST', message: 'patient_id is required for individual patient reports' },
+        });
+      }
+      // The patient must belong to the caller's organisation, admins included.
+      const [inOrg] = await sql<{ id: string }[]>`
+        SELECT id FROM patients
+        WHERE id = ${body.patient_id} AND organisation_id = ${request.user.org_id}
+        LIMIT 1
+      `;
+      if (!inOrg) {
+        return reply.status(404).send({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'Patient not found' },
         });
       }
       if (!isAdmin) {

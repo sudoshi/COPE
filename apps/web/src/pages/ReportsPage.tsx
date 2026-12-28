@@ -5,7 +5,7 @@
 // =============================================================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileText, Users, RefreshCw, Clock, X, type LucideIcon } from 'lucide-react';
 import { Icon } from '../components/ui/Icon.js';
 import { api, ApiError } from '../services/api.js';
@@ -57,13 +57,16 @@ const REPORT_TYPES: Array<{
   title: string;
   desc: string;
   days: number;
+  /** False until the worker has a generator for this type. */
+  available: boolean;
 }> = [
   {
     key: 'weekly_summary',
     icon: FileText,
     title: 'Individual Patient',
-    desc: '30-day mood, triggers, symptoms and medication adherence. Export as PDF for clinical handoff.',
+    desc: 'Mood, sleep, alerts, medication adherence and clinical notes for one patient over the period. PDF.',
     days: 30,
+    available: true,
   },
   {
     key: 'monthly_summary',
@@ -71,6 +74,7 @@ const REPORT_TYPES: Array<{
     title: 'Population Summary',
     desc: 'Aggregate outcomes across your caseload. Suitable for department review and supervision.',
     days: 30,
+    available: false,
   },
   {
     key: 'clinical_export',
@@ -78,8 +82,12 @@ const REPORT_TYPES: Array<{
     title: 'Handover Report',
     desc: 'Flagged patients, active alerts, and outstanding actions for cover clinician.',
     days: 90,
+    available: false,
   },
 ];
+
+// Only types that can actually be generated are offered (audit I-01).
+const AVAILABLE_REPORT_TYPES = REPORT_TYPES.filter((t) => t.available);
 
 function fmtBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -190,6 +198,19 @@ export function ReportsPage() {
   // Handlers
   // ---------------------------------------------------------------------------
 
+  // Arriving from a chart ("Generate Report") opens the individual report form
+  // with that patient already chosen (P0-W1-07).
+  const [searchParams] = useSearchParams();
+  const urlPatientId = searchParams.get('patientId');
+  useEffect(() => {
+    if (!urlPatientId) return;
+    const { start, end } = defaultRange(30);
+    setFormStart(start); setFormEnd(end);
+    setFormPatient(urlPatientId);
+    setFormError(null);
+    setActiveType('weekly_summary');
+  }, [urlPatientId]);
+
   const handleCardClick = (key: typeof REPORT_TYPES[number]['key'], days: number) => {
     if (activeType === key) { setActiveType(null); return; }
     const { start, end } = defaultRange(days);
@@ -224,14 +245,14 @@ export function ReportsPage() {
   return (
     <div className="view-pad clinical-page clinical-reports">
 
-      {/* ── 3 Report-type cards ── */}
+      {/* ── Report-type cards ── */}
       <div className="panel anim">
         <div className="panel-header">
           <div className="panel-title">Generate Clinical Reports</div>
           <div className="panel-sub">Select a report type to begin</div>
         </div>
         <div className="report-options">
-          {REPORT_TYPES.map((rt) => (
+          {AVAILABLE_REPORT_TYPES.map((rt) => (
             <div
               key={rt.key}
               className={activeType === rt.key ? 'report-type-card selected' : 'report-type-card'}

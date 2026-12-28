@@ -79,7 +79,7 @@ interface AlertRow {
   created_at: string;
   severity: string;
   title: string;
-  rule_key: string;
+  rule_key: string | null;
   status: string;
 }
 
@@ -100,8 +100,8 @@ interface NoteRow {
 }
 
 interface JournalRow {
-  created_at: string;
-  title: string | null;
+  entry_date: string;
+  word_count: number | null;
   mood_at_writing: number | null;
 }
 
@@ -111,51 +111,75 @@ interface JournalRow {
 
 type ReportJobDataWithPatient = ReportJobData & { patientId: string };
 
-async function fetchReportData(job: ReportJobDataWithPatient) {
-  const { patientId, clinicianId, periodStart, periodEnd } = job;
+export async function fetchReportData(job: ReportJobDataWithPatient) {
+  const { patientId, clinicianId, orgId, periodStart, periodEnd } = job;
 
   const [patient, clinician, entries, alerts, meds, notes, journals] = await Promise.all([
-    // Patient demographics
+    // Patient demographics. Active diagnoses come from patient_diagnoses; the
+    // primary ICD-10 code on the patient row is the fallback. Pinned to the
+    // requesting organisation.
     sql<PatientRow[]>`
-      SELECT id, first_name, last_name, mrn, date_of_birth, gender,
-             diagnosis, risk_level, status
-      FROM patients WHERE id = ${patientId} LIMIT 1
+      SELECT p.id, p.first_name, p.last_name, p.mrn, p.date_of_birth, p.gender,
+             COALESCE(
+               (SELECT STRING_AGG(
+                         pd.icd10_code || COALESCE(' — ' || pd.description_override, ''),
+                         '; ' ORDER BY pd.is_primary DESC, pd.diagnosed_at)
+                  FROM patient_diagnoses pd
+                 WHERE pd.patient_id = p.id AND pd.resolved_at IS NULL),
+               p.primary_icd10_code
+             ) AS diagnosis,
+             p.risk_level, p.status
+      FROM patients p
+      WHERE p.id = ${patientId} AND p.organisation_id = ${orgId}
+      LIMIT 1
     `,
 
     // Clinician info + notification prefs
     sql<ClinicianRow[]>`
-      SELECT c.first_name, c.last_name, u.email,
+      SELECT c.first_name, c.last_name, c.email,
              np.push_token,
              COALESCE(np.alert_push_enabled, TRUE)  AS alert_push_enabled,
              COALESCE(np.alert_email_enabled, TRUE) AS alert_email_enabled
       FROM clinicians c
-      JOIN users u ON u.id = c.user_id
-      LEFT JOIN notification_prefs np ON np.user_id = u.id
+      LEFT JOIN clinician_notification_preferences np ON np.clinician_id = c.id
       WHERE c.id = ${clinicianId} LIMIT 1
     `,
 
-    // Daily entries in range (with sleep + exercise via joins)
+    // Daily entries in range. Sleep and exercise are read per entry so that
+    // two exercise logs on one day do not duplicate the row.
     sql<DailyEntryRow[]>`
       SELECT
         de.entry_date,
         de.mood,
         de.coping,
-        sl.hours  AS sleep_hours,
+        sl.hours   AS sleep_hours,
         sl.minutes AS sleep_minutes,
-        el.duration_minutes AS exercise_minutes,
+        (SELECT SUM(el.duration_minutes)::INT FROM exercise_logs el
+          WHERE el.daily_entry_id = de.id) AS exercise_minutes,
         de.submitted_at,
         de.notes
       FROM daily_entries de
-      LEFT JOIN sleep_logs sl ON sl.daily_entry_id = de.id
-      LEFT JOIN exercise_logs el ON el.daily_entry_id = de.id
+      LEFT JOIN LATERAL (
+        SELECT s.hours, s.minutes FROM sleep_logs s
+        WHERE s.daily_entry_id = de.id
+        ORDER BY s.created_at DESC LIMIT 1
+      ) sl ON TRUE
       WHERE de.patient_id = ${patientId}
         AND de.entry_date BETWEEN ${periodStart}::DATE AND ${periodEnd}::DATE
       ORDER BY de.entry_date ASC
     `,
 
-    // Clinical alerts in range
+    // Clinical alerts in range. The table has no status column; status is
+    // derived the same way the alerts routes derive it.
     sql<AlertRow[]>`
-      SELECT created_at, severity, title, rule_key, status
+      SELECT created_at, severity, title,
+             COALESCE(rule_key, alert_type) AS rule_key,
+             CASE
+               WHEN auto_resolved = TRUE        THEN 'resolved'
+               WHEN escalated_at IS NOT NULL    THEN 'escalated'
+               WHEN acknowledged_at IS NOT NULL THEN 'acknowledged'
+               ELSE 'new'
+             END AS status
       FROM clinical_alerts
       WHERE patient_id = ${patientId}
         AND created_at::DATE BETWEEN ${periodStart}::DATE AND ${periodEnd}::DATE
@@ -163,19 +187,22 @@ async function fetchReportData(job: ReportJobDataWithPatient) {
       LIMIT 20
     `,
 
-    // Medications + adherence for the period
+    // Current medications + adherence for the period
     sql<MedRow[]>`
       SELECT
-        ms.name, ms.dosage, ms.frequency,
-        COUNT(ml.id)                               AS total_doses,
-        COUNT(ml.id) FILTER (WHERE ml.taken = TRUE) AS taken_doses
-      FROM medication_schedules ms
-      LEFT JOIN medication_logs ml
-        ON ml.medication_id = ms.id
-        AND ml.logged_date BETWEEN ${periodStart}::DATE AND ${periodEnd}::DATE
-      WHERE ms.patient_id = ${patientId}
-        AND ms.is_active = TRUE
-      GROUP BY ms.id, ms.name, ms.dosage, ms.frequency
+        pm.medication_name AS name,
+        NULLIF(CONCAT_WS(' ', pm.dose::FLOAT8::TEXT, pm.dose_unit), '') AS dosage,
+        COALESCE(pm.frequency_other, pm.frequency::TEXT, '') AS frequency,
+        COUNT(mal.id)::INT                                AS total_doses,
+        COUNT(mal.id) FILTER (WHERE mal.taken = TRUE)::INT AS taken_doses
+      FROM patient_medications pm
+      LEFT JOIN medication_adherence_logs mal
+        ON mal.patient_medication_id = pm.id
+        AND mal.entry_date BETWEEN ${periodStart}::DATE AND ${periodEnd}::DATE
+      WHERE pm.patient_id = ${patientId}
+        AND pm.discontinued_at IS NULL
+      GROUP BY pm.id, pm.medication_name, pm.dose, pm.dose_unit, pm.frequency, pm.frequency_other
+      ORDER BY pm.medication_name
     `,
 
     // Clinician notes on this patient in range (non-private only for report)
@@ -192,14 +219,16 @@ async function fetchReportData(job: ReportJobDataWithPatient) {
       LIMIT 10
     `,
 
-    // Shared journal entries (titles only — bodies omitted; clinician reads separately)
+    // Journal entries the patient shared (dates and length only — bodies are
+    // omitted; the clinician reads them in the chart)
     sql<JournalRow[]>`
-      SELECT created_at, title, mood_at_writing
-      FROM journal_entries
-      WHERE patient_id = ${patientId}
-        AND is_shared_with_care_team = TRUE
-        AND created_at::DATE BETWEEN ${periodStart}::DATE AND ${periodEnd}::DATE
-      ORDER BY created_at DESC
+      SELECT je.entry_date, je.word_count, de.mood AS mood_at_writing
+      FROM journal_entries je
+      LEFT JOIN daily_entries de ON de.id = je.daily_entry_id
+      WHERE je.patient_id = ${patientId}
+        AND je.shared_with_clinician = TRUE
+        AND je.entry_date BETWEEN ${periodStart}::DATE AND ${periodEnd}::DATE
+      ORDER BY je.entry_date DESC
       LIMIT 10
     `,
   ]);
@@ -255,7 +284,7 @@ function buildMoodSvg(entries: DailyEntryRow[]): string {
   const xLabels = labelIndices.map((i) => {
     const x = PAD.left + (i / (n - 1)) * chartW;
     const d = new Date(submitted[i]!.entry_date);
-    const label = `${d.getMonth() + 1}/${d.getDate()}`;
+    const label = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
     return `<text x="${x.toFixed(1)}" y="${H - 4}" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#999">${label}</text>`;
   }).join('');
 
@@ -292,7 +321,20 @@ function buildMoodSvg(entries: DailyEntryRow[]): string {
 // HTML template
 // ---------------------------------------------------------------------------
 
-function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<typeof fetchReportData>>): string {
+/**
+ * Escapes text for the report HTML. Notes, alert titles and names are typed
+ * by people; unescaped they would run as markup inside the PDF renderer.
+ */
+export function esc(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<typeof fetchReportData>>): string {
   const { patient, clinician, entries, alerts, meds, notes, journals } = data;
   if (!patient) return '<html><body>Patient not found</body></html>';
 
@@ -322,8 +364,20 @@ function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<type
 
   const dob = new Date(patient.date_of_birth);
   const age = Math.floor((Date.now() - dob.getTime()) / 31557600000);
-  const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const fmtShort = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const fmtDate = (value: string | Date) =>
+    new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  // Calendar dates (period bounds, date of birth) carry no time zone.
+  const fmtCalendarDate = (value: string | Date) =>
+    new Date(value).toLocaleDateString('en-US', {
+      month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+    });
+  // postgres.js returns Date objects for both column kinds.
+  const fmtShort = (value: string | Date) =>
+    new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  // DATE columns arrive as midnight UTC; formatting them in local time would
+  // show the previous day west of Greenwich.
+  const fmtDay = (value: string | Date) =>
+    new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   const moodSvg = buildMoodSvg(entries);
 
@@ -334,29 +388,29 @@ function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<type
     const sleepCell = e.sleep_hours !== null ? `${e.sleep_hours}h${e.sleep_minutes ? ` ${e.sleep_minutes}m` : ''}` : '—';
     const exCell = e.exercise_minutes ? `${e.exercise_minutes}m` : '—';
     return `<tr>
-      <td>${fmtShort(e.entry_date)}</td>
+      <td>${fmtDay(e.entry_date)}</td>
       <td style="text-align:center">${moodCell}</td>
       <td style="text-align:center">${e.coping ?? '—'}</td>
       <td style="text-align:center">${sleepCell}</td>
       <td style="text-align:center">${exCell}</td>
-      <td style="color:#555;font-size:11px">${e.notes ? e.notes.slice(0, 80) + (e.notes.length > 80 ? '…' : '') : ''}</td>
+      <td style="color:#555;font-size:11px">${e.notes ? esc(e.notes.slice(0, 80)) + (e.notes.length > 80 ? '…' : '') : ''}</td>
     </tr>`;
   }).join('');
 
   const alertRows = alerts.map((a) => `<tr>
     <td>${fmtShort(a.created_at)}</td>
     <td><span style="color:${severityColor[a.severity] ?? '#555'};font-weight:600;font-size:11px;text-transform:uppercase">${a.severity}</span></td>
-    <td>${a.title}</td>
-    <td style="color:#888;font-size:11px">${a.rule_key}</td>
-    <td style="color:#888;font-size:11px;text-transform:capitalize">${a.status.replace('_', ' ')}</td>
+    <td>${esc(a.title)}</td>
+    <td style="color:#888;font-size:11px">${esc(a.rule_key ?? '')}</td>
+    <td style="color:#888;font-size:11px;text-transform:capitalize">${esc(a.status.replace('_', ' '))}</td>
   </tr>`).join('');
 
   const medRows = meds.map((m) => {
     const adh = m.total_doses > 0 ? Math.round((Number(m.taken_doses) / Number(m.total_doses)) * 100) : null;
     return `<tr>
-      <td>${m.name}</td>
-      <td>${m.dosage ?? '—'}</td>
-      <td style="text-transform:capitalize">${m.frequency.replace(/_/g, ' ')}</td>
+      <td>${esc(m.name)}</td>
+      <td>${m.dosage ? esc(m.dosage) : '—'}</td>
+      <td style="text-transform:capitalize">${esc(m.frequency.replace(/_/g, ' ')) || '—'}</td>
       <td style="text-align:center;font-weight:600;color:${adh !== null && adh < 70 ? '#d62828' : '#6a994e'}">
         ${adh !== null ? `${adh}%` : '—'}
       </td>
@@ -365,13 +419,13 @@ function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<type
 
   const noteRows = notes.map((n) => `<tr>
     <td style="white-space:nowrap">${fmtShort(n.created_at)}</td>
-    <td style="color:#888;font-size:11px;text-transform:capitalize;white-space:nowrap">${n.note_type.replace(/_/g, ' ')}</td>
-    <td>${n.body.slice(0, 200)}${n.body.length > 200 ? '…' : ''}</td>
+    <td style="color:#888;font-size:11px;text-transform:capitalize;white-space:nowrap">${esc(n.note_type.replace(/_/g, ' '))}</td>
+    <td>${esc(n.body.slice(0, 200))}${n.body.length > 200 ? '…' : ''}</td>
   </tr>`).join('');
 
   const journalRows = journals.map((j) => `<tr>
-    <td style="white-space:nowrap">${fmtShort(j.created_at)}</td>
-    <td>${j.title ?? '<em>Untitled</em>'}</td>
+    <td style="white-space:nowrap">${fmtDay(j.entry_date)}</td>
+    <td style="text-align:center">${j.word_count ?? '—'}</td>
     <td style="text-align:center">${j.mood_at_writing ?? '—'}</td>
   </tr>`).join('');
 
@@ -426,9 +480,9 @@ function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<type
     </div>
     <div class="report-meta">
       <div class="report-type">${reportTypeLabel[job.reportType] ?? job.reportType}</div>
-      <div class="report-date">Period: ${fmtDate(job.periodStart)} – ${fmtDate(job.periodEnd)}</div>
+      <div class="report-date">Period: ${fmtCalendarDate(job.periodStart)} – ${fmtCalendarDate(job.periodEnd)}</div>
       <div class="report-date">Generated: ${fmtDate(new Date().toISOString())}</div>
-      ${clinician ? `<div class="report-date">Clinician: ${clinician.first_name} ${clinician.last_name}</div>` : ''}
+      ${clinician ? `<div class="report-date">Clinician: ${esc(clinician.first_name)} ${esc(clinician.last_name)}</div>` : ''}
     </div>
   </div>
 
@@ -436,27 +490,27 @@ function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<type
   <div class="patient-block">
     <div>
       <div class="patient-label">Patient</div>
-      <div class="patient-value" style="font-size:15px;font-weight:700">${patient.first_name} ${patient.last_name}</div>
-      <div style="font-size:11px;color:#888;margin-top:2px">MRN: ${patient.mrn}</div>
+      <div class="patient-value" style="font-size:15px;font-weight:700">${esc(patient.first_name)} ${esc(patient.last_name)}</div>
+      <div style="font-size:11px;color:#888;margin-top:2px">MRN: ${esc(patient.mrn)}</div>
     </div>
     <div>
       <div class="patient-label">Date of Birth</div>
-      <div class="patient-value">${fmtDate(patient.date_of_birth)} (${age}y)</div>
-      ${patient.gender ? `<div style="font-size:11px;color:#888;text-transform:capitalize">${patient.gender}</div>` : ''}
+      <div class="patient-value">${fmtCalendarDate(patient.date_of_birth)} (${age}y)</div>
+      ${patient.gender ? `<div style="font-size:11px;color:#888;text-transform:capitalize">${esc(patient.gender)}</div>` : ''}
     </div>
     ${patient.diagnosis ? `<div>
       <div class="patient-label">Diagnosis</div>
-      <div class="patient-value">${patient.diagnosis}</div>
+      <div class="patient-value">${esc(patient.diagnosis)}</div>
     </div>` : ''}
     <div>
       <div class="patient-label">Risk Level</div>
       <div class="patient-value" style="font-weight:600;color:${riskColor[patient.risk_level ?? ''] ?? '#555'};text-transform:capitalize">
-        ${patient.risk_level ?? 'Not set'}
+        ${esc(patient.risk_level ?? 'Not set')}
       </div>
     </div>
     <div>
       <div class="patient-label">Status</div>
-      <div class="patient-value" style="text-transform:capitalize">${patient.status}</div>
+      <div class="patient-value" style="text-transform:capitalize">${esc(patient.status)}</div>
     </div>
   </div>
 
@@ -522,12 +576,12 @@ function renderHtml(job: ReportJobDataWithPatient, data: Awaited<ReturnType<type
     </table>
   </div>` : ''}
 
-  <!-- Shared journal entries (titles only) -->
+  <!-- Shared journal entries (dates and length only) -->
   ${journals.length > 0 ? `
   <div class="section">
     <div class="section-title">Shared Journal Entries (${journals.length})</div>
     <table>
-      <thead><tr><th>Date</th><th>Title</th><th>Mood</th></tr></thead>
+      <thead><tr><th>Date</th><th style="text-align:center">Words</th><th style="text-align:center">Mood that day</th></tr></thead>
       <tbody>${journalRows}</tbody>
     </table>
     <div style="font-size:10px;color:#aaa;margin-top:6px">Journal entry bodies are not included in this report. View full entries in the COPE clinician dashboard.</div>

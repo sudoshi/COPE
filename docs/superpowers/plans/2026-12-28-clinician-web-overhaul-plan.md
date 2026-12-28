@@ -273,7 +273,7 @@ Goal: close what the audit found and put guard rails in place before any large c
 - [x] `P0-W1-04` Fix alert Escalate: clinician picker, correct payload, visible error.
 - [ ] `P0-W1-05` Replace the chart "Escalate Alert" button's silent status change with a confirmed, audited action. *(Audit `F-03`.)*
 - [x] `P0-W1-06` Fix pending invites not rendering.
-- [ ] `P0-W1-07` Make Reports read `patientId` from the URL.
+- [x] `P0-W1-07` Make Reports read `patientId` from the URL.
 - [x] `P0-W1-08` Add a 90-day mood view (additive migration) or relabel the 30-day views truthfully. *(Audit `F-04`.)*
 - [x] `P0-W1-09` Fix the critical-alert badge overcount.
 
@@ -309,8 +309,8 @@ Added 2026-12-28 from `2026-12-28-clinician-web-functional-audit.md`. Six of the
 - [x] `P0-W5-03` Chart: offer Resolve on acknowledged alerts. *(Audit `F-02`.)*
 - [ ] `P0-W5-04` Alerts: give an escalated alert a recipient view, a notification and follow-on actions; check the recipient is in the organisation and on the care team. *(Audit `E-01`.)*
 - [x] `P0-W5-05` Cohort Builder: reproduce the results-panel crash once access works, coerce numeric fields at the API boundary, add an error boundary. *(Audit `J-02`.)*
-- [ ] `P0-W5-06` Reports: rewrite the Individual Patient report queries against the real schema, with a test that generates one report end to end. *(Audit `I-02`.)*
-- [ ] `P0-W5-07` Reports: hide Population Summary and Handover until each has a generator; build them in Phase 5. *(Audit `I-01`.)*
+- [x] `P0-W5-06` Reports: rewrite the Individual Patient report queries against the real schema, with a test that generates one report end to end. *(Audit `I-02`.)*
+- [x] `P0-W5-07` Reports: hide Population Summary and Handover until each has a generator; build them in Phase 5. *(Audit `I-01`.)*
 - [ ] `P0-W5-08` Admin: add staff. Align the role list in the API with the database constraint, then add the create or invite screen. *(Audit `B-02`.)*
 - [ ] `P0-W5-09` Crisis status: owner decides the clinical rule for leaving Crisis; then implement it and correct the 147 stuck demo patients (data change, owner confirmation required). *(Audit `L-01`; blocked on the decision.)*
 

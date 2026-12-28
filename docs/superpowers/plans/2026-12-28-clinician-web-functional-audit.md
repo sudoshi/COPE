@@ -249,8 +249,8 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 
 ## I. Reports
 
-- [ ] `I-01` **Blocker · Code** — Population Summary and Handover always fail. The page offers both; the worker rejects every job without a patient, and no renderer exists for either. `web/pages/ReportsPage.tsx:69-81`, `api/workers/report-generator.ts:689`.
-- [ ] `I-02` **Blocker · Live** — The Individual Patient report cannot run. Its queries name tables and columns that are not in the production database: `users`, `notification_prefs`, `medication_schedules`, `medication_logs`, `patients.diagnosis`, `clinical_alerts.status`, `journal_entries.is_shared_with_care_team`. `api/workers/report-generator.ts:120-200`. Production holds no report rows at all.
+- [x] `I-01` **Blocker · Code** — Population Summary and Handover always fail. The page offers both; the worker rejects every job without a patient, and no renderer exists for either. `web/pages/ReportsPage.tsx:69-81`, `api/workers/report-generator.ts:689`.
+- [x] `I-02` **Blocker · Live** — The Individual Patient report cannot run. Its queries name tables and columns that are not in the production database: `users`, `notification_prefs`, `medication_schedules`, `medication_logs`, `patients.diagnosis`, `clinical_alerts.status`, `journal_entries.is_shared_with_care_team`. `api/workers/report-generator.ts:120-200`. Production holds no report rows at all.
 - [ ] `I-03` **Major · Code** — A failed report gives no reason and no retry; the table has no error column.
 - [ ] `I-04` **Major · Code** — If the worker is down a report stays "Queued" forever; the page polls every five seconds with no timeout or cancel.
 - [ ] `I-05` **Major · Code** — The download link is signed once for seven days and cannot be renewed, though the file is kept for 90. The page shows "Link expired" with no way to regenerate. The link carries the only authorisation and is also sent by email. `api/workers/report-generator.ts:574, 723-735`.
