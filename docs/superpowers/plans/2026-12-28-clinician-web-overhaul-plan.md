@@ -310,15 +310,15 @@ Goal: the Aetheris foundation is in the repo and the new shell is live, with exi
 
 **Wave 1.1 — Tokens and tooling** (Lane A)
 
-- [ ] `P1-W1-01` Add Tailwind 3.4, PostCSS, `tailwindcss-animate`, CVA, `clsx`, `tailwind-merge`, Radix packages, cmdk, sonner, Zustand. Confirm lucide 1.x icon names.
-- [ ] `P1-W1-02` Port `tokens-base/dark/light.css` and define the missing tokens (`--neo-border`, `--neo-border-strong`, `--chart-label`, `text-soft`).
-- [ ] `P1-W1-03` Port the palette engine; add `cope-blue` in dark and light, derived from the iOS `DesignTokens.swift` blue; accent surfaces follow the palette, while the five signal colours never change with it.
-- [ ] `P1-W1-04` Port `tailwind.config.ts` bridge; make `primary` a channel token so opacity modifiers work.
-- [ ] `P1-W1-05` Theme store on Zustand (`auto/dark/light` × palette), applied before first paint; migrate legacy palette ids.
-- [ ] `P1-W1-06` Fonts: Inter and Fira Code only; remove the three legacy font sets.
-- [ ] `P1-W1-07` Legacy CSS and Tailwind coexist: legacy variables aliased to new tokens so unmigrated pages recolour instead of breaking.
+- [x] `P1-W1-01` Add Tailwind 3.4, PostCSS, `tailwindcss-animate`, CVA, `clsx`, `tailwind-merge`, Radix packages, cmdk, sonner, Zustand. Confirm lucide 1.x icon names.
+- [x] `P1-W1-02` Port `tokens-base/dark/light.css` and define the missing tokens (`--neo-border`, `--neo-border-strong`, `--chart-label`, `text-soft`).
+- [x] `P1-W1-03` Port the palette engine; add `cope-blue` in dark and light, derived from the iOS `DesignTokens.swift` blue; accent surfaces follow the palette, while the five signal colours never change with it.
+- [x] `P1-W1-04` Port `tailwind.config.ts` bridge; make `primary` a channel token so opacity modifiers work.
+- [x] `P1-W1-05` Theme store on Zustand (`auto/dark/light` × palette), applied before first paint; migrate legacy palette ids.
+- [ ] `P1-W1-06` Fonts: Fraunces (headings) and Figtree (body), self-hosted, per D4 as amended; remove the legacy font sets. (New fonts landed 2026-12-28; legacy font declarations in unmigrated CSS still to remove.)
+- [x] `P1-W1-07` Legacy CSS and Tailwind coexist: legacy variables aliased to new tokens so unmigrated pages recolour instead of breaking.
 - [ ] `P1-W1-08` Rewrite `check-readability.sh` and the ESLint rule for the 12px floor.
-- [ ] `P1-W1-09` Contrast check script: every text/surface token pair meets WCAG AA in both themes.
+- [x] `P1-W1-09` Contrast check script: every text/surface token pair meets WCAG AA in both themes.
 
 **Wave 1.2 — Primitives and shared components** (Lane B)
 
