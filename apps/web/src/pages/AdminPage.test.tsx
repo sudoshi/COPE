@@ -220,4 +220,47 @@ describe('AdminPage — Wave 0.2 truthfulness', () => {
     await screen.findByText('System Administrator');
     expect(screen.queryByRole('button', { name: /^edit$/i })).toBeNull();
   });
+
+  // Audit B-02: there was no way to add a staff member.
+  it('P0-W5-08: adds a staff member through POST /admin/users and says what happens next', async () => {
+    render(<AdminPage />);
+    fireEvent.click(screen.getByTestId('admin-tab-users'));
+    await screen.findByText('Priya Patel');
+
+    fireEvent.click(screen.getByTestId('add-staff-btn'));
+    const panel = screen.getByTestId('add-staff-panel');
+    expect(panel.textContent).toContain('temporary password');
+
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: ' Nia ' } });
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okafor' } });
+    fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'nia@cope.test' } });
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'nurse' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account and send email' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      '/admin/users',
+      { first_name: 'Nia', last_name: 'Okafor', email: 'nia@cope.test', role: 'nurse' },
+      'token-admin',
+    ));
+    const notice = await screen.findByTestId('staff-created-notice');
+    expect(notice.textContent).toContain('nia@cope.test');
+    expect(screen.queryByTestId('add-staff-panel')).toBeNull();
+  });
+
+  it('P0-W5-08: keeps the form open and shows the reason when the account cannot be created', async () => {
+    api.post.mockRejectedValueOnce(new Error('A user with this email already exists'));
+    render(<AdminPage />);
+    fireEvent.click(screen.getByTestId('admin-tab-users'));
+    await screen.findByText('Priya Patel');
+    fireEvent.click(screen.getByTestId('add-staff-btn'));
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Nia' } });
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Okafor' } });
+    fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'dr.patel@cope.test' } });
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'psychiatrist' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account and send email' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('already exists');
+    expect(screen.getByTestId('add-staff-panel')).toBeTruthy();
+    expect(screen.queryByTestId('staff-created-notice')).toBeNull();
+  });
 });

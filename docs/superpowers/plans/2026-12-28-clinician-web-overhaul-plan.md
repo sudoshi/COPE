@@ -311,7 +311,7 @@ Added 2026-12-28 from `2026-12-28-clinician-web-functional-audit.md`. Six of the
 - [x] `P0-W5-05` Cohort Builder: reproduce the results-panel crash once access works, coerce numeric fields at the API boundary, add an error boundary. *(Audit `J-02`.)*
 - [x] `P0-W5-06` Reports: rewrite the Individual Patient report queries against the real schema, with a test that generates one report end to end. *(Audit `I-02`.)*
 - [x] `P0-W5-07` Reports: hide Population Summary and Handover until each has a generator; build them in Phase 5. *(Audit `I-01`.)*
-- [ ] `P0-W5-08` Admin: add staff. Align the role list in the API with the database constraint, then add the create or invite screen. *(Audit `B-02`.)*
+- [x] `P0-W5-08` Admin: add staff. Align the role list in the API with the database constraint, then add the create or invite screen. *(Audit `B-02`.)*
 - [ ] `P0-W5-09` Crisis status: owner decides the clinical rule for leaving Crisis; then implement it and correct the 147 stuck demo patients (data change, owner confirmation required). *(Audit `L-01`; blocked on the decision.)*
 
 **M0 exit:** all Wave 0.1 and Wave 0.5 items merged and deployed; CI runs unit and E2E; no UI claim that the product does not implement.

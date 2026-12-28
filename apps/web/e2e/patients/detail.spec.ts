@@ -415,7 +415,7 @@ test.describe('Patient Detail', () => {
         if (await patientDetailPage.escalateBtn.isVisible()) {
           await patientDetailPage.escalateBtn.click();
           await expect(page.getByTestId('mark-crisis-confirm')).toBeVisible();
-          await page.getByRole('button', { name: 'Cancel' }).click();
+          await page.getByTestId('mark-crisis-confirm').getByRole('button', { name: 'Cancel' }).click();
           await expect(page.getByTestId('mark-crisis-confirm')).toBeHidden();
         }
       } else {

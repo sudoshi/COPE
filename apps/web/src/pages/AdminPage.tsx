@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, Check, KeyRound, ShieldCheck, Clock, ChevronDown } from 'lucide-react';
 import { api } from '../services/api.js';
+import { AddStaffPanel } from '../components/AddStaffPanel.js';
 import { useAuthStore } from '../stores/auth.js';
 import { useThemeStore, themeActions } from '../stores/theme.js';
 import { PALETTES } from '../styles/palettes.js';
@@ -438,6 +439,8 @@ function UsersSection() {
     is_active: true,
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [addingStaff, setAddingStaff] = useState(false);
+  const [createdNotice, setCreatedNotice] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
   const fetchUsers = useCallback(async (page = 1) => {
@@ -545,7 +548,36 @@ function UsersSection() {
           <h2 style={{ margin: 0, fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>User Management</h2>
           <p style={{ margin: '4px 0 0', fontSize: 'var(--text-base)', color: 'var(--text-secondary)' }}>Manage clinician accounts, status, and MFA enrollment</p>
         </div>
+        {!addingStaff && (
+          <button
+            type="button"
+            onClick={() => { setAddingStaff(true); setCreatedNotice(null); }}
+            data-testid="add-staff-btn"
+            style={{ padding: '8px 16px', background: 'var(--safe)', color: '#fff', border: 'none', borderRadius: 8, fontSize: 'var(--text-base)', fontWeight: 600, cursor: 'pointer' }}
+          >
+            Add staff member
+          </button>
+        )}
       </div>
+
+      {createdNotice && (
+        <p role="status" data-testid="staff-created-notice" style={{ padding: 12, border: '1px solid var(--border2)', borderRadius: 8, marginBottom: 16, fontSize: 'var(--text-base)', color: 'var(--text-primary)' }}>
+          {createdNotice}{' '}
+          <button type="button" onClick={() => setCreatedNotice(null)}>Dismiss</button>
+        </p>
+      )}
+
+      {addingStaff && (
+        <AddStaffPanel
+          token={token}
+          onCancel={() => setAddingStaff(false)}
+          onCreated={({ email, name }) => {
+            setAddingStaff(false);
+            setCreatedNotice(`Account created for ${name}. A temporary password was emailed to ${email}; they will be asked to change it when they first sign in.`);
+            void fetchUsers(1);
+          }}
+        />
+      )}
 
       {error && (
         <div style={{ padding: 16, background: 'var(--critical-bg)', border: '1px solid var(--critical-border)', borderRadius: 8, marginBottom: 16, color: '#DC2626', fontSize: 'var(--text-base)' }}>

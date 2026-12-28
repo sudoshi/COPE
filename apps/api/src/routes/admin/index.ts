@@ -13,7 +13,11 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql } from '@cope/db';
 import { UuidSchema, PaginationSchema } from '@cope/shared';
+import { randomInt } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { auditLog } from '../../middleware/audit.js';
+import { config } from '../../config.js';
+import { sendCredentialsEmail } from '../../services/messaging.js';
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -30,23 +34,43 @@ const AuditLogFilterSchema = z.object({
   to_date: z.string().optional(),
 });
 
+// The roles the clinicians table accepts (CHECK constraint, migration 019).
+// These schemas used to offer 'clinician', which the table rejects, so every
+// attempt to add a staff member failed with a server error (audit B-02).
+export const STAFF_ROLES = [
+  'psychiatrist', 'psychologist', 'gp', 'care_coordinator', 'nurse', 'researcher', 'admin',
+] as const;
+
+const optionalText = (max: number) =>
+  z.string().trim().max(max).optional().transform((v) => (v ? v : undefined));
+
 const CreateClinicianSchema = z.object({
-  email: z.string().email(),
-  first_name: z.string().min(1).max(100),
-  last_name: z.string().min(1).max(100),
-  title: z.string().max(100).optional(),
-  role: z.enum(['clinician', 'admin']).default('clinician'),
-  npi: z.string().max(20).optional(),
+  email: z.string().trim().toLowerCase().email().max(254),
+  first_name: z.string().trim().min(1).max(100),
+  last_name: z.string().trim().min(1).max(100),
+  title: optionalText(100),
+  role: z.enum(STAFF_ROLES),
+  npi: optionalText(20),
 });
 
 const UpdateClinicianSchema = z.object({
   first_name: z.string().min(1).max(100).optional(),
   last_name: z.string().min(1).max(100).optional(),
   title: z.string().max(100).optional(),
-  role: z.enum(['clinician', 'admin']).optional(),
+  role: z.enum(STAFF_ROLES).optional(),
   npi: z.string().max(20).optional(),
   is_active: z.boolean().optional(),
 });
+
+// 12 characters from an alphabet without look-alikes (I, l, O, 0) and without
+// punctuation that gets mangled in email or shells.
+const TEMP_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+export function generateTempPassword(length = 12): string {
+  return Array.from({ length }, () => TEMP_PASSWORD_CHARS[randomInt(TEMP_PASSWORD_CHARS.length)]).join('');
+}
+
+/** Thrown inside the create transaction so the new row is rolled back. */
+class CredentialsEmailError extends Error {}
 
 // ---------------------------------------------------------------------------
 // Route plugin
@@ -224,13 +248,30 @@ export default async function adminRoutes(fastify: FastifyInstance): Promise<voi
   // ---------------------------------------------------------------------------
   // POST /admin/users — Create new clinician
   // ---------------------------------------------------------------------------
-  fastify.post('/users', adminOnly, async (request, reply) => {
+  // The new account gets a temporary password by email and must change it at
+  // first sign-in (same flow as demo registration). The password is never
+  // returned to the administrator or written to a log.
+  fastify.post('/users', {
+    ...adminOnly,
+    config: { rateLimit: { max: 20, timeWindow: '1 hour' } },
+  }, async (request, reply) => {
     const body = CreateClinicianSchema.parse(request.body);
     const orgId = request.user.org_id;
 
-    // Check if email already exists
+    // Without an email provider the temporary password could not reach the
+    // person, and the account would be unusable.
+    if (!config.resendApiKey) {
+      return reply.status(503).send({
+        success: false,
+        error: {
+          code: 'EMAIL_NOT_CONFIGURED',
+          message: 'Email is not set up on this server, so sign-in details cannot be sent. No account was created.',
+        },
+      });
+    }
+
     const [existing] = await sql<{ id: string }[]>`
-      SELECT id FROM clinicians WHERE email = ${body.email} LIMIT 1
+      SELECT id FROM clinicians WHERE lower(email) = ${body.email} LIMIT 1
     `;
 
     if (existing) {
@@ -240,35 +281,68 @@ export default async function adminRoutes(fastify: FastifyInstance): Promise<voi
       });
     }
 
-    // Create clinician (password will need to be set via invite/reset flow)
-    const [newUser] = await sql<{ id: string; email: string; created_at: string }[]>`
-      INSERT INTO clinicians (
-        organisation_id, email, first_name, last_name, title, role, npi, is_active
-      ) VALUES (
-        ${orgId},
-        ${body.email},
-        ${body.first_name},
-        ${body.last_name},
-        ${body.title ?? null},
-        ${body.role},
-        ${body.npi ?? null},
-        TRUE
-      )
-      RETURNING id, email, created_at
-    `;
+    const tempPassword = generateTempPassword();
+    const passwordHash = await bcrypt.hash(tempPassword, 12);
+
+    type NewUser = { id: string; email: string; role: string; created_at: string };
+    let newUser: NewUser;
+    try {
+      // One transaction: if the email cannot be sent, the account is not kept.
+      newUser = await sql.begin(async (trx) => {
+        const tx = trx as unknown as typeof sql;
+        const [row] = await tx<NewUser[]>`
+          INSERT INTO clinicians (
+            organisation_id, email, first_name, last_name, title, role, npi,
+            password_hash, must_change_password, is_active, mfa_enabled
+          ) VALUES (
+            ${orgId},
+            ${body.email},
+            ${body.first_name},
+            ${body.last_name},
+            ${body.title ?? null},
+            ${body.role},
+            ${body.npi ?? null},
+            ${passwordHash},
+            TRUE,
+            TRUE,
+            FALSE
+          )
+          RETURNING id, email, role, created_at
+        `;
+        if (!row) throw new Error('Insert returned no rows');
+        try {
+          await sendCredentialsEmail({ to: body.email, firstName: body.first_name, tempPassword });
+        } catch (err) {
+          request.log.error({ err }, '[admin] credentials email failed; account not created');
+          throw new CredentialsEmailError();
+        }
+        return row;
+      }) as NewUser;
+    } catch (err) {
+      if (err instanceof CredentialsEmailError) {
+        return reply.status(502).send({
+          success: false,
+          error: {
+            code: 'EMAIL_FAILED',
+            message: 'The sign-in email could not be sent, so no account was created. Check the address and try again.',
+          },
+        });
+      }
+      throw err;
+    }
 
     await auditLog({
       actor: request.user,
       action: 'create',
       resourceType: 'clinicians',
-      resourceId: newUser?.id,
+      resourceId: newUser.id,
       newValues: { email: body.email, role: body.role },
       ipAddress: request.ip,
     });
 
     return reply.status(201).send({
       success: true,
-      data: newUser,
+      data: { ...newUser, credentials_emailed: true },
     });
   });
 
