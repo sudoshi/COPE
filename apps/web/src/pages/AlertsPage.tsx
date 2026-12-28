@@ -3,7 +3,8 @@
 // Filter chips (not dropdowns) + prototype alert item layout + no page header.
 // =============================================================================
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Siren, AlertTriangle, Info, X, Check, type LucideIcon } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -54,18 +55,49 @@ function fmtRelative(iso: string): string {
 // AlertCard
 // ---------------------------------------------------------------------------
 
-function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | null; onRefresh: () => void }) {
+function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | null; onRefresh: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const isOpen = alert.status === 'new' || alert.status === 'acknowledged';
 
-  const act = async (ep: string, body?: object) => {
+  const clinician = useAuthStore(s => s.clinicianId);
+  const [failed, setFailed] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [recipient, setRecipient] = useState('');
+  const org = useAuthStore(s => s.orgId);
+  const team = useQuery({
+    queryKey: ['alert-care-team', org, clinician, alert.patient_id],
+    enabled: choosing && !!token,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    queryFn: async () => {
+      const members = await api.get<Array<{
+        clinician_id: string; first_name: string; last_name: string; care_team_role: string;
+      }>>('/patients/' + alert.patient_id + '/care-team', token ?? undefined);
+      if (!Array.isArray(members)) throw new Error('Invalid care team');
+      return members;
+    },
+  });
+  const candidates = team.data?.filter(member => member.clinician_id !== clinician) ?? [];
+  const selected = candidates.find(member => member.clinician_id === recipient);
+  const act = async (ep: 'acknowledge' | 'resolve' | 'escalate') => {
+    if (ep === 'escalate' && (!selected || team.isError)) return;
     setBusy(true);
+    setFailed(false);
     try {
-      await api.patch(`/alerts/${alert.id}/${ep}`, body ?? {}, token ?? undefined);
-      onRefresh();
-    } catch (e) {
-      console.error(e);
+      const receipt = await api.patch<{ id: string; escalated_to?: string }>(
+        '/alerts/' + alert.id + '/' + ep,
+        ep === 'escalate' ? { escalate_to_clinician_id: recipient } : {}, token ?? undefined,
+      );
+      if (receipt.id !== alert.id || (ep === 'escalate' && receipt.escalated_to !== recipient)) {
+        throw new Error('Unexpected receipt');
+      }
+      setChoosing(false);
+      onRefresh(ep === 'escalate' ? 'Escalation recorded. Recipient acceptance is unconfirmed.' :
+        ep === 'resolve' ? 'Alert resolved.' : 'Alert acknowledged.');
+    } catch {
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -160,7 +192,7 @@ function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | 
             <button
               className="action-btn escalate"
               disabled={busy}
-              onClick={() => void act('escalate', { note: 'Escalated via dashboard' })}
+              onClick={() => { setRecipient(''); setChoosing(!choosing); }} aria-expanded={choosing}
             >
               Escalate
             </button>
@@ -171,6 +203,23 @@ function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | 
           </div>
         )}
       </div>
+      {failed && <p role="alert">Action unconfirmed. Check the alert status before retrying.</p>}
+      {choosing && <div>
+        <p>Escalation acknowledges this alert. Confirm the handoff separately using your local protocol.</p>
+        {team.isPending ? 'Loading care team…' : team.isError ?
+          <p role="alert">Care team unavailable. <button onClick={() => void team.refetch()}>Retry</button></p> :
+          !candidates.length ? 'No other assigned clinician available.' : <>
+            <select className="sort-select" aria-label="Receiving clinician" disabled={busy}
+              value={recipient} onChange={e => setRecipient(e.target.value)}>
+              <option value="">Select care team member</option>
+              {candidates.map(m => <option key={m.clinician_id} value={m.clinician_id}>
+                {m.first_name} {m.last_name} · {m.care_team_role}
+              </option>)}
+            </select>
+            <button className="btn primary" disabled={!selected || busy} onClick={() => void act('escalate')}>Confirm escalation</button>
+          </>}
+        <button className="btn secondary" disabled={busy} onClick={() => setChoosing(false)}>Cancel</button>
+      </div>}
     </div>
   );
 }
@@ -242,42 +291,34 @@ type FSev = 'critical' | 'warning' | 'info' | 'all';
 
 export function AlertsPage() {
   const token = useAuthStore((s) => s.accessToken);
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [loading, setLoading] = useState(true);
+  const clinician = useAuthStore(s => s.clinicianId);
+  const org = useAuthStore(s => s.orgId);
   const [fStatus, setFStatus] = useState<FStatus>('open');
   const [fSev, setFSev] = useState<FSev>('all');
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-
-  // Counts per severity (for badge labels on filter chips)
-  const critCount = alerts.filter((a) => a.severity === 'critical').length;
-  const warnCount = alerts.filter((a) => a.severity === 'warning').length;
-  const infoCount = alerts.filter((a) => a.severity === 'info').length;
-  const unackCount = alerts.filter((a) => a.status === 'new').length;
-
-  const fetchAlerts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const p = new URLSearchParams({ page: String(page), limit: '20' });
-      // API uses 'new'; UI uses 'open' as the label for unacknowledged alerts
-      if (fStatus !== 'all') p.set('status', fStatus === 'open' ? 'new' : fStatus);
-      if (fSev !== 'all') p.set('severity', fSev);
-      const d = await api.get<{ items: Alert[]; total: number }>(
-        `/alerts?${p.toString()}`,
-        token ?? undefined,
-      );
-      setAlerts(d.items);
-      setTotal(d.total);
-    } catch { /* silent */ }
-    finally { setLoading(false); }
-  }, [token, fStatus, fSev, page]);
-
-  useEffect(() => { void fetchAlerts(); }, [fetchAlerts]);
+  const client = useQueryClient();
+  const [receipt, setReceipt] = useState('');
+  const params = new URLSearchParams({ page: String(page), limit: '20' });
+  if (fStatus !== 'all') params.set('status', fStatus === 'open' ? 'new' : fStatus);
+  if (fSev !== 'all') params.set('severity', fSev);
+  const feed = useQuery({
+    queryKey: ['clinical-alerts', org, clinician, params.toString()],
+    enabled: !!token,
+    gcTime: 0,
+    retry: false,
+    staleTime: 0,
+    queryFn: async () => {
+      const result = await api.get<{ items: Alert[]; total: number }>(`/alerts?${params}`, token ?? undefined);
+      if (!Array.isArray(result?.items) || !Number.isInteger(result.total)) throw new Error('Invalid alerts');
+      return result;
+    },
+  });
+  const { items: alerts = [], total = 0 } = feed.data ?? {};
 
   const { liveAlerts, clearAlerts } = useAlertSocket({
     token,
     onAlert: () => {
-      if (fStatus === 'open' || fStatus === 'all') void fetchAlerts();
+      if (fStatus === 'open' || fStatus === 'all') void feed.refetch();
     },
   });
 
@@ -287,32 +328,32 @@ export function AlertsPage() {
       <div style={{ padding: '0 24px' }}>
         <div className="filter-bar" data-testid="alerts-filter-bar">
           <FilterChip
-            label={`All alerts (${total})`}
+            label="All unresolved"
             active={fStatus === 'all' && fSev === 'all'}
             onClick={() => { setFStatus('all'); setFSev('all'); setPage(1); }}
             testId="filter-all"
           />
           <FilterChip
-            label={`Critical (${critCount})`}
+            label="Critical"
             variant="critical"
             active={fSev === 'critical'}
             onClick={() => { setFSev(fSev === 'critical' ? 'all' : 'critical'); setPage(1); }}
             testId="filter-critical"
           />
           <FilterChip
-            label={`Warning (${warnCount})`}
+            label="Warning"
             active={fSev === 'warning'}
             onClick={() => { setFSev(fSev === 'warning' ? 'all' : 'warning'); setPage(1); }}
             testId="filter-warning"
           />
           <FilterChip
-            label={`Info (${infoCount})`}
+            label="Info"
             active={fSev === 'info'}
             onClick={() => { setFSev(fSev === 'info' ? 'all' : 'info'); setPage(1); }}
             testId="filter-info"
           />
           <FilterChip
-            label={`Unacknowledged (${unackCount})`}
+            label="Unacknowledged"
             active={fStatus === 'open' && fSev === 'all'}
             onClick={() => {
               setFStatus(fStatus === 'open' ? 'all' : 'open');
@@ -332,24 +373,33 @@ export function AlertsPage() {
 
       {/* Alert list */}
       <div style={{ padding: '0 24px 40px' }}>
-        {loading ? (
+        {receipt && <p role="status">{receipt} <button onClick={() => setReceipt('')}>Dismiss</button></p>}
+        {feed.isError ? (
+          <p role="alert">Alerts unavailable. <button onClick={() => void feed.refetch()}>Retry</button></p>
+        ) : feed.isPending ? (
           <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 48 }}>Loading…</div>
+        ) : !alerts.length && page > 1 ? (
+          <button onClick={() => setPage(1)}>Return to first page</button>
         ) : alerts.length === 0 ? (
           <div className="panel">
             <div className="empty-state">
               <div className="empty-state-icon"><Icon icon={Check} size="2xl" /></div>
               <div className="empty-state-title">No alerts</div>
-              {fStatus === 'open' ? 'All patients are stable.' : 'No alerts match your filters.'}
+              No alerts match your filters.
             </div>
           </div>
         ) : (
           <>
+            <p>{total} matching alerts</p>
             {alerts.map((a) => (
               <AlertCard
                 key={a.id}
                 alert={a}
                 token={token}
-                onRefresh={() => void fetchAlerts()}
+                onRefresh={message => {
+                  setReceipt(message);
+                  void client.invalidateQueries({ queryKey: ['clinical-alerts', org, clinician] });
+                }}
               />
             ))}
             {total > 20 && (
@@ -358,7 +408,7 @@ export function AlertsPage() {
                   ← Prev
                 </button>
                 <span className="page-info" data-testid="alerts-page-info">Page {page} of {Math.ceil(total / 20)}</span>
-                <button className="page-btn" disabled={alerts.length < 20} onClick={() => setPage((p) => p + 1)} data-testid="alerts-next">
+                <button className="page-btn" disabled={page * 20 >= total} onClick={() => setPage((p) => p + 1)} data-testid="alerts-next">
                   Next →
                 </button>
               </div>
