@@ -220,6 +220,7 @@ struct PatientMedicationsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
     @StateObject private var store: PatientMedicationStore
+    @State private var isDictating = false
     @FocusState private var editing: UUID?
 
     init(api: APIClient, timezone: String) {
@@ -272,7 +273,8 @@ struct PatientMedicationsView: View {
     }
 
     private func medicationCard(_ item: PatientMedication) -> some View {
-        let note = store.notes[item.id] ?? ""
+        let noteText = Binding(get: { store.notes[item.id] ?? "" }, set: { store.notes[item.id] = $0 })
+        let note = noteText.wrappedValue
         let tooLong = note.utf16.count > 500
         let unsaved = note != (item.log_notes ?? "")
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
@@ -297,9 +299,7 @@ struct PatientMedicationsView: View {
                 Divider()
                 Label("Your care team can see your saved status and any note.", systemImage: "person.2")
                     .font(CopeFont.callout).foregroundStyle(Palette.ink2)
-                TextField("Add a note (optional)", text: Binding(
-                    get: { store.notes[item.id] ?? "" }, set: { store.notes[item.id] = $0 }
-                ))
+                TextField("Add a note (optional)", text: noteText)
                 .autocorrectionDisabled()
                 .focused($editing, equals: item.id)
                 .submitLabel(.done).onSubmit { editing = nil }
@@ -313,6 +313,8 @@ struct PatientMedicationsView: View {
                 }
                 .accessibilityLabel("Optional note for \(item.medication_name)")
                 .accessibilityIdentifier("meds.note")
+                .dictationInput(text: noteText, isActive: $isDictating, field: "medication note",
+                                context: "note for \(item.medication_name)")
 
                 if tooLong {
                     Text("Shorten this note to 500 characters.").font(CopeFont.bodyStrong)
@@ -326,8 +328,8 @@ struct PatientMedicationsView: View {
                         statusButton(item, taken: true)
                         statusButton(item, taken: false)
                     }
-                    .disabled(tooLong)
-                    .opacity(tooLong || store.busy ? 0.6 : 1)
+                    .disabled(tooLong || isDictating)
+                    .opacity(tooLong || store.busy || isDictating ? 0.6 : 1)
                 }
             }
         }

@@ -1,5 +1,6 @@
 import SwiftUI
 import FeatureToday
+import enum DesignSystem.DictationPrivacy
 
 @main
 struct COPEApp: App {
@@ -50,6 +51,9 @@ struct PrivacyRoot: View {
         .environment(\.openSleepGuide, { sleepDestination = .guide })
         .environment(\.currentLandscape, gallery.selection)
         .environment(\.openLandscapeGallery, { galleryPresented = true })
+        .onChange(of: galleryPresented || sleepDestination != nil) { _, presented in
+            if presented { DictationPrivacy.stopForPresentation() }
+        }
         .sheet(isPresented: $galleryPresented) { LandscapeGallery(library: gallery) }
         .task(id: phase) {
             if phase == .active { await gallery.onReturn() }

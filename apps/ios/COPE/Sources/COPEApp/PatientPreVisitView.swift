@@ -227,6 +227,7 @@ final class VisitStore: ObservableObject {
 struct PatientPreVisitView: View {
     @StateObject private var store: VisitStore
     @State private var question = ""
+    @State private var isDictating = false
     @State private var export: VisitPDF?
     @State private var exporting = false
     @State private var exportMessage: String?
@@ -288,7 +289,7 @@ struct PatientPreVisitView: View {
                                 question = item.text
                             } label: {
                                 Label(item.text, systemImage: "plus.circle")
-                            }.disabled(!question.isEmpty)
+                            }.disabled(isDictating || !question.isEmpty)
                         }
                     }
                 }
@@ -301,7 +302,7 @@ struct PatientPreVisitView: View {
                             exporting = true
                         } catch { exportMessage = "Couldn’t prepare your PDF. Please try again." }
                     }
-                    .disabled(!question.isEmpty || !visit.wrappedValue.agenda.valid || store.busy || store.needsRefresh)
+                    .disabled(isDictating || !question.isEmpty || !visit.wrappedValue.agenda.valid || store.busy || store.needsRefresh)
                     .accessibilityIdentifier("visit.pdf")
                     if let exportMessage { Text(exportMessage) }
                 } footer: {
@@ -331,23 +332,31 @@ struct PatientPreVisitView: View {
     private func editor(_ agenda: Binding<PatientVisit.Agenda>) -> some View {
         Section("My topics") {
             ForEach(agenda.items) { item in
+                let position = agenda.wrappedValue.items.firstIndex { $0.id == item.wrappedValue.id } ?? 0
                 VStack(alignment: .leading) {
                     Toggle("Include topic", isOn: item.included)
                         .copeSwitch()
+                        .disabled(isDictating)
                         .accessibilityIdentifier("visit.include." + item.wrappedValue.id)
                     TextField("Topic", text: item.text, axis: .vertical)
                         .autocorrectionDisabled()
                         .onChange(of: item.wrappedValue.text) { _, _ in item.source.wrappedValue = "patient" }
+                        .dictationInput(text: item.text, isActive: $isDictating, field: "visit topic",
+                                        context: "visit topic \(position + 1)")
                     if !PatientVisit.Agenda.validText(item.wrappedValue.text) { Text("Enter 1–240 characters.") }
                 }
-            }.onDelete { agenda.wrappedValue.items.remove(atOffsets: $0) }
+                .deleteDisabled(isDictating)
+            }.onDelete { offsets in
+                if !isDictating { agenda.wrappedValue.items.remove(atOffsets: offsets) }
+            }
             if agenda.wrappedValue.items.count < 20 {
                 TextField("A question for my care team", text: $question, axis: .vertical)
                     .autocorrectionDisabled().accessibilityIdentifier("visit.question")
+                    .dictationInput(text: $question, isActive: $isDictating, field: "visit question")
                 Button("Add question") {
                     agenda.wrappedValue.add(question)
                     question = ""
-                }.disabled(!PatientVisit.Agenda.validText(question)).accessibilityIdentifier("visit.add")
+                }.disabled(isDictating || !PatientVisit.Agenda.validText(question)).accessibilityIdentifier("visit.add")
                 if question.utf16.count > 240 { Text("Shorten this question to 240 characters.") }
             } else { Text("Up to 20 topics. Swipe a topic to remove it.") }
         }
@@ -355,11 +364,12 @@ struct PatientPreVisitView: View {
             Text(store.saved?.shared_with_care_team == true ? "Shared with your care team" : "Private agenda")
             Toggle("Share with my care team", isOn: agenda.shared_with_care_team)
                 .copeSwitch()
+                .disabled(isDictating)
                 .accessibilityIdentifier("visit.share")
             Button(agenda.wrappedValue.shared_with_care_team ? "Save and share included topics" : "Save private agenda") {
                 Task { await store.save() }
             }
-            .disabled(!agenda.wrappedValue.valid || !question.isEmpty)
+            .disabled(isDictating || !agenda.wrappedValue.valid || !question.isEmpty)
             .accessibilityIdentifier("visit.save")
             if hasUnsavedChanges { Text("Unsaved changes") }
         } footer: {

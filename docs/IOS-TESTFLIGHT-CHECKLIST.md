@@ -9,6 +9,12 @@ Pair each COPE service deployment with an updated iOS version in TestFlight. Bui
 3. Push the release commit. Check CI, the deployed web app, the API health and any changed routes. Upload the matching IPA for internal testing.
 4. Record the commit, version, build and verification results together. Confirm that Apple reports `VALID` and `IN_BETA_TESTING` for the exact build before calling deployment complete. Keep tester access unchanged unless a separate change is requested.
 
+## Voice input and iPhone icon · 0.2.3 (2612272236) · December 27, 2026
+
+Try the microphone beside a message, private note, journal search or visit topic. Check that stopping leaves editable text and that nothing sends automatically. Review dictated form values before using them. For passwords and access codes, use iPhone Voice Control in Spelling Mode. Look for the new raised white C on the blue icon.
+
+Please use fictional data only. No one monitors this beta for emergencies.
+
 ## Blue iPhone theme · 0.2.2 (2612272213) · December 27, 2026
 
 COPE now uses blue for buttons, selections, switches, the app icon and the widget. Try a quick check-in, open Sleep & sounds, and review Care and Settings in both light and dark mode. Check that switch positions and selected answers are easy to see, especially with larger text.

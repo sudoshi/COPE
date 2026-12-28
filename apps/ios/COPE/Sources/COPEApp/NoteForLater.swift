@@ -98,6 +98,7 @@ private struct LetterView: View {
     @State private var saveFailed = false
     @State private var confirmDelete = false
     @State private var confirmClose = false
+    @State private var isDictating = false
     @State private var support = false
     @FocusState private var writing: Bool
     private var changed: Bool { draft != (original ?? "") }
@@ -112,7 +113,7 @@ private struct LetterView: View {
                     Image(systemName: "xmark").font(.headline)
                         .frame(width: 44, height: 44).background(CopeColor.surface, in: Circle())
                 }
-                .disabled(busy)
+                .disabled(busy || isDictating)
                 .accessibilityLabel("Close note")
                 .accessibilityIdentifier("letter.close")
                 Spacer()
@@ -144,7 +145,7 @@ private struct LetterView: View {
         .foregroundStyle(CopeColor.text)
         .background(CopeColor.background.ignoresSafeArea())
         .privacySensitive()
-        .interactiveDismissDisabled(changed || busy)
+        .interactiveDismissDisabled(changed || busy || isDictating)
         .task {
             // Full-screen support can make this view appear again mid-sentence.
             guard !opened else { return }
@@ -180,6 +181,9 @@ private struct LetterView: View {
                 .padding(12)
                 .background(CopeColor.surface, in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(CopeColor.border))
+                .disabled(isDictating)
+            DictationControl(text: $draft, isActive: $isDictating, field: "private note")
+                .onChange(of: isDictating) { _, active in if active { writing = false } }
             HStack {
                 Text("\(draft.count) / 1,000").font(CopeFont.caption)
                     .foregroundStyle(draft.count > 1000 ? CopeColor.danger : CopeColor.textMuted)
@@ -191,9 +195,10 @@ private struct LetterView: View {
             Button("Save on this iPhone") { Task { await save(trimmed) } }
                 .buttonStyle(.copePrimary)
                 .accessibilityIdentifier("letter.save")
-                .disabled(trimmed.isEmpty || draft.count > 1000 || !changed || busy)
+                .disabled(isDictating || trimmed.isEmpty || draft.count > 1000 || !changed || busy)
             if let original {
                 Button("Cancel edit") { draft = original; editing = false }
+                    .disabled(isDictating)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
@@ -233,7 +238,7 @@ private struct LetterView: View {
     }
 
     private func save(_ value: String?) async {
-        guard !busy else { return }
+        guard !busy, !isDictating else { return }
         writing = false
         busy = true
         defer { busy = false }

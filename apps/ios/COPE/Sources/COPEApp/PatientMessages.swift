@@ -13,6 +13,7 @@ struct PatientMessagesView: View {
     @State private var newText = ""
     @State private var composing = false
     @State private var saving = false
+    @State private var isDictating = false
     @State private var help = false
 
     init(api: APIClient, account: UUID) {
@@ -33,6 +34,7 @@ struct PatientMessagesView: View {
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("messages.newBody")
+                        .dictationInput(text: $newText, isActive: $isDictating, field: "new message")
                     if newText.utf16.count > 5000 { Text("Shorten your message to 5,000 characters.") }
                     Button("Send to care team") {
                         guard let draft = try? PatientMessageDraft(newConversationFor: account, text: newText) else { return }
@@ -42,7 +44,7 @@ struct PatientMessagesView: View {
                             saving = false
                         }
                     }.buttonStyle(.copePrimary)
-                    .disabled(store.loading || newText.utf16.count > 5000 ||
+                    .disabled(isDictating || store.loading || newText.utf16.count > 5000 ||
                               newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("messages.newSend")
                 }.disabled(saving)
@@ -68,6 +70,7 @@ struct PatientMessagesView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(isDictating)
                 .accessibilityIdentifier("messages.thread")
             }
             if !store.queue.isEmpty {
@@ -148,6 +151,7 @@ private struct PatientConversation: View {
     @State private var text = ""
     @State private var help = false
     @State private var sending = false
+    @State private var isDictating = false
     private var history: PatientMessageHistory? { store.histories[thread.id] }
     private var pending: [PatientMessageDraft] { store.queue.filter { $0.threadID == thread.id } }
     private var current: PatientMessageThread { history?.thread ?? thread }
@@ -231,7 +235,7 @@ private struct PatientConversation: View {
                 ForEach(message.options) { option in
                     Button(option.label) { selection = (message.id, option) }
                         .buttonStyle(.copeSecondary)
-                        .disabled(sending)
+                        .disabled(sending || isDictating)
                         .accessibilityIdentifier("messages.reply.\(option.id)")
                 }
             }
@@ -248,11 +252,13 @@ private struct PatientConversation: View {
             if let selection {
                 Text("Selected reply: \(selection.1.label)")
                 Button("Clear selection") { self.selection = nil }
+                    .disabled(isDictating)
             }
             TextField("Message", text: $text, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("messages.body")
+                .dictationInput(text: $text, isActive: $isDictating, field: "reply")
             if text.utf16.count > 5000 { Text("Shorten your message to 5,000 characters.") }
             Button("Send") {
                 guard let draft = try? PatientMessageDraft(threadID: thread.id, text: text, selection: selection) else { return }
@@ -263,7 +269,7 @@ private struct PatientConversation: View {
                 }
             }
             .buttonStyle(.copePrimary)
-            .disabled(store.loading || text.utf16.count > 5000 ||
+            .disabled(isDictating || store.loading || text.utf16.count > 5000 ||
                 (selection == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             .accessibilityIdentifier("messages.send")
         }.disabled(sending)

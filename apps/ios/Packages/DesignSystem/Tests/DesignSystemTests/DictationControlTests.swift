@@ -2,6 +2,15 @@ import XCTest
 @testable import DesignSystem
 
 final class DictationControlTests: XCTestCase {
+    func testFormSuggestionsPreserveSpokenValuesWithoutGuessingDoses() {
+        for value in ["0.05", "5,5", "five hundred", "2 mg", "+1 (555) 0100", "Ana María"] {
+            XCTAssertEqual(DictationInput.value.proposedValue("  \(value)\n"), value)
+        }
+        XCTAssertEqual(DictationInput.email.proposedValue(" test.user At example DOT invalid "), "test.user@example.invalid")
+        XCTAssertEqual(DictationInput.email.proposedValue("a + b @ example . invalid"), "a+b@example.invalid")
+        XCTAssertEqual(DictationInput.prose.proposedValue("Meet at the dot on the map"), "Meet at the dot on the map")
+    }
+
     func testRevisedPartialReplacesOnlySpeech() {
         var draft = DictationDraft(text: "Earlier.")
         XCTAssertEqual(draft.update(transcript: "I'm", currentText: "Earlier."), "Earlier. I'm")

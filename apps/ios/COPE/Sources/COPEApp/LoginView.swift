@@ -7,6 +7,7 @@ struct LoginView: View {
     @EnvironmentObject private var session: SessionViewModel
     @State private var mode: AuthenticationMode
     @State private var support = false
+    @State private var isDictating = false
     private let back: () -> Void
 
     init(register: Bool = false, back: @escaping () -> Void = {}) {
@@ -60,6 +61,7 @@ struct LoginView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .disabled(isDictating || session.isLoading)
                     .accessibilityIdentifier("login.mode.picker")
 
                     if mode == .signIn {
@@ -101,7 +103,7 @@ struct LoginView: View {
         ) {
             MFAVerificationView()
                 .environmentObject(session)
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -115,17 +117,22 @@ struct LoginView: View {
                 autocapitalization: .never,
                 accessibilityIdentifier: "login.email"
             )
+            .dictationInput(text: $email, isActive: $isDictating, field: "email", kind: .email)
+            .disabled(session.isLoading)
 
             SecureEntry("Password", text: $password, showsStrength: false, showsRequirements: false,
                         submitLabel: .go, style: .auth)
                 .accessibilityIdentifier("login.password")
+                .disabled(isDictating)
 
-            CopeCommitButton("Sign In", isLoading: session.isLoading) {
+            if isDictating { voiceReminder }
+            CopeCommitButton("Sign In", isLoading: session.isLoading, isDisabled: isDictating) {
                 Task {
                     await session.signIn(email: email, password: password)
                 }
             }
             .accessibilityIdentifier("login.sign-in.button")
+            SecureVoiceEntryHelp(label: "Enter a password by voice").disabled(isDictating)
         }
     }
 
@@ -139,6 +146,8 @@ struct LoginView: View {
                 autocapitalization: .never,
                 accessibilityIdentifier: "register.invite-code"
             )
+            .disabled(isDictating)
+            SecureVoiceEntryHelp(label: "Enter codes and passwords by voice").disabled(isDictating)
 
             VStack(spacing: 16) {
                 AuthTextField(
@@ -147,13 +156,16 @@ struct LoginView: View {
                     contentType: .givenName,
                     accessibilityIdentifier: "register.first-name"
                 )
+                .dictationInput(text: $firstName, isActive: $isDictating, field: "first name", kind: .value)
                 AuthTextField(
                     title: "Last Name",
                     text: $lastName,
                     contentType: .familyName,
                     accessibilityIdentifier: "register.last-name"
                 )
+                .dictationInput(text: $lastName, isActive: $isDictating, field: "last name", kind: .value)
             }
+            .disabled(session.isLoading)
 
             AuthTextField(
                 title: "Email",
@@ -163,8 +175,11 @@ struct LoginView: View {
                 autocapitalization: .never,
                 accessibilityIdentifier: "register.email"
             )
+            .dictationInput(text: $email, isActive: $isDictating, field: "email", kind: .email)
+            .disabled(session.isLoading)
 
             DatePicker("Date of Birth", selection: $dateOfBirth, displayedComponents: .date)
+                .disabled(isDictating)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(CopeColor.text)
                 .padding(14)
@@ -181,12 +196,14 @@ struct LoginView: View {
                 contentType: .newPassword,
                 accessibilityIdentifier: "register.password"
             )
+            .disabled(isDictating)
             AuthSecureField(
                 title: "Confirm Password",
                 text: $confirmPassword,
                 contentType: .newPassword,
                 accessibilityIdentifier: "register.confirm-password"
             )
+            .disabled(isDictating)
 
             VStack(spacing: 12) {
                 ForEach(PatientConsentType.requiredOnboardingConsents) { type in
@@ -206,9 +223,17 @@ struct LoginView: View {
                 }
             }
 
-            CopeCommitButton("Create Account", isLoading: session.isLoading, action: submitRegistration)
-            .accessibilityIdentifier("register.create-account.button")
+            if isDictating { voiceReminder }
+            CopeCommitButton("Create Account", isLoading: session.isLoading, isDisabled: isDictating, action: submitRegistration)
+                .accessibilityIdentifier("register.create-account.button")
         }
+    }
+
+    private var voiceReminder: some View {
+        Text("Finish dictating and review the text above to continue.")
+            .font(CopeFont.callout).foregroundStyle(CopeColor.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("auth.voice.reminder")
     }
 
     private func submitRegistration() {
@@ -280,6 +305,28 @@ private enum AuthenticationMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Voice Control can spell directly into secure fields. Never pass account
+/// secrets to COPE's recognizer or render them in its review UI.
+private struct SecureVoiceEntryHelp: View {
+    let label: String
+
+    var body: some View {
+        DisclosureGroup {
+            Text("In a private place, turn on Voice Control in Settings under Accessibility. Select the field, say “Spelling mode,” then speak one character at a time. Say “Dictation mode” to return to words.")
+                .font(CopeFont.callout)
+                .foregroundStyle(CopeColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("auth.voice.instructions")
+        } label: {
+            Label(label, systemImage: "waveform")
+                .font(CopeFont.bodyStrong)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44)
+        }
+        .tint(CopeColor.primaryDark)
+    }
+}
+
 private struct MFAVerificationView: View {
     @EnvironmentObject private var session: SessionViewModel
     @Environment(\.dismiss) private var dismiss
@@ -287,9 +334,7 @@ private struct MFAVerificationView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                CopeColor.background.ignoresSafeArea()
-
+            ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     AuthTextField(
                         title: "Verification Code",
@@ -316,6 +361,7 @@ private struct MFAVerificationView: View {
                         }
                     }
                     .accessibilityIdentifier("mfa.verify.button")
+                    SecureVoiceEntryHelp(label: "Enter a code by voice")
 
                     Button(role: .cancel) {
                         session.cancelMFA()
@@ -337,6 +383,8 @@ private struct MFAVerificationView: View {
                 }
                 .padding(24)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .background(CopeColor.background.ignoresSafeArea())
             .navigationTitle("Verification")
             .navigationBarTitleDisplayMode(.inline)
         }

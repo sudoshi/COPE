@@ -89,9 +89,22 @@ final class COPEUITests: XCTestCase {
     }
 
     @MainActor
-    private func assertNoDictationOnCredentials() {
+    private func assertVoiceEntryExcludesSecrets(allowed: Set<String>) {
         let dictationButtons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "dictation."))
-        XCTAssertEqual(dictationButtons.count, 0)
+        XCTAssertEqual(Set(dictationButtons.allElementsBoundByIndex.map(\.identifier)), allowed)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "by voice")).firstMatch.exists)
+    }
+
+    @MainActor
+    private func tapMicrophone(_ field: String, stop: Bool = false) {
+        let button = app.buttons["dictation.\(field)"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        if stop {
+            let listening = NSPredicate(format: "label BEGINSWITH %@", "Stop dictating")
+            wait(for: [expectation(for: listening, evaluatedWith: button)], timeout: 6)
+        }
+        button.tap()
     }
 
     @MainActor
@@ -317,6 +330,7 @@ final class COPEUITests: XCTestCase {
         }
         let submit = app.buttons["assessment.submit"]
         XCTAssertTrue(submit.waitForExistence(timeout: 6))
+        assertDictationAvailable(for: "assessment notes")
         if !submit.isHittable { app.swipeUp() }
         submit.tap()
         XCTAssertTrue(app.staticTexts["assessment.rci.summary"].waitForExistence(timeout: 10))
@@ -477,6 +491,7 @@ final class COPEUITests: XCTestCase {
         tapLoopButton("today.letter")
         let editor = app.textViews["letter.text"]
         XCTAssertTrue(editor.waitForExistence(timeout: 8))
+        assertDictationAvailable(for: "private note")
         let text = "A favorite song on the walk home."
         editor.tap()
         editor.typeText(text)
@@ -552,7 +567,7 @@ final class COPEUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["login.title"].exists)
         XCTAssertTrue(app.textFields["login.email"].exists)
         XCTAssertTrue(app.secureTextFields["login.password"].exists)
-        assertNoDictationOnCredentials()
+        assertVoiceEntryExcludesSecrets(allowed: ["dictation.email"])
         XCTAssertTrue(app.buttons["login.sign-in.button"].exists)
     }
 
@@ -579,8 +594,54 @@ final class COPEUITests: XCTestCase {
         XCTAssertTrue(app.textFields["register.email"].exists)
         XCTAssertTrue(app.secureTextFields["register.password"].exists)
         XCTAssertTrue(app.secureTextFields["register.confirm-password"].exists)
-        assertNoDictationOnCredentials()
+        assertVoiceEntryExcludesSecrets(allowed: ["dictation.email", "dictation.first name", "dictation.last name"])
         XCTAssertTrue(app.buttons["register.create-account.button"].exists)
+    }
+
+    @MainActor
+    func testLargeVoiceEntryInSignIn() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launchEnvironment["COPE_UI_TEST_DICTATION"] = "1"
+        app.launch()
+        tapLoopButton("I already have an account")
+        assertDictationAvailable(for: "email")
+        tapMicrophone("email")
+        XCTAssertFalse(app.buttons["login.sign-in.button"].isEnabled)
+        tapMicrophone("email", stop: true)
+        tapLoopButton("dictation.discard.email")
+        XCTAssertTrue(app.buttons["login.sign-in.button"].isEnabled)
+        XCTAssertTrue(app.secureTextFields["login.password"].exists)
+        tapLoopButton("Enter a password by voice")
+        XCTAssertTrue(app.staticTexts["auth.voice.instructions"].waitForExistence(timeout: 6))
+        capture("Voice-accessibility")
+    }
+
+    @MainActor
+    func testVoiceFieldWaitsForReviewAndPreservesOriginalOnDiscard() {
+        app.launchEnvironment["COPE_UI_TEST_DICTATION"] = "1"
+        openSignIn()
+        app.segmentedControls.buttons["Register"].tap()
+        let name = app.textFields["register.first-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Robin")
+        waitForValue("Robin", in: name)
+        tapMicrophone("first name")
+        XCTAssertFalse(app.buttons["dictation.last name"].isEnabled)
+        XCTAssertFalse(app.buttons["register.create-account.button"].isEnabled)
+        tapMicrophone("first name", stop: true)
+        XCTAssertTrue(app.buttons["dictation.use.first name"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["auth.voice.reminder"].exists)
+        XCTAssertEqual(name.value as? String, "Robin")
+        capture("Review-voice-entry")
+        tapLoopButton("dictation.discard.first name")
+        waitForValue("Robin", in: name)
+        tapMicrophone("first name")
+        tapMicrophone("first name", stop: true)
+        tapLoopButton("dictation.use.first name")
+        waitForValue("A quiet walk", in: name)
+        XCTAssertTrue(app.buttons["dictation.last name"].isEnabled)
+        XCTAssertFalse(app.staticTexts["auth.voice.reminder"].exists)
     }
 
     @MainActor
@@ -980,12 +1041,18 @@ final class COPEUITests: XCTestCase {
 
     @MainActor
     func testClinicMedication() throws {
+        app.launchEnvironment["COPE_UI_TEST_DICTATION"] = "1"
         try clinic("meds")
         let note = app.textFields["meds.note"]
         XCTAssertTrue(note.waitForExistence(timeout: 10))
         capture("Meds")
         note.tap()
         note.typeText("Fixture note")
+        tapMicrophone("medication note")
+        XCTAssertFalse(app.buttons["meds.taken"].firstMatch.isEnabled)
+        XCTAssertFalse(app.buttons["meds.skipped"].firstMatch.isEnabled)
+        tapMicrophone("medication note", stop: true)
+        waitForValue("Fixture note A quiet walk", in: note)
         tapLoopButton("meds.taken")
         XCTAssertTrue(app.staticTexts["Taken today"].waitForExistence(timeout: 8))
         tapLoopButton("meds.skipped")
@@ -995,6 +1062,8 @@ final class COPEUITests: XCTestCase {
     @MainActor
     func testClinicVisit() throws {
         try clinic("visit")
+        XCTAssertTrue(app.buttons["dictation.visit topic"].firstMatch.waitForExistence(timeout: 8))
+        assertDictationAvailable(for: "visit question")
         let toggle = app.switches["visit.share"].firstMatch
         for attempt in 1...2 {
             if !toggle.waitForExistence(timeout: 2) { app.swipeUp() }
@@ -1021,6 +1090,7 @@ final class COPEUITests: XCTestCase {
         let pill = app.staticTexts["journal.visibility"]
         XCTAssertEqual(pill.label, "Private")
         XCTAssertTrue(app.buttons["dictation.journal"].exists)
+        assertDictationAvailable(for: "journal search")
         text.tap()
         text.typeText("Fictional journal entry")
         tapLoopButton("journal.save")
@@ -1092,6 +1162,32 @@ final class COPEUITests: XCTestCase {
     }
 
     @MainActor
+    func testVoiceMessageDraftRequiresExplicitSend() throws {
+        app.launchEnvironment["COPE_UI_TEST_DICTATION"] = "1"
+        try launchLoops()
+        tapLoopButton("Care")
+        XCTAssertTrue(app.buttons["messages.thread"].waitForExistence(timeout: 10))
+        tapLoopButton("New conversation")
+        assertDictationAvailable(for: "new message")
+        tapMicrophone("new message")
+        XCTAssertFalse(app.buttons["messages.newSend"].isEnabled)
+        XCTAssertFalse(app.buttons["messages.thread"].isEnabled)
+        tapMicrophone("new message", stop: true)
+        let body = app.descendants(matching: .any)["messages.newBody"]
+        waitForValue("A quiet walk", in: body)
+        XCTAssertTrue(app.buttons["messages.newSend"].isEnabled)
+        capture("Message-voice-draft")
+        tapLoopButton("messages.thread")
+        tapLoopButton("messages.reply.steady")
+        tapMicrophone("reply")
+        XCTAssertFalse(app.buttons["messages.send"].isEnabled)
+        tapMicrophone("reply", stop: true)
+        waitForValue("A quiet walk", in: app.descendants(matching: .any)["messages.body"])
+        XCTAssertTrue(app.buttons["messages.send"].isEnabled)
+        XCTAssertFalse(app.staticTexts["Sent"].exists)
+    }
+
+    @MainActor
     func testLiveMessageReply() throws {
         try launchLoops()
         tapLoopButton("Care")
@@ -1099,6 +1195,7 @@ final class COPEUITests: XCTestCase {
         capture("Care-connected")
         tapLoopButton("messages.thread")
         XCTAssertTrue(app.buttons["messages.reply.steady"].waitForExistence(timeout: 10))
+        assertDictationAvailable(for: "reply")
         capture("Messages")
         tapLoopButton("messages.reply.steady")
         tapLoopButton("messages.send")

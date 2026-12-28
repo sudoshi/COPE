@@ -476,6 +476,7 @@ struct AssessmentsView: View {
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .accessibilityIdentifier("assessment.option.\(item.key).\(opt.value)")
+                            .disabled(isDictating)
                         }
                     }
                 }
@@ -499,20 +500,19 @@ struct AssessmentsView: View {
                         .frame(minHeight: CopeLayout.minTarget)
                     }
                 }
+                .disabled(isDictating)
 
                 if model.isComplete {
                     Divider().overlay(DesignSystem.CopeColor.line)
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Optional note for your care team")
-                                .font(CopeFont.bodyStrong)
-                                .foregroundStyle(DesignSystem.CopeColor.ink)
-                            Spacer()
-                            DictationControl(text: $model.notes, isActive: $isDictating, field: "assessment notes")
-                        }
+                        Text("Optional note for your care team")
+                            .font(CopeFont.bodyStrong)
+                            .foregroundStyle(DesignSystem.CopeColor.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         TextField("Anything you’d like to add (optional)", text: $model.notes, axis: .vertical)
                             .lineLimit(2...4)
                             .textFieldStyle(.roundedBorder)
+                            .dictationInput(text: $model.notes, isActive: $isDictating, field: "assessment notes")
                     }
 
                     Button {

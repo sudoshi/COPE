@@ -49,6 +49,9 @@ public struct SafetyPlanView: View {
             }
         }
         .background(CopeColor.canvas.ignoresSafeArea())
+        #if os(iOS)
+        .onAppear { DictationPrivacy.stopForPresentation() }
+        #endif
     }
 
     fileprivate var scrollContent: some View {

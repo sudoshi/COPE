@@ -23,6 +23,24 @@ private final class FakeDictationSource: DictationSource {
 
 final class DictationEngineTests: XCTestCase {
     @MainActor
+    func testCoveringAnEditorStopsRecordingAndRejectsLateSpeech() async {
+        let engine = DictationEngine()
+        let audio = FakeDictationSource()
+        engine.start(using: audio)
+        await Task.yield()
+        audio.update?("Draft", false, false)
+        await Task.yield()
+        DictationPrivacy.stopForPresentation()
+        XCTAssertTrue(audio.cancelled)
+        XCTAssertFalse(engine.isActive)
+        XCTAssertEqual(engine.transcript, "Draft")
+        engine.clearTranscript()
+        audio.update?("Late", true, false)
+        await Task.yield()
+        XCTAssertEqual(engine.transcript, "")
+    }
+
+    @MainActor
     func testPrivacyLockCancelsRecordingAndDiscardsQueuedAndLateResults() async {
         let engine = DictationEngine()
         let audio = FakeDictationSource()

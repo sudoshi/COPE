@@ -529,6 +529,8 @@ struct PatientJournalView: View {
                     .frame(minHeight: CopeLayout.minTarget)
                     .padding(.horizontal, 10)
                     .background(Palette.surface2, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+                    .dictationInput(text: $query, isActive: $listening, field: "journal search")
+                    .disabled(model.busy)
                     if field == .search || !query.isEmpty {
                         Text("Search covers drafts and entries you’ve opened on this iPhone.")
                             .font(CopeFont.callout).foregroundStyle(Palette.ink2)

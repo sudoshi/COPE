@@ -9,9 +9,9 @@
     <key>NSHealthUpdateUsageDescription</key>
     <string>COPE does not write health records to Apple Health; iOS requires this description alongside optional read-only Apple Health summaries you choose to connect.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>COPE uses the microphone when you tap Dictate to turn speech into editable text. COPE does not save audio.</string>
+    <string>Tap a microphone in COPE to speak instead of typing. COPE doesn’t save audio. Choose a private place to speak.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>COPE uses on-device speech recognition to write your notes. You can review and edit the text before submitting.</string>
+    <string>COPE turns speech into editable text on this iPhone for notes, messages, searches and forms. Review it before sending or saving.</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>

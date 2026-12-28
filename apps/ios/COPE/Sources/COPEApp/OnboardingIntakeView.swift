@@ -1,5 +1,4 @@
 import SwiftUI
-import struct DesignSystem.DictationControl
 import SwiftPieces
 import DesignSystem
 import FeatureToday
@@ -40,12 +39,17 @@ struct OnboardingIntakeView: View {
                     header
                     primaryConcernSection
                     if !checkInOnly {
-                        emergencyContactSection
-                        medicationSection
+                        emergencyContactSection.disabled(session.isLoading)
+                        medicationSection.disabled(session.isLoading)
                         preferencesSection
                         remindersSection
                     }
                     messageSection
+                    if isDictating {
+                        Text("Finish dictating and review the text above to continue.")
+                            .font(CopeFont.callout).foregroundStyle(CopeColor.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     submitButton
                     if checkInOnly {
                         Text("Quick check-in is ready to use. You can change your preferences any time in You.")
@@ -133,9 +137,12 @@ struct OnboardingIntakeView: View {
     private var emergencyContactSection: some View {
         OnboardingSection(title: "Emergency Contact", systemImage: "phone.fill") {
             VStack(alignment: .leading, spacing: 12) {
-                IntakeTextField(title: "Name", text: $emergencyContactName, contentType: .name)
-                IntakeTextField(title: "Phone", text: $emergencyContactPhone, contentType: .telephoneNumber, keyboardType: .phonePad)
-                IntakeTextField(title: "Relationship", text: $emergencyContactRelationship)
+                IntakeTextField(title: "Name", text: $emergencyContactName, isDictating: $isDictating,
+                                field: "contact name", contentType: .name)
+                IntakeTextField(title: "Phone", text: $emergencyContactPhone, isDictating: $isDictating,
+                                field: "contact phone", contentType: .telephoneNumber, keyboardType: .phonePad)
+                IntakeTextField(title: "Relationship", text: $emergencyContactRelationship, isDictating: $isDictating,
+                                field: "contact relationship")
             }
         }
     }
@@ -150,13 +157,12 @@ struct OnboardingIntakeView: View {
                     .foregroundStyle(CopeColor.text)
 
                 if addMedication {
-                    IntakeTextField(title: "Medication name", text: $medicationName)
-
-                    HStack(spacing: 10) {
-                        IntakeTextField(title: "Dose", text: $medicationDose, keyboardType: .decimalPad)
-                        IntakeTextField(title: "Unit", text: $medicationDoseUnit)
-                            .frame(maxWidth: 120)
-                    }
+                    IntakeTextField(title: "Medication name", text: $medicationName, isDictating: $isDictating,
+                                    field: "medication name")
+                    IntakeTextField(title: "Dose", text: $medicationDose, isDictating: $isDictating,
+                                    field: "medication dose", keyboardType: .decimalPad)
+                    IntakeTextField(title: "Unit", text: $medicationDoseUnit, isDictating: $isDictating,
+                                    field: "dose unit")
 
                     Menu {
                         ForEach(MedicationFrequencyOption.allCases) { option in
@@ -189,15 +195,15 @@ struct OnboardingIntakeView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .disabled(isDictating)
 
                     if medicationFrequency == .other {
-                        IntakeTextField(title: "Frequency details", text: $medicationFrequencyOther)
+                        IntakeTextField(title: "Frequency details", text: $medicationFrequencyOther,
+                                        isDictating: $isDictating, field: "frequency details")
                     }
 
-                    IntakeTextField(title: "Instructions", text: $medicationInstructions)
-                        .disabled(isDictating)
-                    DictationControl(text: $medicationInstructions, isActive: $isDictating, field: "medication instructions")
-                        .disabled(session.isLoading)
+                    IntakeTextField(title: "Instructions", text: $medicationInstructions, isDictating: $isDictating,
+                                    field: "medication instructions", kind: .prose)
                 }
             }
         }
@@ -524,6 +530,9 @@ private struct ReminderToggleRow: View {
 private struct IntakeTextField: View {
     let title: String
     @Binding var text: String
+    @Binding var isDictating: Bool
+    let field: String
+    var kind: DictationInput = .value
     var contentType: UITextContentType?
     var keyboardType: UIKeyboardType = .default
 
@@ -542,6 +551,8 @@ private struct IntakeTextField: View {
                 RoundedRectangle(cornerRadius: 16)
                     .stroke(CopeColor.border, lineWidth: 1)
             )
+            .accessibilityLabel(title)
+            .dictationInput(text: $text, isActive: $isDictating, field: field, kind: kind)
     }
 }
 

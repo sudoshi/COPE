@@ -5,6 +5,11 @@ import Speech
 import UIKit
 
 public enum DictationPrivacy {
+    /// A sheet can cover an editor without triggering its onDisappear.
+    @MainActor public static func stopForPresentation() {
+        DictationEngine.stopCurrent()
+    }
+
     /// Synchronous, even when permission or a final result is outstanding.
     @MainActor public static func stopForPrivacyLock() {
         DictationEngine.clearForLock()
@@ -22,6 +27,12 @@ final class DictationEngine: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     private static weak var current: DictationEngine?
+    fileprivate static func stopCurrent() { current?.stop() }
+
+    func clearTranscript() {
+        guard !isActive else { return }
+        transcript = ""
+    }
     // Completed sessions can still belong to mounted views when a lock follows
     // a background interruption. Never retain a view's engine for this registry.
     private static let sessions = NSHashTable<DictationEngine>.weakObjects()
@@ -39,6 +50,14 @@ final class DictationEngine: ObservableObject {
     private var observers = Set<AnyCancellable>()
 
     func start() {
+        #if DEBUG && targetEnvironment(simulator)
+        // UI tests exercise the same permission and final-result state machine
+        // without ever opening the host microphone.
+        if ProcessInfo.processInfo.environment["COPE_UI_TEST_DICTATION"] == "1" {
+            start(using: FixtureSpeech())
+            return
+        }
+        #endif
         start(using: DictationCapture())
     }
 
@@ -146,6 +165,23 @@ protocol DictationSource: AnyObject {
     func endAudio()
     func cancel()
 }
+
+#if DEBUG && targetEnvironment(simulator)
+private final class FixtureSpeech: DictationSource {
+    var audioEngine: AVAudioEngine? { nil }
+    private var update: (@Sendable (String?, Bool, Bool) -> Void)?
+    @MainActor func prepare() async -> String? { nil }
+    func start(update: @escaping @Sendable (String?, Bool, Bool) -> Void) {
+        self.update = update
+        update("A quiet", false, false)
+    }
+    func endAudio() {
+        update?("A quiet walk", true, false)
+        cancel()
+    }
+    func cancel() { update = nil }
+}
+#endif
 
 /// Scope audio resources to the owning view's session, including failed starts.
 /// Framework callbacks run off the main actor and only forward value types.

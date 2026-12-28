@@ -2,6 +2,7 @@ import SwiftUI
 import Network
 import FeatureToday
 import SwiftPieces
+import enum DesignSystem.DictationPrivacy
 
 @MainActor
 final class PatientHomeStore: ObservableObject {
@@ -470,6 +471,9 @@ struct AuthenticatedHomeView: View {
         }
         .fullScreenCover(isPresented: $showHelp) { SafetyPlanView() }
         .fullScreenCover(isPresented: $showPause) { PauseView() }
+        .onChange(of: showPause || showHelp || trustPresented || privacyPresented || trackingPresented || reviewing) { _, covering in
+            if covering { DictationPrivacy.stopForPresentation() }
+        }
         .environment(\.personalSafetyPlan, { AnyView(PersonalSafetyPlanView(store: plan)) })
         .task { await plan.load() }
         .sheet(isPresented: $trustPresented) { PatientTrustView(api: session.apiClient) }
