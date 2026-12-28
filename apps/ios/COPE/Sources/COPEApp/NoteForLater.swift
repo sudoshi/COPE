@@ -63,7 +63,7 @@ struct NoteForLater: View {
                 Image(systemName: saved ? "envelope.fill" : "envelope.open")
                     .font(.system(size: 24, weight: .medium))
                     .foregroundStyle(CopeColor.primaryDark)
-                    .frame(width: 48, height: 48).background(DesignSystem.CopeColor.tealSoft, in: Circle())
+                    .frame(width: 48, height: 48).background(DesignSystem.CopeColor.brandSoft, in: Circle())
                 VStack(alignment: .leading, spacing: 5) {
                     Text(saved ? "A note from you" : "A note for later")
                         .font(CopeFont.sectionTitle).foregroundStyle(CopeColor.text)

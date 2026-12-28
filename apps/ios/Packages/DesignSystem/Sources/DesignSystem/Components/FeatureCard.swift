@@ -4,13 +4,13 @@ import SwiftUI
 /// card, correlation card, escalation trust card, etc.
 public struct FeatureCard<Content: View>: View {
     public enum Tint {
-        case teal, clay
+        case brand, clay
     }
 
     private let tint: Tint
     private let content: Content
 
-    public init(tint: Tint = .teal, @ViewBuilder content: () -> Content) {
+    public init(tint: Tint = .brand, @ViewBuilder content: () -> Content) {
         self.tint = tint
         self.content = content()
     }
@@ -28,10 +28,10 @@ public struct FeatureCard<Content: View>: View {
     }
 
     private var softTint: Color {
-        tint == .teal ? CopeColor.tealSoft : CopeColor.claySoft
+        tint == .brand ? CopeColor.brandSoft : CopeColor.claySoft
     }
 
     private var borderTint: Color {
-        tint == .teal ? CopeColor.teal : CopeColor.clay
+        tint == .brand ? CopeColor.brand : CopeColor.clay
     }
 }

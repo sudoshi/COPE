@@ -285,7 +285,7 @@ struct AssessmentsView: View {
                 Task { await model.load() }
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                    .foregroundStyle(DesignSystem.CopeColor.brandInk)
             }
             .disabled(isDictating || model.isSubmitting || model.isLoading)
             .accessibilityLabel("Refresh check-ins")
@@ -300,7 +300,7 @@ struct AssessmentsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Check-in topics")
-                        .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                        .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                     Text("Ready when you are")
                         .font(CopeFont.sectionTitle)
                         .foregroundStyle(DesignSystem.CopeColor.ink)
@@ -308,7 +308,7 @@ struct AssessmentsView: View {
                 }
                 Spacer()
                 if model.isLoading {
-                    ProgressView().tint(DesignSystem.CopeColor.tealInk)
+                    ProgressView().tint(DesignSystem.CopeColor.brandInk)
                 }
             }
 
@@ -340,13 +340,13 @@ struct AssessmentsView: View {
                             .padding(.vertical, 10)
                             .frame(minHeight: CopeLayout.minTarget)
                             .background(
-                                isSelected ? DesignSystem.CopeColor.teal : DesignSystem.CopeColor.surface,
+                                isSelected ? DesignSystem.CopeColor.brand : DesignSystem.CopeColor.surface,
                                 in: Capsule(style: .continuous)
                             )
                             .overlay {
                                 Capsule(style: .continuous)
                                     .strokeBorder(
-                                        isSelected ? DesignSystem.CopeColor.tealInk.opacity(0.35) : DesignSystem.CopeColor.line,
+                                        isSelected ? DesignSystem.CopeColor.brandInk.opacity(0.35) : DesignSystem.CopeColor.line,
                                         lineWidth: 1
                                     )
                             }
@@ -363,10 +363,10 @@ struct AssessmentsView: View {
     }
 
     private func requestCueCard(_ cue: AssessmentRequestCue) -> some View {
-        FeatureCard(tint: .teal) {
+        FeatureCard(tint: .brand) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("From your care team")
-                    .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                    .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                 Text(verbatim: cue.title)
                     .font(CopeFont.sectionTitle)
                     .foregroundStyle(DesignSystem.CopeColor.ink)
@@ -454,20 +454,20 @@ struct AssessmentsView: View {
                                     Spacer(minLength: 4)
                                     if selected {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                                            .foregroundStyle(DesignSystem.CopeColor.brandInk)
                                             .accessibilityHidden(true)
                                     }
                                 }
                                 .padding(14)
                                 .frame(minHeight: 48)
                                 .background(
-                                    selected ? DesignSystem.CopeColor.tealSoft : DesignSystem.CopeColor.surface2,
+                                    selected ? DesignSystem.CopeColor.brandSoft : DesignSystem.CopeColor.surface2,
                                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 )
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .strokeBorder(
-                                            selected ? DesignSystem.CopeColor.tealInk : DesignSystem.CopeColor.line,
+                                            selected ? DesignSystem.CopeColor.brandInk : DesignSystem.CopeColor.line,
                                             lineWidth: 1
                                         )
                                 }
@@ -486,7 +486,7 @@ struct AssessmentsView: View {
                             model.currentQuestionIndex = max(0, idx - 1)
                         }
                         .font(CopeFont.bodyStrong)
-                        .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                        .foregroundStyle(DesignSystem.CopeColor.brandInk)
                         .frame(minHeight: CopeLayout.minTarget)
                     }
                     Spacer()
@@ -495,7 +495,7 @@ struct AssessmentsView: View {
                             model.currentQuestionIndex = min(total - 1, idx + 1)
                         }
                         .font(CopeFont.bodyStrong)
-                        .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                        .foregroundStyle(DesignSystem.CopeColor.brandInk)
                         .frame(minHeight: CopeLayout.minTarget)
                     }
                 }
@@ -538,11 +538,11 @@ struct AssessmentsView: View {
     }
 
     private func resultCard(submission: AssessmentSubmissionResult, rci: ReliableChangeAssessment) -> some View {
-        FeatureCard(tint: .teal) {
+        FeatureCard(tint: .brand) {
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.largeTitle)
-                    .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                    .foregroundStyle(DesignSystem.CopeColor.brandInk)
                     .accessibilityHidden(true)
                 Text("\(AssessmentDisplayCopy.humanPatientTitle(for: submission.scale)) saved")
                     .font(CopeFont.sectionTitle)
@@ -577,7 +577,7 @@ struct AssessmentsView: View {
                             .frame(minHeight: CopeLayout.minTarget)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                    .foregroundStyle(DesignSystem.CopeColor.brandInk)
                     .accessibilityHint("Read ideas for tonight and tomorrow. Sound only starts when you press Play.")
                     .accessibilityIdentifier("assessment.sleepGuide")
                 }

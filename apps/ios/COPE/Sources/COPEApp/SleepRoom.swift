@@ -192,7 +192,7 @@ struct SleepRoom: View {
                             .font(CopeFont.bodyStrong)
                             .foregroundStyle(selected ? Palette.canvas : Palette.ink)
                             .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget)
-                            .background(selected ? Palette.tealInk : Color.clear, in: Capsule())
+                            .background(selected ? Palette.brandInk : Color.clear, in: Capsule())
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -246,7 +246,7 @@ struct SleepRoom: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget)
             .background(selected ? Palette.surface3 : Palette.surface, in: shape)
-            .overlay(shape.strokeBorder(selected ? Palette.tealInk : Palette.line, lineWidth: selected ? 2 : 1))
+            .overlay(shape.strokeBorder(selected ? Palette.brandInk : Palette.line, lineWidth: selected ? 2 : 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -256,7 +256,7 @@ struct SleepRoom: View {
 
     private var checkmark: some View {
         Image(systemName: "checkmark.circle.fill")
-            .foregroundStyle(Palette.tealInk)
+            .foregroundStyle(Palette.brandInk)
             .imageScale(.small)
     }
 
@@ -293,7 +293,7 @@ struct SleepRoom: View {
                     Text(player.minutes.map { "\($0) min" } ?? "Until I stop")
                     Image(systemName: "chevron.up.chevron.down").font(.caption)
                 }
-                .foregroundStyle(Palette.tealInk)
+                .foregroundStyle(Palette.brandInk)
                 .font(CopeFont.bodyStrong)
             }
             .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget)
@@ -311,7 +311,7 @@ struct SleepRoom: View {
             Image(systemName: player.volume == 0 ? "speaker.slash" : "speaker.wave.2")
                 .accessibilityHidden(true)
             Slider(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), in: 0...1)
-                .tint(Palette.teal)
+                .tint(Palette.brand)
                 .frame(minHeight: CopeLayout.minTarget)
                 .accessibilityLabel("Sound volume")
                 .accessibilityValue(player.volume.formatted(.percent.precision(.fractionLength(0))))

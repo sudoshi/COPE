@@ -16,7 +16,7 @@ public extension EnvironmentValues {
 }
 
 struct LakeMasthead: View {
-    static let sky = Color(light: Color(hex: 0xFFE4C5), dark: Color(hex: 0x0C2831))
+    static let sky = Color(light: Color(hex: 0xFFE4C5), dark: Color(hex: 0x112745))
     @Environment(\.openLandscapeGallery) private var gallery
     let inset: CGFloat
     let height: CGFloat
@@ -46,7 +46,7 @@ struct LakeMasthead: View {
                         .multilineTextAlignment(.leading)
                         .padding(.horizontal, 15).padding(.vertical, 8)
                         .frame(minHeight: CopeLayout.minTarget)
-                        .background(Color(hex: 0x103634), in: RoundedRectangle(cornerRadius: 22))
+                        .background(CopeColor.photoControl, in: RoundedRectangle(cornerRadius: 22))
                         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.35)))
                     }
                     .accessibilityIdentifier("sleep.open")
@@ -65,7 +65,7 @@ struct LakeMasthead: View {
                                 .font(.system(size: 19, weight: .medium))
                         }
                         .frame(minWidth: CopeLayout.minTarget, minHeight: CopeLayout.minTarget)
-                        .background(Color(hex: 0x103634), in: Capsule())
+                        .background(CopeColor.photoControl, in: Capsule())
                         .overlay(Capsule().strokeBorder(.white.opacity(0.35)))
                     }
                     .accessibilityLabel("Scenes")

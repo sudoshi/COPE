@@ -159,7 +159,7 @@ public struct CheckInView: View {
                         if !typeSize.isAccessibilitySize { Image(systemName: "lifepreserver") }
                         Text("Support").fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.tealInk)
+                    .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.brandInk)
                     .frame(minHeight: 44).padding(.horizontal, 6)
                 }
                 .buttonStyle(.plain)
@@ -175,7 +175,7 @@ public struct CheckInView: View {
                 HStack(spacing: 5) {
                     ForEach(model.steps.indices, id: \.self) { index in
                         Capsule()
-                            .fill(index <= model.stepIndex ? CopeColor.tealInk : CopeColor.line)
+                            .fill(index <= model.stepIndex ? CopeColor.brandInk : CopeColor.line)
                             .frame(height: 5)
                     }
                 }
@@ -213,7 +213,7 @@ public struct CheckInView: View {
                     stepTitle
                     Image(systemName: "chevron.down").font(.caption.bold())
                 }
-                .foregroundStyle(CopeColor.tealInk)
+                .foregroundStyle(CopeColor.brandInk)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -350,11 +350,11 @@ public struct CheckInView: View {
                 }
             }
             .font(CopeFont.bodyStrong)
-            .foregroundStyle(CopeColor.tealInk)
+            .foregroundStyle(CopeColor.brandInk)
             .padding(.horizontal, 15)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(mode == .heavyDay ? CopeColor.claySoft : CopeColor.tealSoft,
+            .background(mode == .heavyDay ? CopeColor.claySoft : CopeColor.brandSoft,
                         in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
@@ -456,9 +456,9 @@ public struct CheckInView: View {
                     if !typeSize.isAccessibilitySize {
                         Image(systemName: quickIcon(field))
                             .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(CopeColor.tealInk)
+                            .foregroundStyle(CopeColor.brandInk)
                             .frame(width: 36, height: 36)
-                            .background(CopeColor.tealSoft, in: Circle())
+                            .background(CopeColor.brandSoft, in: Circle())
                             .accessibilityHidden(true)
                     }
                     let layout = typeSize.isAccessibilitySize
@@ -470,7 +470,7 @@ public struct CheckInView: View {
                         if let answer {
                             Text(answer)
                                 .font(CopeFont.bodyStrong)
-                                .foregroundStyle(CopeColor.tealInk)
+                                .foregroundStyle(CopeColor.brandInk)
                         }
                     }
                     .multilineTextAlignment(.leading)
@@ -546,7 +546,7 @@ public struct CheckInView: View {
                     if optional {
                         Spacer()
                         Button("Clear") { value.wrappedValue = nil }
-                            .font(CopeFont.bodyStrong).tint(CopeColor.tealInk)
+                            .font(CopeFont.bodyStrong).tint(CopeColor.brandInk)
                             .frame(minHeight: 44)
                             .disabled(value.wrappedValue == nil)
                             .accessibilityLabel("Clear \(title.lowercased())")
@@ -599,7 +599,7 @@ public struct CheckInView: View {
                 .foregroundStyle(selected ? CopeColor.surface : CopeColor.ink)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .background(selected ? CopeColor.tealInk : CopeColor.tealSoft,
+                .background(selected ? CopeColor.brandInk : CopeColor.brandSoft,
                             in: RoundedRectangle(cornerRadius: 16))
                 .overlay(alignment: .bottom) {
                     if selected { Capsule().fill(CopeColor.surface).frame(width: 14, height: 2).padding(.bottom, 4) }
@@ -655,7 +655,7 @@ public struct CheckInView: View {
                 Text("Hours slept").font(CopeFont.bodyStrong)
                 Spacer()
                 if let hours = model.sleepHours {
-                    Text(duration(hours)).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.tealInk)
+                    Text(duration(hours)).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.brandInk)
                 }
             }
             numberGrid(5...9) { hour in
@@ -665,7 +665,7 @@ public struct CheckInView: View {
             }
             Button { showSleepPicker = true } label: {
                 Label("Choose another duration", systemImage: "clock")
-                    .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.tealInk)
+                    .font(CopeFont.bodyStrong).foregroundStyle(CopeColor.brandInk)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
@@ -694,7 +694,7 @@ public struct CheckInView: View {
                 Button(model.sleepLatencyMinutes == nil ? "Right away (0 min)" : "Clear time") {
                     model.sleepLatencyMinutes = model.sleepLatencyMinutes == nil ? 0 : nil
                 }
-                .tint(CopeColor.tealInk)
+                .tint(CopeColor.brandInk)
                 .frame(minHeight: 44)
             }
             .copeCard(padding: 16)
@@ -817,7 +817,7 @@ public struct CheckInView: View {
             .foregroundStyle(selected ? CopeColor.surface : CopeColor.ink)
             .padding(.horizontal, 14).padding(.vertical, 9)
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(selected ? CopeColor.tealInk : CopeColor.surface,
+            .background(selected ? CopeColor.brandInk : CopeColor.surface,
                         in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(CopeColor.line))
         }
@@ -839,12 +839,12 @@ public struct CheckInView: View {
                                 .font(CopeFont.bodyStrong).multilineTextAlignment(.leading)
                             Spacer()
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(CopeColor.tealInk)
+                                .foregroundStyle(CopeColor.brandInk)
                                 .accessibilityHidden(true)
                         }
                         .padding(.horizontal, 14).padding(.vertical, 12)
                         .frame(minHeight: 52)
-                        .background(selected ? CopeColor.tealSoft : CopeColor.surface,
+                        .background(selected ? CopeColor.brandSoft : CopeColor.surface,
                                     in: RoundedRectangle(cornerRadius: 16))
                         .contentShape(Rectangle())
                     }
@@ -856,7 +856,7 @@ public struct CheckInView: View {
             if model.siElevated { escalationCard }
             if model.suicidalIdeation != nil {
                 Button("Leave unanswered") { model.suicidalIdeation = nil }
-                    .tint(CopeColor.tealInk).frame(minHeight: 44)
+                    .tint(CopeColor.brandInk).frame(minHeight: 44)
             } else {
                 Text("You can continue without answering. Support is available either way.")
                     .font(CopeFont.body).foregroundStyle(CopeColor.ink2)
@@ -915,7 +915,7 @@ public struct CheckInView: View {
                                 Text(recap(step)).font(CopeFont.body).foregroundStyle(CopeColor.ink2)
                             }
                             Spacer()
-                            Image(systemName: "pencil").foregroundStyle(CopeColor.tealInk)
+                            Image(systemName: "pencil").foregroundStyle(CopeColor.brandInk)
                                 .accessibilityHidden(true)
                         }
                         .multilineTextAlignment(.leading)
@@ -1024,7 +1024,7 @@ private struct SleepDurationPicker: View {
         }
         .padding(CopeSpacing.screenH)
         .foregroundStyle(CopeColor.ink)
-        .tint(CopeColor.tealInk)
+        .tint(CopeColor.brandInk)
         .presentationDetents([.height(420), .large])
     }
 }

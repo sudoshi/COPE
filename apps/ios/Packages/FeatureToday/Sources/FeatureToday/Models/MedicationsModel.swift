@@ -27,7 +27,7 @@ public struct Medication: Identifiable, Sendable, Equatable {
     public var id: String
     public var name: String
     public var dose: String            // e.g. "200 mg · 1 tablet"
-    public var isEvening: Bool         // clay tint when evening, else teal
+    public var isEvening: Bool         // clay tint when evening, else brand
     public var taken: Bool
     public init(id: String, name: String, dose: String, isEvening: Bool, taken: Bool) {
         self.id = id; self.name = name; self.dose = dose; self.isEvening = isEvening; self.taken = taken

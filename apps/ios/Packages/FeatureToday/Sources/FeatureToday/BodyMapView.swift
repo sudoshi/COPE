@@ -205,10 +205,10 @@ enum BodyFigure {
     // MARK: Illustration
 
     private static let umber = Color(hex: 0x714A3B)
-    private static let edge = Color(hex: 0x1F493F)
+    private static let edge = Color(hex: 0x1C4168)
     private static let hairInk = Color(hex: 0x303734)
     private static let skin = [Color(hex: 0xB87959), Color(hex: 0xE3A980), Color(hex: 0xDB9872), Color(hex: 0xBD7958)]
-    private static let seaGlass = [Color(hex: 0x83AC9D), Color(hex: 0xBDDBCD), Color(hex: 0xAFCFC2), Color(hex: 0x83AC9D)]
+    private static let shirtBlue = [Color(hex: 0x83A8CF), Color(hex: 0xC1D9F4), Color(hex: 0xADCCED), Color(hex: 0x83A8CF)]
 
     static func draw(in context: inout GraphicsContext, size: CGSize, selection: Set<String>, dark: Bool) {
         context.translateBy(x: size.width / 2, y: 0)
@@ -232,15 +232,15 @@ enum BodyFigure {
             // Keep the face and limbs warm, even with every region selected.
             // The outline and checkmark convey selection independently of tint.
             let shirtArea = zone.name == "chest" || zone.name == "stomach"
-            let tint = shirtArea ? Color(hex: 0x007065).opacity(0.52) : Color(hex: 0xE8C792).opacity(0.20)
+            let tint = shirtArea ? Color(hex: 0x215EA9).opacity(0.52) : Color(hex: 0xE8C792).opacity(0.20)
             context.fill(zone.path, with: .color(tint))
-            let outline = dark ? Color(hex: 0x9BE6D4) : Color(hex: 0x075B51)
-            if dark { context.rule(zone.path, color: Color(hex: 0x123D38), width: 7) }
+            let outline = dark ? Color(hex: 0xB0D5FF) : Color(hex: 0x103E81)
+            if dark { context.rule(zone.path, color: Color(hex: 0x102E52), width: 7) }
             context.rule(zone.path, color: outline, width: 4.5)
             var badge = context
             badge.translateBy(x: zone.marker.x, y: zone.marker.y)
             let circle = Path(ellipseIn: CGRect(x: -19, y: -19, width: 38, height: 38))
-            badge.fill(circle, with: .color(Color(hex: 0x11554A)))
+            badge.fill(circle, with: .color(Color(hex: 0x174486)))
             badge.rule(circle, color: .white, width: 3)
             badge.rule(Path { p in p.start(-8, -1); p.line(-2, 5); p.line(9, -6) }, color: .white, width: 4)
         }
@@ -311,7 +311,7 @@ enum BodyFigure {
     }
 
     private static func drawClothes(in context: GraphicsContext) {
-        context.shade(shorts, colors: [Color(hex: 0x355E57), Color(hex: 0x507A6E), Color(hex: 0x304F4D)],
+        context.shade(shorts, colors: [Color(hex: 0x304F79), Color(hex: 0x4C73A1), Color(hex: 0x273F67)],
                       start: CGPoint(x: -80, y: 320), end: CGPoint(x: 70, y: 460))
         context.rule(shorts, color: edge)
         context.shade(neck, colors: skin, start: CGPoint(x: -30, y: 100), end: CGPoint(x: 32, y: 100))
@@ -321,12 +321,12 @@ enum BodyFigure {
             p.quad(7, 130, -21, 115)
         }, with: .color(umber.opacity(0.3)))
 
-        context.shade(shirt, colors: seaGlass, start: CGPoint(x: -70, y: 190), end: CGPoint(x: 72, y: 219))
+        context.shade(shirt, colors: shirtBlue, start: CGPoint(x: -70, y: 190), end: CGPoint(x: 72, y: 219))
         context.rule(shirt, color: edge.opacity(0.75))
         for side in [-1.0, 1.0] {
             var half = context
             half.scaleBy(x: side, y: 1)
-            half.shade(sleeve, colors: seaGlass, start: CGPoint(x: 70, y: 189), end: CGPoint(x: 107, y: 177))
+            half.shade(sleeve, colors: shirtBlue, start: CGPoint(x: 70, y: 189), end: CGPoint(x: 107, y: 177))
             half.rule(sleeve, color: edge.opacity(0.72))
             half.rule(Path { p in
                 p.start(74, 205); p.quad(93, 202, 109, 194)

@@ -63,7 +63,7 @@ public struct ProfileView: View {
                     Image(systemName: icon)
                         .font(.title3)
                         .frame(width: 30)
-                        .foregroundStyle(CopeColor.tealInk)
+                        .foregroundStyle(CopeColor.brandInk)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
@@ -75,7 +75,7 @@ public struct ProfileView: View {
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.bold())
-                    .foregroundStyle(CopeColor.tealInk)
+                    .foregroundStyle(CopeColor.brandInk)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 14)
@@ -91,7 +91,7 @@ public struct ProfileView: View {
         Button { confirming = true } label: {
             Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
                 .font(CopeFont.bodyStrong)
-                .foregroundStyle(CopeColor.tealInk)
+                .foregroundStyle(CopeColor.brandInk)
                 .padding(.horizontal, 12)
                 .frame(minHeight: CopeLayout.minTarget)
                 .contentShape(Rectangle())
@@ -128,7 +128,7 @@ public struct ProfileView: View {
                     .font(CopeFont.callout)
                     .frame(minHeight: CopeLayout.minTarget)
             }
-            .tint(CopeColor.tealInk)
+            .tint(CopeColor.brandInk)
             #endif
         }
     }

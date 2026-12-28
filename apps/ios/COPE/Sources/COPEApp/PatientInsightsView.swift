@@ -367,7 +367,7 @@ struct PatientInsightsView: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Your rhythm & patterns")
-                        .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                        .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                     Text("Insights")
                         .font(CopeFont.display)
                         .foregroundStyle(DesignSystem.CopeColor.ink)
@@ -402,7 +402,7 @@ struct PatientInsightsView: View {
             )
             context.stroke(
                 arc,
-                with: .color(DesignSystem.CopeColor.tealInk.opacity(0.85)),
+                with: .color(DesignSystem.CopeColor.brandInk.opacity(0.85)),
                 style: StrokeStyle(lineWidth: 2, lineCap: .round)
             )
 
@@ -413,7 +413,7 @@ struct PatientInsightsView: View {
             ]
             for point in anchors {
                 let dot = CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)
-                context.fill(Path(ellipseIn: dot), with: .color(DesignSystem.CopeColor.teal))
+                context.fill(Path(ellipseIn: dot), with: .color(DesignSystem.CopeColor.brand))
             }
         }
         .frame(width: 80, height: 52)
@@ -428,7 +428,7 @@ struct PatientInsightsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 layout {
                     Text("Date range")
-                        .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                        .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
                     if let series {
                         Text(PatientInsights.windowRangeLabel(series.interval))
@@ -454,7 +454,7 @@ struct PatientInsightsView: View {
         CopeCard(padding: CopeSpacing.cardPaddingLarge, radius: CopeRadius.cardLarge) {
             HStack(spacing: 12) {
                 ProgressView()
-                    .tint(DesignSystem.CopeColor.tealInk)
+                    .tint(DesignSystem.CopeColor.brandInk)
                 Text("Loading check-ins…")
                     .font(CopeFont.callout)
                     .foregroundStyle(DesignSystem.CopeColor.ink2)
@@ -508,7 +508,7 @@ struct PatientInsightsView: View {
 
     @ViewBuilder
     private func sparseContent(_ series: PatientInsights.Series) -> some View {
-        FeatureCard(tint: .teal) {
+        FeatureCard(tint: .brand) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(series.checkIns == 0 ? "No check-ins in this range" :
                      series.checkIns == 1 ? "One day recorded" : "\(series.checkIns) days recorded")
@@ -547,7 +547,7 @@ struct PatientInsightsView: View {
         return CopeCard(padding: CopeSpacing.cardPadding, radius: CopeRadius.card) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("What you recorded")
-                    .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                    .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                 presenceStrip(series)
 
                 let notes = earlyDescriptorLines(snap)
@@ -556,7 +556,7 @@ struct PatientInsightsView: View {
                         ForEach(notes, id: \.self) { line in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Circle()
-                                    .fill(DesignSystem.CopeColor.teal)
+                                    .fill(DesignSystem.CopeColor.brand)
                                     .frame(width: 6, height: 6)
                                     .accessibilityHidden(true)
                                 Text(line)
@@ -607,13 +607,13 @@ struct PatientInsightsView: View {
 
                 guideRow(
                     badge: "1",
-                    tint: .teal,
+                    tint: .brand,
                     title: "Your first check-in",
                     detail: "Your history includes hard days you marked without ratings."
                 )
                 guideRow(
                     badge: "5",
-                    tint: .teal,
+                    tint: .brand,
                     title: "Five check-in days",
                     detail: "A chart shows the ratings you gave. Missing values stay blank."
                 )
@@ -632,10 +632,10 @@ struct PatientInsightsView: View {
             if !typeSize.isAccessibilitySize {
                 Text(badge)
                     .font(CopeFont.bodyStrong)
-                    .foregroundStyle(tint == .teal ? DesignSystem.CopeColor.tealInk : DesignSystem.CopeColor.ink)
+                    .foregroundStyle(tint == .brand ? DesignSystem.CopeColor.brandInk : DesignSystem.CopeColor.ink)
                     .frame(minWidth: 28, minHeight: 28)
                     .background(
-                        tint == .teal ? DesignSystem.CopeColor.tealSoft : DesignSystem.CopeColor.claySoft,
+                        tint == .brand ? DesignSystem.CopeColor.brandSoft : DesignSystem.CopeColor.claySoft,
                         in: Circle()
                     )
                     .accessibilityHidden(true)
@@ -681,7 +681,7 @@ struct PatientInsightsView: View {
                 HStack(spacing: 10) {
                     iconBadge(systemName: "heart.fill", tint: .clay)
                     Text("Showing up counts")
-                        .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                        .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                 }
                 Text("\(series.checkIns) check-in days in the last \(days) days")
                     .font(CopeFont.sectionTitle)
@@ -698,7 +698,7 @@ struct PatientInsightsView: View {
         CopeCard(padding: CopeSpacing.cardPadding, radius: CopeRadius.card) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Window rhythm")
-                    .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                    .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                 presenceStrip(series)
             }
         }
@@ -833,7 +833,7 @@ struct PatientInsightsView: View {
     private func fillColor(for presence: PatientInsights.DaySlot.Presence) -> Color {
         switch presence {
         case .measured:
-            return DesignSystem.CopeColor.teal.opacity(0.82)
+            return DesignSystem.CopeColor.brand.opacity(0.82)
         case .presentUnrated:
             return DesignSystem.CopeColor.claySoft
         case .quiet:
@@ -844,7 +844,7 @@ struct PatientInsightsView: View {
     private func borderColor(for presence: PatientInsights.DaySlot.Presence) -> Color {
         switch presence {
         case .measured:
-            return DesignSystem.CopeColor.tealInk.opacity(0.45)
+            return DesignSystem.CopeColor.brandInk.opacity(0.45)
         case .presentUnrated:
             return DesignSystem.CopeColor.sleepMark
         case .quiet:
@@ -863,12 +863,12 @@ struct PatientInsightsView: View {
             let exercise = PatientInsights.pattern(report.correlations?.exercise_mood, subject: "exercise", available: moodDays)
 
             if let sleep {
-                FeatureCard(tint: .teal) {
+                FeatureCard(tint: .brand) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 10) {
-                            iconBadge(systemName: "moon.stars.fill", tint: .teal)
+                            iconBadge(systemName: "moon.stars.fill", tint: .brand)
                             Text("Sleep & mood observation")
-                                .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                                .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                         }
                         Text(sleep)
                             .font(CopeFont.body)
@@ -885,7 +885,7 @@ struct PatientInsightsView: View {
                         HStack(spacing: 10) {
                             iconBadge(systemName: "figure.walk", tint: .clay)
                             Text("Movement & mood observation")
-                                .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                                .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                         }
                         Text(exercise)
                             .font(CopeFont.body)
@@ -900,7 +900,7 @@ struct PatientInsightsView: View {
                 CopeCard(padding: CopeSpacing.cardPadding, radius: CopeRadius.card) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Paired observations")
-                            .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                            .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                         Text(pairs == 1 ? "One day with both sleep and mood" : "\(pairs) days with both sleep and mood")
                             .font(CopeFont.bodyStrong)
                             .foregroundStyle(DesignSystem.CopeColor.ink)
@@ -926,7 +926,7 @@ struct PatientInsightsView: View {
             CopeCard(padding: CopeSpacing.cardPadding, radius: CopeRadius.card) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(heading)
-                        .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                        .copeSectionLabel(DesignSystem.CopeColor.brandInk)
 
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(visible.enumerated()), id: \.element.id) { index, point in
@@ -942,7 +942,7 @@ struct PatientInsightsView: View {
                             showAllRecent.toggle()
                         }
                         .font(CopeFont.bodyStrong)
-                        .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                        .foregroundStyle(DesignSystem.CopeColor.brandInk)
                         .buttonStyle(.plain)
                         .frame(minHeight: CopeLayout.minTarget, alignment: .leading)
                         .contentShape(Rectangle())
@@ -1010,7 +1010,7 @@ struct PatientInsightsView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(
-                chip.warm ? DesignSystem.CopeColor.claySoft : DesignSystem.CopeColor.tealSoft,
+                chip.warm ? DesignSystem.CopeColor.claySoft : DesignSystem.CopeColor.brandSoft,
                 in: Capsule(style: .continuous)
             )
     }
@@ -1024,7 +1024,7 @@ struct PatientInsightsView: View {
                     iconBadge(systemName: "sparkles", tint: .clay)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Consent-enabled")
-                            .copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                            .copeSectionLabel(DesignSystem.CopeColor.brandInk)
                         Text("AI reflection")
                             .font(CopeFont.sectionTitle)
                             .foregroundStyle(DesignSystem.CopeColor.ink)
@@ -1044,7 +1044,7 @@ struct PatientInsightsView: View {
                 } else if requestReflection {
                     HStack(spacing: 10) {
                         ProgressView()
-                            .tint(DesignSystem.CopeColor.tealInk)
+                            .tint(DesignSystem.CopeColor.brandInk)
                         Text("Checking access…")
                             .font(CopeFont.callout)
                             .foregroundStyle(DesignSystem.CopeColor.ink2)
@@ -1060,17 +1060,17 @@ struct PatientInsightsView: View {
     }
 
     private enum BadgeTint {
-        case teal
+        case brand
         case clay
     }
 
     private func iconBadge(systemName: String, tint: BadgeTint) -> some View {
         Image(systemName: systemName)
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(tint == .teal ? DesignSystem.CopeColor.tealInk : DesignSystem.CopeColor.clay)
+            .foregroundStyle(tint == .brand ? DesignSystem.CopeColor.brandInk : DesignSystem.CopeColor.clay)
             .frame(width: 30, height: 30)
             .background(
-                tint == .teal ? DesignSystem.CopeColor.tealSoft : DesignSystem.CopeColor.claySoft,
+                tint == .brand ? DesignSystem.CopeColor.brandSoft : DesignSystem.CopeColor.claySoft,
                 in: RoundedRectangle(cornerRadius: 9, style: .continuous)
             )
             .accessibilityHidden(true)

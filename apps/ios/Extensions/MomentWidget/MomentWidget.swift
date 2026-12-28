@@ -48,8 +48,8 @@ private struct MomentView: View {
         }
         .widgetURL(QuickLogSurface.url)
         .containerBackground(for: .widget) {
-            LinearGradient(colors: [Color(red: 0.12, green: 0.41, blue: 0.39),
-                                    Color(red: 0.06, green: 0.23, blue: 0.25)],
+            LinearGradient(colors: [Color(red: 0.157, green: 0.400, blue: 0.710),
+                                    Color(red: 0.090, green: 0.267, blue: 0.525)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }

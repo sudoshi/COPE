@@ -2,11 +2,11 @@ import SwiftUI
 
 /// Brand gradients (build bible §3.1).
 public enum CopeGradient {
-    /// Primary CTA / hero / FAB gradient (≈150°, teal → tealDeep).
+    /// Blue gradient for primary actions, including the central check-in button.
     public static var primary: LinearGradient {
         LinearGradient(
             // White foreground labels need a dark fill in both appearances.
-            colors: [Color(hex: 0x1F685E), Color(hex: 0x124C48)],
+            colors: [CopeColor.actionStart, CopeColor.actionEnd],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -15,7 +15,7 @@ public enum CopeGradient {
     /// Crisis (988) gradient — warm clay, never an alarming red.
     public static var crisis: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: 0xAD573A), Color(hex: 0x91472F)],
+            colors: [CopeColor.crisisStart, CopeColor.clayDeep],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )

@@ -17,8 +17,7 @@ public struct MoodDial: View {
             .overlay(
                 Text("\(value)")
                     .font(CopeFont.numberLarge)
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 2)
+                    .foregroundStyle(CopeColor.onMood)
             )
             .shadow(color: color.opacity(0.55), radius: 26, x: 0, y: 18)
             .animation(.easeOut(duration: 0.3), value: value)

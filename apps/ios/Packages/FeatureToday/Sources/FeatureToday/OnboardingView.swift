@@ -54,7 +54,7 @@ public struct OnboardingView: View {
             Text("c").font(CopeFont.fraunces(40)).foregroundStyle(.white)
                 .frame(width: 96, height: 96).background(CopeGradient.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                .shadow(color: CopeColor.teal.opacity(0.4), radius: 20, y: 14)
+                .shadow(color: CopeColor.brand.opacity(0.4), radius: 20, y: 14)
                 .padding(.top, 30).padding(.bottom, 28)
             Text("Welcome to COPE").font(CopeFont.display).foregroundStyle(CopeColor.ink).multilineTextAlignment(.center)
             Text("A calmer, more connected way to stay close to your care team — built around how you actually feel, day to day.")
@@ -66,7 +66,7 @@ public struct OnboardingView: View {
 
     private var privacy: some View {
         VStack(alignment: .leading, spacing: 0) {
-            iconTile("lock.fill", tint: .teal).padding(.bottom, 18)
+            iconTile("lock.fill", tint: .brand).padding(.bottom, 18)
             Text("First, our promise to you").font(CopeFont.title).foregroundStyle(CopeColor.ink).fixedSize(horizontal: false, vertical: true)
             Text("Your trust comes before any feature.").font(CopeFont.body).foregroundStyle(CopeColor.ink2).padding(.top, 10).padding(.bottom, 20)
             VStack(spacing: 11) {
@@ -90,8 +90,8 @@ public struct OnboardingView: View {
                 }
             }
             HStack(spacing: 12) {
-                Text("A").font(CopeFont.fraunces(15)).foregroundStyle(CopeColor.tealInk)
-                    .frame(width: 38, height: 38).background(CopeColor.tealSoft).clipShape(Circle())
+                Text("A").font(CopeFont.fraunces(15)).foregroundStyle(CopeColor.brandInk)
+                    .frame(width: 38, height: 38).background(CopeColor.brandSoft).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Dr. Alvarez").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
                     Text("Your psychiatrist · Bayview").font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
@@ -108,15 +108,15 @@ public struct OnboardingView: View {
             Text("A short morning moment, an optional evening one. Gentle nudges — never guilt.")
                 .font(CopeFont.body).foregroundStyle(CopeColor.ink2).padding(.top, 10).padding(.bottom, 22).fixedSize(horizontal: false, vertical: true)
             reminderRow("sun.max.fill", title: "Morning check-in", sub: "Mood & sleep", time: "8:00 AM", tint: .clay)
-            reminderRow("moon.fill", title: "Evening reflection", sub: "Optional · mood & activity", time: "9:00 PM", tint: .teal).padding(.top, 11)
+            reminderRow("moon.fill", title: "Evening reflection", sub: "Optional · mood & activity", time: "9:00 PM", tint: .brand).padding(.top, 11)
         }
     }
 
     private var ready: some View {
         VStack(spacing: 0) {
-            Image(systemName: "checkmark").font(.system(size: 44, weight: .semibold)).foregroundStyle(CopeColor.teal)
-                .frame(width: 96, height: 96).background(CopeColor.tealSoft).clipShape(Circle())
-                .overlay(Circle().strokeBorder(CopeColor.teal, lineWidth: 2)).padding(.top, 24).padding(.bottom, 26)
+            Image(systemName: "checkmark").font(.system(size: 44, weight: .semibold)).foregroundStyle(CopeColor.brand)
+                .frame(width: 96, height: 96).background(CopeColor.brandSoft).clipShape(Circle())
+                .overlay(Circle().strokeBorder(CopeColor.brand, lineWidth: 2)).padding(.top, 24).padding(.bottom, 26)
             Text("You're all set, Maya").font(CopeFont.title).foregroundStyle(CopeColor.ink).multilineTextAlignment(.center)
             Text("Take it one check-in at a time. Your care team is with you — and the 988 lifeline is always one tap away.")
                 .font(CopeFont.body).foregroundStyle(CopeColor.ink2).multilineTextAlignment(.center)
@@ -126,14 +126,14 @@ public struct OnboardingView: View {
     }
 
     private func iconTile(_ icon: String, tint: TodayRow.IconTint) -> some View {
-        Image(systemName: icon).font(.system(size: 26)).foregroundStyle(tint == .teal ? CopeColor.tealInk : CopeColor.clay)
-            .frame(width: 52, height: 52).background(tint == .teal ? CopeColor.tealSoft : CopeColor.claySoft)
+        Image(systemName: icon).font(.system(size: 26)).foregroundStyle(tint == .brand ? CopeColor.brandInk : CopeColor.clay)
+            .frame(width: 52, height: 52).background(tint == .brand ? CopeColor.brandSoft : CopeColor.claySoft)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func promiseRow(_ text: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(CopeColor.teal)
+            Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(CopeColor.brand)
             Text(text).font(CopeFont.body).foregroundStyle(CopeColor.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -148,7 +148,7 @@ public struct OnboardingView: View {
                 Text(sub).font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
             }
             Spacer(minLength: 0)
-            Text(time).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.teal)
+            Text(time).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.brand)
         }
         .copeCard(padding: 16)
     }

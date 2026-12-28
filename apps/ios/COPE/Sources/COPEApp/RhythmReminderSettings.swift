@@ -36,12 +36,14 @@ struct RhythmReminderSettings: View {
             if loaded {
                 if tapered { Text("Check-in reminders are paused. Save with reminders on to resume.") }
                 Toggle("Check-in reminders", isOn: $options.daily)
+                    .copeSwitch()
                     .accessibilityIdentifier("reminders.checkin")
                 if options.daily {
                     if split { hour("Morning", $options.morning, 0..<12) }
                     hour(split ? "Evening" : "Daily time", $options.evening, split ? 12..<24 : 0..<24)
                 }
                 Toggle("Medication reminder", isOn: $options.medication)
+                    .copeSwitch()
                     .accessibilityIdentifier("reminders.medication")
                 if options.medication { hour("Medication time", $options.medicine) }
                 Stepper("At most \(options.cap) per day", value: $options.cap, in: 1...3)

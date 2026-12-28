@@ -134,7 +134,7 @@ public struct MainShellView: View {
                         .frame(width: 42, height: 32)
                         .background(CopeGradient.primary, in: Capsule())
                     Text("Check in").font(CopeFont.figtree(12, .semibold, relativeTo: .caption2))
-                        .foregroundStyle(CopeColor.tealInk)
+                        .foregroundStyle(CopeColor.brandInk)
                         .lineLimit(1).minimumScaleFactor(0.85)
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
@@ -166,11 +166,11 @@ public struct MainShellView: View {
                 Image(systemName: active ? selected : icon)
                     .font(.system(size: 21, weight: active ? .semibold : .regular))
                     .frame(width: 44, height: 32)
-                    .background(active ? CopeColor.tealSoft : .clear, in: Capsule())
+                    .background(active ? CopeColor.brandSoft : .clear, in: Capsule())
                 Text(label).font(CopeFont.figtree(12, active ? .bold : .medium, relativeTo: .caption2))
                     .lineLimit(1).minimumScaleFactor(0.85)
             }
-            .foregroundStyle(active ? CopeColor.tealInk : CopeColor.ink2)
+            .foregroundStyle(active ? CopeColor.brandInk : CopeColor.ink2)
             .frame(maxWidth: .infinity, minHeight: 50)
             .contentShape(Rectangle())
         }

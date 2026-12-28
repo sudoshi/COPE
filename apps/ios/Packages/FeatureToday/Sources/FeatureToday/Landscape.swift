@@ -114,7 +114,7 @@ public struct LandscapeArt: View {
                     .clipped()
             }
         }
-        .background(dark ? Color(red: 0.05, green: 0.16, blue: 0.19) : Color(red: 0.99, green: 0.9, blue: 0.78))
+        .background(LakeMasthead.sky)
         .task(id: url) {
             let size = thumbnail ? 440 : 1_200
             var decoded: CGImage?

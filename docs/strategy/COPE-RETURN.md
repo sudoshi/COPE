@@ -51,7 +51,7 @@ The prior build already had valuable foundations including a short check-in, a s
 
 ### A front door that gives something back
 
-The warm paper background, dark pine text, sea glass and apricot actions carry through Today, Care, Insights, You, onboarding and the form. Fraunces headings and Figtree controls keep the tone consistent. A hand-printed landscape gives each return a familiar place. It changes with the chosen scene and system appearance. It never reflects a score or a diagnosis. The dark Sleep view stays dark even in light appearance.
+The iPhone app uses blue for primary actions, links and selected controls. Navy text sits on warm paper in daylight. At night, light blue selections carry dark labels on a navy interface. Apricot still marks supportive alternatives, and the multicolor mood scale keeps its meaning. Fraunces headings and Figtree controls keep the tone consistent. A hand-printed landscape gives each return a familiar place. It changes with the chosen scene and system appearance. It never reflects a score or a diagnosis. The dark Sleep view stays dark even in light appearance.
 
 A new visitor can open crisis support, choose a sensory pause or reach sleep sounds before signing in. A person who wants to pause can notice a sight, touch or sound, change direction or leave immediately. Nothing needs to be typed or submitted here. The exercise draws on [WHO grounding guidance](https://www.who.int/publications/i/item/9789240003927) and [Oxford Health’s sensory grounding example](https://oxfordhealth.nhs.uk/camhs/self-care/sleep/relaxation/ground-yourself/). The brief in-app adaptation has not been clinically evaluated.
 

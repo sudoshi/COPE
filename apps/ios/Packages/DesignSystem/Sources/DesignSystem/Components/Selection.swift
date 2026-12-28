@@ -16,14 +16,14 @@ public struct ChoiceChip: View {
         Button(action: action) {
             Text(label)
                 .font(CopeFont.figtree(12, .semibold))
-                .foregroundStyle(isSelected ? .white : CopeColor.ink2)
+                .foregroundStyle(isSelected ? CopeColor.onBrand : CopeColor.ink2)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 8)
-                .background(isSelected ? CopeColor.teal : CopeColor.surface)
+                .background(isSelected ? CopeColor.brand : CopeColor.surface)
                 .clipShape(RoundedRectangle(cornerRadius: CopeRadius.chip, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: CopeRadius.chip, style: .continuous)
-                        .strokeBorder(isSelected ? CopeColor.teal : CopeColor.line, lineWidth: 1)
+                        .strokeBorder(isSelected ? CopeColor.brand : CopeColor.line, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)
@@ -50,14 +50,14 @@ public struct SegmentedChoice<Value: Hashable>: View {
                 } label: {
                     Text(option.label)
                         .font(CopeFont.figtree(13, .semibold))
-                        .foregroundStyle(active ? .white : CopeColor.ink2)
+                        .foregroundStyle(active ? CopeColor.onBrand : CopeColor.ink2)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(active ? CopeColor.teal : CopeColor.surface2)
+                        .background(active ? CopeColor.brand : CopeColor.surface2)
                         .clipShape(RoundedRectangle(cornerRadius: CopeRadius.pill, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: CopeRadius.pill, style: .continuous)
-                                .strokeBorder(active ? CopeColor.teal : CopeColor.line, lineWidth: 1)
+                                .strokeBorder(active ? CopeColor.brand : CopeColor.line, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.plain)
@@ -97,11 +97,11 @@ public struct StackedOption: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
             .padding(.vertical, 15)
-            .background(isSelected ? CopeColor.tealSoft : CopeColor.surface)
+            .background(isSelected ? CopeColor.brandSoft : CopeColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(isSelected ? CopeColor.teal : CopeColor.line, lineWidth: isSelected ? 1.5 : 1)
+                    .strokeBorder(isSelected ? CopeColor.brand : CopeColor.line, lineWidth: isSelected ? 1.5 : 1)
             )
         }
         .buttonStyle(.plain)

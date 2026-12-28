@@ -84,7 +84,7 @@ public struct PreVisitView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(stat.title).font(CopeFont.figtree(12.5, .medium)).foregroundStyle(CopeColor.ink2)
             Text(stat.value).font(CopeFont.fraunces(22)).foregroundStyle(CopeColor.ink)
-            Text(stat.note).font(CopeFont.figtree(11.5, .semibold)).foregroundStyle(stat.notePositive ? CopeColor.teal : CopeColor.ink3)
+            Text(stat.note).font(CopeFont.figtree(11.5, .semibold)).foregroundStyle(stat.notePositive ? CopeColor.brand : CopeColor.ink3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .copeCard(padding: 15)
@@ -110,11 +110,11 @@ public struct PreVisitView: View {
         } label: {
             HStack(spacing: 13) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold)).foregroundStyle(on ? .white : .clear)
+                    .font(.system(size: 13, weight: .bold)).foregroundStyle(on ? CopeColor.onBrand : .clear)
                     .frame(width: 26, height: 26)
-                    .background(on ? CopeColor.teal : CopeColor.surface)
+                    .background(on ? CopeColor.brand : CopeColor.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(on ? CopeColor.teal : CopeColor.line, lineWidth: 1.5))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(on ? CopeColor.brand : CopeColor.line, lineWidth: 1.5))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.label).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
                     Text(item.sub).font(CopeFont.caption).foregroundStyle(CopeColor.ink2)
@@ -123,9 +123,9 @@ public struct PreVisitView: View {
             }
             .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(on ? CopeColor.tealSoft : CopeColor.surface)
+            .background(on ? CopeColor.brandSoft : CopeColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? CopeColor.teal : CopeColor.line, lineWidth: on ? 1.5 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? CopeColor.brand : CopeColor.line, lineWidth: on ? 1.5 : 1))
         }
         .buttonStyle(.plain)
     }

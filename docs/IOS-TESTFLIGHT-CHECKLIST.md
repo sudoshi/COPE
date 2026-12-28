@@ -9,6 +9,12 @@ Pair each COPE service deployment with an updated iOS version in TestFlight. Bui
 3. Push the release commit. Check CI, the deployed web app, the API health and any changed routes. Upload the matching IPA for internal testing.
 4. Record the commit, version, build and verification results together. Confirm that Apple reports `VALID` and `IN_BETA_TESTING` for the exact build before calling deployment complete. Keep tester access unchanged unless a separate change is requested.
 
+## Blue iPhone theme · 0.2.2 (2612272213) · December 27, 2026
+
+COPE now uses blue for buttons, selections, switches, the app icon and the widget. Try a quick check-in, open Sleep & sounds, and review Care and Settings in both light and dark mode. Check that switch positions and selected answers are easy to see, especially with larger text.
+
+Please use fictional data only. No one monitors this beta for emergencies.
+
 ## Crisis support illustration · 0.2.1 (2612271740) · December 27, 2026
 
 Adds offline light and dark COPE-style gentle-hug sketches (`HugDay.jpg` and `HugNight.jpg`) immediately below the urgent 988 contact card on the Crisis support page, keeping urgent actions first while leaving the plan-first safety plan, lock screen and rotating landscape scenes unchanged. Internal beta for fictional entries only; no one monitors this beta for emergencies.

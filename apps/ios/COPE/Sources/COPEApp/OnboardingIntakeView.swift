@@ -144,10 +144,10 @@ struct OnboardingIntakeView: View {
         OnboardingSection(title: "Medication Setup", systemImage: "pills.fill") {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Add a medication now", isOn: $addMedication)
+                    .copeSwitch()
                     .disabled(isDictating)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(CopeColor.text)
-                    .tint(CopeColor.primary)
 
                 if addMedication {
                     IntakeTextField(title: "Medication name", text: $medicationName)
@@ -510,7 +510,7 @@ private struct ReminderToggleRow: View {
                     .foregroundStyle(CopeColor.text)
             }
         }
-        .tint(CopeColor.primary)
+        .copeSwitch()
         .padding(14)
         .background(CopeColor.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))

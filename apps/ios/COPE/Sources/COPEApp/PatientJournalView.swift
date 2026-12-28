@@ -456,9 +456,9 @@ struct PatientJournalView: View {
             Text(state).accessibilityIdentifier("journal.visibility")
         }
         .font(CopeFont.label)
-        .foregroundStyle(shared || !model.online ? Palette.ink : Palette.tealInk)
+        .foregroundStyle(shared || !model.online ? Palette.ink : Palette.brandInk)
         .padding(.horizontal, 12).padding(.vertical, 7)
-        .background(shared || !model.online ? Palette.claySoft : Palette.tealSoft, in: Capsule())
+        .background(shared || !model.online ? Palette.claySoft : Palette.brandSoft, in: Capsule())
     }
 
     private var writingArea: some View {
@@ -478,7 +478,7 @@ struct PatientJournalView: View {
             .background(Palette.canvas, in: RoundedRectangle(cornerRadius: CopeRadius.button))
             .overlay {
                 RoundedRectangle(cornerRadius: CopeRadius.button)
-                    .strokeBorder(field == .entry ? Palette.tealInk : contrast == .increased ? Palette.ink2 : Palette.line,
+                    .strokeBorder(field == .entry ? Palette.brandInk : contrast == .increased ? Palette.ink2 : Palette.line,
                                   lineWidth: field == .entry ? 2 : 1)
             }
             .autocorrectionDisabled().textInputAutocapitalization(.sentences)
@@ -555,7 +555,7 @@ struct PatientJournalView: View {
                                     Image(systemName: "chevron.forward").accessibilityHidden(true)
                                 }
                             }
-                            .font(CopeFont.callout).foregroundStyle(Palette.tealInk)
+                            .font(CopeFont.callout).foregroundStyle(Palette.brandInk)
                             .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget, alignment: .leading)
                             .contentShape(Rectangle())
                         }
@@ -587,7 +587,7 @@ struct PatientLogPage<Content: View>: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(kind == .journal ? "In your own words" : "Today’s log")
-                            .copeSectionLabel(Palette.tealInk)
+                            .copeSectionLabel(Palette.brandInk)
                         Text(kind == .journal ? "Journal" : "Medications")
                             .font(CopeFont.display)
                             .fixedSize(horizontal: false, vertical: true)
@@ -618,11 +618,11 @@ struct PatientLogPage<Content: View>: View {
                     Label("Crisis support", systemImage: "lifepreserver")
                         .labelStyle(.titleAndIcon)
                         .font(CopeFont.figtree(15, .semibold, relativeTo: .callout))
-                        .foregroundStyle(Palette.tealInk)
+                        .foregroundStyle(Palette.brandInk)
                 }
             }
         }
-        .tint(Palette.tealInk)
+        .tint(Palette.brandInk)
         .privacySensitive()
         .fullScreenCover(isPresented: $showSupport) { SafetyPlanView() }
     }
@@ -644,7 +644,7 @@ struct PatientLogPage<Content: View>: View {
                     shape.addLine(to: point(27, 38))
                     shape.addQuadCurve(to: point(0, 44), control: point(12, 35))
                     context.fill(shape, with: .color(Palette.canvas))
-                    context.stroke(shape, with: .color(Palette.teal), lineWidth: 2)
+                    context.stroke(shape, with: .color(Palette.brand), lineWidth: 2)
                     shape = Path()
                     shape.move(to: point(4, 47))
                     shape.addQuadCurve(to: point(32, 43), control: point(16, 40))
@@ -653,12 +653,12 @@ struct PatientLogPage<Content: View>: View {
                     let top: CGFloat = side < 0 ? 15 : 28
                     shape.addQuadCurve(to: point(32, top), control: point(2, top - 6))
                     shape.addQuadCurve(to: point(0, 44), control: point(26, 48))
-                    context.fill(shape, with: .color(Palette.teal))
+                    context.fill(shape, with: .color(Palette.brand))
                     shape = Path()
                     shape.move(to: point(5, 42))
                     shape.addQuadCurve(to: point(24, top + 5), control: point(13, top + 7))
                 }
-                context.stroke(shape, with: .color(kind == .journal ? Palette.teal : Palette.canvas),
+                context.stroke(shape, with: .color(kind == .journal ? Palette.brand : Palette.canvas),
                                style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
             }
         }

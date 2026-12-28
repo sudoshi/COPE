@@ -39,7 +39,7 @@ public struct TodayDashboardView: View {
                         Button(action: adjust) {
                             Label("Check-in preferences & reminders", systemImage: "slider.horizontal.3")
                                 .font(CopeFont.bodyStrong)
-                                .foregroundStyle(CopeColor.tealInk)
+                                .foregroundStyle(CopeColor.brandInk)
                                 .frame(minHeight: 44)
                         }
                         .accessibilityIdentifier("today.settings")
@@ -73,7 +73,7 @@ public struct TodayDashboardView: View {
             TimelineView(.periodic(from: .now, by: 60)) { tick in
                 VStack(alignment: .leading, spacing: 5) {
                     entryDate(at: tick.date)
-                        .copeSectionLabel(CopeColor.tealInk)
+                        .copeSectionLabel(CopeColor.brandInk)
                         .fixedSize(horizontal: false, vertical: true)
                         .environment(\.timeZone, model.timeZone)
                     Text(model.salutation(at: tick.date, localZone: localZone))
@@ -89,7 +89,7 @@ public struct TodayDashboardView: View {
             if model.status != .open {
                 Label(model.heroQuestion, systemImage: statusSymbol)
                     .font(CopeFont.bodyStrong)
-                    .foregroundStyle(CopeColor.tealInk)
+                    .foregroundStyle(CopeColor.brandInk)
             }
             if !subtitle.isEmpty {
                 Text(subtitle)
@@ -180,7 +180,7 @@ public struct TodayDashboardView: View {
         let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) :
             AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return layout {
-            choice("Take a pause", "water.waves", CopeColor.tealSoft, "today.pause") { showPause = true }
+            choice("Take a pause", "water.waves", CopeColor.brandSoft, "today.pause") { showPause = true }
             switch model.status {
             case .open:
                 choice("It’s a hard day", "cloud.sun", CopeColor.claySoft, "today.heavy", heavy)

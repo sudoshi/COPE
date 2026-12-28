@@ -566,7 +566,7 @@ struct TodayView: View {
                         .padding(.vertical, 12)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white)
+                .foregroundStyle(CopeColor.onPrimary)
                 .background(CopeColor.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .disabled(model.isSaving || isDictating)

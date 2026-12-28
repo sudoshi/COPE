@@ -164,7 +164,9 @@ private struct SanctuarySession: View {
                             Text("If you’re lying awake, try a quiet spot away from bed and return when you feel sleepy.")
                             Text("Aim for a similar wake-up time each morning.")
                             Button("Finish wind-down") { finish() }
-                                .buttonStyle(.borderedProminent).accessibilityIdentifier("sanctuary.finish")
+                                .buttonStyle(.borderedProminent)
+                                .tint(CopeColor.actionFill)
+                                .accessibilityIdentifier("sanctuary.finish")
                         }
                     }
                 }
@@ -191,7 +193,7 @@ private struct SanctuarySession: View {
     private var minute: some View {
         VStack(spacing: 20) {
             ZStack {
-                Circle().fill(.teal.opacity(0.16))
+                Circle().fill(CopeColor.primary.opacity(0.16))
                     .frame(width: still ? 116 : diameter, height: still ? 116 : diameter)
                     .accessibilityHidden(true)
                 Text("\(max(0, 60 - elapsed))").font(.largeTitle.monospacedDigit())
@@ -204,6 +206,7 @@ private struct SanctuarySession: View {
                  : "Skip any sense that doesn’t work for you.")
             if !still && CHHapticEngine.capabilitiesForHardware().supportsHaptics {
                 Toggle("Gentle taps", isOn: $tactile)
+                    .copeSwitch()
                     .onChange(of: tactile) { _, value in if !value { haptics.stop() } }
             }
         }

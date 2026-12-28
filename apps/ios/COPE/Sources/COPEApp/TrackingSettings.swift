@@ -16,6 +16,7 @@ struct TrackingSettings: View {
                 if let profile {
                     Section {
                         Toggle("Start with Full check-in", isOn: $full)
+                            .copeSwitch()
                             .accessibilityIdentifier("tracking.default")
                     } footer: {
                         Text("Quick is a shorter check-in. You can always choose Heavy Day.")
@@ -25,6 +26,7 @@ struct TrackingSettings: View {
                             Text("Your care plan includes elevated energy tracking.")
                         } else {
                             Toggle("Track elevated energy", isOn: $optIn)
+                                .copeSwitch()
                         }
                     } footer: {
                         Text("This adds a separate rating for feeling wired or unusually energized.")
@@ -43,6 +45,7 @@ struct TrackingSettings: View {
                             get: { profile.amPmSplitEnabled },
                             set: { value in Task { await applyRhythm(.split(value), revision: profile.revision) } }
                         ))
+                        .copeSwitch()
                         .accessibilityIdentifier("tracking.split")
                     } footer: {
                         Text("Log sleep in the morning and mood later in the day without replacing earlier answers.")

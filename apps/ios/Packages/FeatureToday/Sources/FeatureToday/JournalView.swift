@@ -51,7 +51,7 @@ public struct JournalView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("What's on your mind today?").font(CopeFont.body).foregroundStyle(CopeColor.ink3)
             HStack(spacing: 9) {
-                composeButton("Write", icon: "square.and.pencil", tint: .teal)
+                composeButton("Write", icon: "square.and.pencil", tint: .brand)
                 composeButton("Speak", icon: "mic.fill", tint: .clay)
             }
         }
@@ -61,9 +61,9 @@ public struct JournalView: View {
     private func composeButton(_ title: String, icon: String, tint: TodayRow.IconTint) -> some View {
         Label(title, systemImage: icon)
             .font(CopeFont.figtree(13, .semibold))
-            .foregroundStyle(tint == .teal ? CopeColor.tealInk : CopeColor.clay)
+            .foregroundStyle(tint == .brand ? CopeColor.brandInk : CopeColor.clay)
             .frame(maxWidth: .infinity).padding(.vertical, 11)
-            .background(tint == .teal ? CopeColor.tealSoft : CopeColor.claySoft)
+            .background(tint == .brand ? CopeColor.brandSoft : CopeColor.claySoft)
             .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
     }
 
@@ -86,8 +86,8 @@ public struct JournalView: View {
                 }
                 Spacer()
                 if shared {
-                    Text("Shared with team").font(CopeFont.figtree(10.5, .semibold)).foregroundStyle(CopeColor.tealInk)
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(CopeColor.tealSoft)
+                    Text("Shared with team").font(CopeFont.figtree(10.5, .semibold)).foregroundStyle(CopeColor.brandInk)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(CopeColor.brandSoft)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 if voice {

@@ -7,19 +7,30 @@ the native iPhone app in light and dark appearances.
 
 **Tokens**
 - `CopeColor` — semantic palette, light **+** dark, resolved per `ColorScheme`
-  (warm paper canvas, teal primary, clay accent, amber).
+  (warm paper by day, navy at night, blue primary, clay and amber accents).
 - `CopeMood` — the 1–10 red→blue mood scale (colors, words, slider gradient).
 - `CopeFont` — Fraunces (serif display) + Figtree (UI), Dynamic-Type aware.
 - `CopeRadius` / `CopeSpacing` / `CopeLayout` — shape & spacing.
 - `CopeShadow` (`.copeShadow()`), `CopeGradient` (primary, crisis, feature).
 
 **Components**
-- `CopeCard` / `.copeCard()`, `FeatureCard` (teal/clay)
+- `CopeCard` / `.copeCard()`, `FeatureCard` (`.brand` / `.clay`)
 - `PrimaryButtonStyle` / `SecondaryButtonStyle` (`.buttonStyle(.copePrimary)`)
-- `MoodDial`, `GradientSlider` (`.mood` / `.teal` / `.clay`)
+- `MoodDial`, `GradientSlider` (`.mood` / `.brand` / `.clay`)
 - `ChoiceChip`, `SegmentedChoice`, `StackedOption`
 - `MedToggle`, `CopeProgressBar`
 - `SafetyButton`, `SettingsRow`
+
+## Choosing a blue
+
+- Use `CopeColor.brandInk` for text on `canvas`, `surface` or `brandSoft`.
+- Pair a solid `brand` or `brandInk` selection with `onBrand`. At night the
+  fill turns pale blue and the label turns navy.
+- Use `.buttonStyle(.copePrimary)` for a white label on a deep blue gradient.
+  Use `switchTrack` behind a white switch thumb. In the iPhone app, apply
+  `.copeSwitch()` directly to each `Toggle` so forms keep the same track color.
+- Keep the ten mood colors independent of the primary tint. The dial uses
+  a fixed navy number across the scale.
 
 ## Build & test
 

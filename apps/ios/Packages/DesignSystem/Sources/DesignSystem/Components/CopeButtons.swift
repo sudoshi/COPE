@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Primary CTA: teal→tealDeep gradient, white label, soft teal shadow, press-scale.
+/// Primary action with a white label and a subtle press animation.
 public struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled

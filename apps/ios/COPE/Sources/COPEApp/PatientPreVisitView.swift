@@ -241,7 +241,7 @@ struct PatientPreVisitView: View {
     var body: some View {
         Form {
             VStack(alignment: .leading, spacing: 6) {
-                Text("For your visit").copeSectionLabel(DesignSystem.CopeColor.tealInk)
+                Text("For your visit").copeSectionLabel(DesignSystem.CopeColor.brandInk)
                 Text("What matters to you?")
                     .font(CopeFont.title)
                     .accessibilityAddTraits(.isHeader)
@@ -259,7 +259,7 @@ struct PatientPreVisitView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: cue.title)
                             .font(CopeFont.bodyStrong)
-                            .foregroundStyle(DesignSystem.CopeColor.tealInk)
+                            .foregroundStyle(DesignSystem.CopeColor.brandInk)
                             .accessibilityIdentifier("visit.review.title")
                         Text(verbatim: cue.detail)
                             .font(CopeFont.callout)
@@ -268,7 +268,7 @@ struct PatientPreVisitView: View {
                     }
                     .padding(.vertical, 4)
                 }
-                .listRowBackground(DesignSystem.CopeColor.tealSoft)
+                .listRowBackground(DesignSystem.CopeColor.brandSoft)
             }
             if let visit = Binding($store.visit) {
                 let summary = visit.wrappedValue.summary
@@ -311,7 +311,7 @@ struct PatientPreVisitView: View {
         }
         .font(CopeFont.body)
         .foregroundStyle(DesignSystem.CopeColor.ink)
-        .tint(DesignSystem.CopeColor.tealInk)
+        .tint(DesignSystem.CopeColor.brandInk)
         .scrollContentBackground(.hidden)
         .background(DesignSystem.CopeColor.canvas.ignoresSafeArea())
         .privacySensitive()
@@ -333,6 +333,7 @@ struct PatientPreVisitView: View {
             ForEach(agenda.items) { item in
                 VStack(alignment: .leading) {
                     Toggle("Include topic", isOn: item.included)
+                        .copeSwitch()
                         .accessibilityIdentifier("visit.include." + item.wrappedValue.id)
                     TextField("Topic", text: item.text, axis: .vertical)
                         .autocorrectionDisabled()
@@ -353,6 +354,7 @@ struct PatientPreVisitView: View {
         Section {
             Text(store.saved?.shared_with_care_team == true ? "Shared with your care team" : "Private agenda")
             Toggle("Share with my care team", isOn: agenda.shared_with_care_team)
+                .copeSwitch()
                 .accessibilityIdentifier("visit.share")
             Button(agenda.wrappedValue.shared_with_care_team ? "Save and share included topics" : "Save private agenda") {
                 Task { await store.save() }

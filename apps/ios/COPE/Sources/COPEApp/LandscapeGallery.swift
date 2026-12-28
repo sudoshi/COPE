@@ -155,9 +155,9 @@ struct LandscapeGallery: View {
                             }
                         }
                         .font(CopeFont.bodyStrong)
-                        .foregroundStyle(Colors.tealInk)
+                        .foregroundStyle(Colors.brandInk)
                         .padding(15)
-                        .background(Colors.tealSoft, in: RoundedRectangle(cornerRadius: 18))
+                        .background(Colors.brandSoft, in: RoundedRectangle(cornerRadius: 18))
                     }
                     .accessibilityAddTraits(library.pinned == nil ? .isSelected : [])
                     .accessibilityIdentifier("landscapes.automatic")
@@ -210,7 +210,7 @@ struct LandscapeGallery: View {
                 Text(landscape.title)
                     .font(CopeFont.bodyStrong)
                     .multilineTextAlignment(.leading)
-                    .foregroundStyle(pinned ? Colors.tealInk : Colors.ink)
+                    .foregroundStyle(pinned ? Colors.brandInk : Colors.ink)
             }
             .contentShape(Rectangle())
         }
@@ -227,8 +227,8 @@ struct LandscapeGallery: View {
                 get: { library.downloads },
                 set: { enabled in Task { await library.setDownloads(enabled) } }
             ))
+            .copeSwitch()
             .font(CopeFont.bodyStrong)
-            .tint(Colors.tealInk)
             .disabled(library.removing)
             .accessibilityHint("Turning this off removes downloaded landscapes from this iPhone.")
             .accessibilityIdentifier("landscapes.updates")
@@ -248,12 +248,12 @@ struct LandscapeGallery: View {
                     }
                 }
                 .frame(minHeight: 44)
-                .foregroundStyle(Colors.tealInk)
+                .foregroundStyle(Colors.brandInk)
                 .accessibilityIdentifier("landscapes.retry")
             } else if library.downloads {
                 Label("\(library.collection.count) landscapes on this iPhone", systemImage: "checkmark.circle")
                     .font(CopeFont.callout)
-                    .foregroundStyle(Colors.tealInk)
+                    .foregroundStyle(Colors.brandInk)
                     .accessibilityIdentifier("landscapes.ready")
             }
         }

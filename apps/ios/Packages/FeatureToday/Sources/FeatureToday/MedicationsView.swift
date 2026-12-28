@@ -45,7 +45,7 @@ public struct MedicationsView: View {
             }.buttonStyle(.plain)
             Text("Medications").font(CopeFont.sectionTitle).foregroundStyle(CopeColor.ink)
             Spacer()
-            Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(CopeColor.teal)
+            Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(CopeColor.brand)
                 .frame(width: 38, height: 38).background(CopeColor.surface).clipShape(Circle())
                 .overlay(Circle().strokeBorder(CopeColor.line, lineWidth: 1))
         }
@@ -54,7 +54,7 @@ public struct MedicationsView: View {
 
     private var summaryCard: some View {
         HStack(spacing: 12) {
-            Text("\(doneCount)/\(model.total)").font(CopeFont.fraunces(30)).foregroundStyle(CopeColor.teal)
+            Text("\(doneCount)/\(model.total)").font(CopeFont.fraunces(30)).foregroundStyle(CopeColor.brand)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Today's doses").font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
                 Text(model.summaryNote)
@@ -73,11 +73,11 @@ public struct MedicationsView: View {
     }
 
     private func medRow(_ med: Medication) -> some View {
-        let teal = !med.isEvening
+        let isDaytime = !med.isEvening
         return HStack(spacing: 14) {
             Image(systemName: "pills.fill")
-                .font(.system(size: 18)).foregroundStyle(teal ? CopeColor.tealInk : CopeColor.clay)
-                .frame(width: 44, height: 44).background(teal ? CopeColor.tealSoft : CopeColor.claySoft)
+                .font(.system(size: 18)).foregroundStyle(isDaytime ? CopeColor.brandInk : CopeColor.clay)
+                .frame(width: 44, height: 44).background(isDaytime ? CopeColor.brandSoft : CopeColor.claySoft)
                 .clipShape(RoundedRectangle(cornerRadius: CopeRadius.iconTile, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(med.name).font(CopeFont.bodyStrong).foregroundStyle(CopeColor.ink)
@@ -93,7 +93,7 @@ public struct MedicationsView: View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle").font(.system(size: 16)).foregroundStyle(CopeColor.ink3)
             (Text("Noticing a side effect? ").foregroundColor(CopeColor.ink2)
-             + Text("Log it for your team →").foregroundColor(CopeColor.teal).bold())
+             + Text("Log it for your team →").foregroundColor(CopeColor.brand).bold())
                 .font(CopeFont.caption).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

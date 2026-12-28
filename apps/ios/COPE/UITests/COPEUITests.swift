@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class COPEUITests: XCTestCase {
@@ -49,6 +50,35 @@ final class COPEUITests: XCTestCase {
         wait(for: [updated], timeout: 15)
     }
 
+    /// A Form can replace the inherited switch style with its link tint. Check
+    /// the rendered control in the synthetic account, including the native track.
+    @MainActor
+    private func checkSwitchContrast(_ toggle: XCUIElement) throws {
+        let image = try XCTUnwrap(toggle.screenshot().image.cgImage)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.linearSRGB))
+        var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        try data.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: space,
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        var luminance = 0.0
+        var count = 0
+        // Only the on-track is saturated blue in this otherwise neutral row.
+        for i in stride(from: 0, to: data.count, by: 4) {
+            let r = Double(data[i]), g = Double(data[i + 1]), b = Double(data[i + 2])
+            guard b - r > 45, b - g > 15 else { continue }
+            luminance += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+            count += 1
+        }
+        guard count > 0 else { return XCTFail("The enabled switch needs a blue track.") }
+        let contrastWithWhiteThumb = 1.05 / (luminance / Double(count) + 0.05)
+        XCTAssertGreaterThanOrEqual(contrastWithWhiteThumb, 3, "The white switch thumb must remain visible.")
+    }
+
     @MainActor
     private func assertDictationAvailable(for field: String) {
         let button = app.buttons["dictation.\(field)"]
@@ -81,6 +111,7 @@ final class COPEUITests: XCTestCase {
         tapLoopButton("pause.finish")
         tapLoopButton("welcome.support")
         XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 5))
+        capture("Crisis-support")
         tapLoopButton("Back")
         tapLoopButton("welcome.invite")
         XCTAssertTrue(app.textFields["register.invite-code"].waitForExistence(timeout: 5))
@@ -96,6 +127,7 @@ final class COPEUITests: XCTestCase {
         capture("Welcome-accessibility")
         tapLoopButton("welcome.support")
         XCTAssertTrue(app.staticTexts["988 Suicide & Crisis Lifeline"].waitForExistence(timeout: 6))
+        capture("Crisis-accessibility")
         tapLoopButton("Back")
         tapLoopButton("welcome.pause")
         tapLoopButton("pause.listen")
@@ -565,9 +597,13 @@ final class COPEUITests: XCTestCase {
         XCTAssertFalse(next.isEnabled)
         for i in 0..<2 {
             let toggle = app.switches.element(boundBy: i)
+            XCTAssertEqual(toggle.value as? String, "0")
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            waitForValue("1", in: toggle)
+            if i == 0 { XCTAssertFalse(next.isEnabled) }
         }
         XCTAssertTrue(next.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        capture("Consent-accepted")
         next.tap()
         let concern = app.textViews["intake.concern"]
         XCTAssertTrue(concern.waitForExistence(timeout: 8))
@@ -1098,6 +1134,8 @@ final class COPEUITests: XCTestCase {
         XCTAssertEqual(ai.value as? String, "0")
         ai.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         waitForValue("1", in: ai)
+        capture("Consent-switches")
+        try checkSwitchContrast(ai)
         app.navigationBars.buttons.firstMatch.tap()
         tapLoopButton("trust.export")
         XCTAssertTrue(app.staticTexts["No previous export requests."].waitForExistence(timeout: 10))

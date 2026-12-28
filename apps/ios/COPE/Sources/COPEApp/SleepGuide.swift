@@ -88,12 +88,12 @@ struct SleepGuide: View {
                 Text(title).fixedSize(horizontal: false, vertical: true)
             }
             .font(selected ? CopeFont.bodyStrong : CopeFont.body)
-            .foregroundStyle(selected ? Palette.tealInk : Palette.ink2)
+            .foregroundStyle(selected ? Palette.brandInk : Palette.ink2)
             .padding(.horizontal, 8)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(selected ? Palette.tealSoft : Palette.surface, in: shape)
-            .overlay(shape.strokeBorder(selected ? Palette.tealInk : Palette.line, lineWidth: selected ? 2 : 1))
+            .background(selected ? Palette.brandSoft : Palette.surface, in: shape)
+            .overlay(shape.strokeBorder(selected ? Palette.brandInk : Palette.line, lineWidth: selected ? 2 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -198,7 +198,7 @@ struct SleepGuide: View {
                     Image(systemName: "arrow.up.forward").accessibilityHidden(true)
                 }
                 .frame(minHeight: CopeLayout.minTarget)
-                .foregroundStyle(Palette.tealInk)
+                .foregroundStyle(Palette.brandInk)
                 .contentShape(Rectangle())
             }
         }
@@ -221,7 +221,7 @@ struct SleepGuide: View {
                             .font(.footnote.bold())
                             .accessibilityHidden(true)
                     }
-                    .foregroundStyle(Palette.tealInk)
+                    .foregroundStyle(Palette.brandInk)
                     .frame(minHeight: CopeLayout.minTarget)
                     .contentShape(Rectangle())
                 }

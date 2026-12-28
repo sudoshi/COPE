@@ -145,8 +145,7 @@ struct ConsentAcceptanceRow: View {
                 }
             }
         }
-        .toggleStyle(.switch)
-        .tint(CopeColor.primary)
+        .copeSwitch()
         .padding(16)
         .background(CopeColor.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))

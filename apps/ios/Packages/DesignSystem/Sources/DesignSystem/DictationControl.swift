@@ -45,10 +45,10 @@ public struct DictationControl: View {
             Button(action: toggle) {
                 Label(buttonTitle, systemImage: engine.isRecording ? "stop.circle.fill" : "mic.fill")
                     .font(CopeFont.bodyStrong)
-                    .foregroundStyle(engine.isRecording ? CopeColor.ink : CopeColor.tealInk)
+                    .foregroundStyle(engine.isRecording ? CopeColor.ink : CopeColor.brandInk)
                     .padding(.horizontal, 14)
                     .frame(minWidth: 44, minHeight: 44)
-                    .background(engine.isRecording ? CopeColor.claySoft : CopeColor.tealSoft, in: Capsule())
+                    .background(engine.isRecording ? CopeColor.claySoft : CopeColor.brandSoft, in: Capsule())
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)

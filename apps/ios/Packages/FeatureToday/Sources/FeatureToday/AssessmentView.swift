@@ -114,10 +114,10 @@ public struct AssessmentView: View {
                     VStack(spacing: 0) {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.system(size: 42, weight: .semibold))
-                            .foregroundStyle(CopeColor.tealInk)
+                            .foregroundStyle(CopeColor.brandInk)
                     }
-                    .frame(width: 140, height: 140).background(CopeColor.tealSoft).clipShape(Circle())
-                    .overlay(Circle().strokeBorder(CopeColor.teal, lineWidth: 2)).padding(.vertical, 18)
+                    .frame(width: 140, height: 140).background(CopeColor.brandSoft).clipShape(Circle())
+                    .overlay(Circle().strokeBorder(CopeColor.brand, lineWidth: 2)).padding(.vertical, 18)
                     Text("Thank you for answering").font(CopeFont.title).foregroundStyle(CopeColor.ink)
                     Text("Your answers have been shared securely with \(model.sharedWith), who'll review them before your next visit.")
                         .font(CopeFont.body).foregroundStyle(CopeColor.ink2).multilineTextAlignment(.center)
@@ -146,7 +146,7 @@ public struct AssessmentView: View {
                     .font(CopeFont.callout).foregroundStyle(CopeColor.ink2).fixedSize(horizontal: false, vertical: true)
                 Button("Open my safety plan") { showSafety = true }
                     .buttonStyle(.plain).font(CopeFont.bodyStrong).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 13).background(CopeColor.clay)
+                    .frame(maxWidth: .infinity).padding(.vertical, 13).background(CopeGradient.crisis)
                     .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             }
         }

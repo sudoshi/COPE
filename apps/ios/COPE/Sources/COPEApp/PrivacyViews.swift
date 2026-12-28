@@ -63,6 +63,7 @@ struct PrivacySettings: View {
                         get: { privacy.enabled },
                         set: { value in operation = Task { await privacy.setEnabled(value) } }
                     ))
+                    .copeSwitch()
                     .accessibilityIdentifier("privacy.biometry")
                     .disabled(privacy.busy)
                     if privacy.enabled {

@@ -67,7 +67,7 @@ struct VisitFocusView: View {
                             Image(systemName: opened ? "chevron.up" : "chevron.down")
                                 .font(.callout).accessibilityHidden(true)
                         }
-                        .foregroundStyle(Palette.tealInk)
+                        .foregroundStyle(Palette.brandInk)
                         .frame(minHeight: 44)
                         if opened {
                             Divider()
@@ -81,7 +81,7 @@ struct VisitFocusView: View {
                     }
                     .multilineTextAlignment(.leading)
                     .padding(16)
-                    .background(Palette.tealSoft, in: RoundedRectangle(cornerRadius: CopeRadius.card))
+                    .background(Palette.brandSoft, in: RoundedRectangle(cornerRadius: CopeRadius.card))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -91,7 +91,7 @@ struct VisitFocusView: View {
             } else if retry {
                 Button { Task { await refresh() } } label: {
                     Label("Try loading visit notes again", systemImage: "arrow.clockwise")
-                        .foregroundStyle(Palette.tealInk).font(CopeFont.callout)
+                        .foregroundStyle(Palette.brandInk).font(CopeFont.callout)
                         .frame(minHeight: 44)
                 }
                 .disabled(loading)

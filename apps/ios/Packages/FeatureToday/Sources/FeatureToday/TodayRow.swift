@@ -10,7 +10,7 @@ struct TodayRow: View {
     }
 
     enum IconTint {
-        case teal, clay
+        case brand, clay
     }
 
     let icon: String
@@ -80,10 +80,10 @@ struct TodayRow: View {
     }
 
     private var iconBackground: Color {
-        iconTint == .teal ? CopeColor.tealSoft : CopeColor.claySoft
+        iconTint == .brand ? CopeColor.brandSoft : CopeColor.claySoft
     }
 
     private var iconForeground: Color {
-        iconTint == .teal ? CopeColor.tealInk : CopeColor.clay
+        iconTint == .brand ? CopeColor.brandInk : CopeColor.clay
     }
 }

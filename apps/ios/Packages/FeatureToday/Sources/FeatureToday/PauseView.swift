@@ -119,7 +119,7 @@ public struct PauseView: View {
 
     private var prompt: some View {
         VStack(spacing: 10) {
-            Text("Take a pause").copeSectionLabel(CopeColor.tealInk)
+            Text("Take a pause").copeSectionLabel(CopeColor.brandInk)
             Text(sense.prompt).font(CopeFont.fraunces(30, .semibold, relativeTo: .title))
             Text(sense.example)
                 .font(CopeFont.body)
@@ -146,15 +146,15 @@ public struct PauseView: View {
                         Image(systemName: option.icon).font(.title3).accessibilityHidden(true)
                         Text(option.label).font(CopeFont.bodyStrong)
                     }
-                    .foregroundStyle(selected ? CopeColor.tealInk : CopeColor.ink2)
+                    .foregroundStyle(selected ? CopeColor.brandInk : CopeColor.ink2)
                     .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget)
                     .padding(.vertical, 10)
-                    .background(selected ? CopeColor.tealSoft : Color.clear,
+                    .background(selected ? CopeColor.brandSoft : Color.clear,
                                 in: RoundedRectangle(cornerRadius: CopeRadius.button))
                     .overlay {
                         if selected {
                             RoundedRectangle(cornerRadius: CopeRadius.button)
-                                .strokeBorder(CopeColor.tealDeep, lineWidth: 1.5)
+                                .strokeBorder(CopeColor.brandDeep, lineWidth: 1.5)
                         }
                     }
                     .contentShape(Rectangle())
@@ -219,10 +219,10 @@ private struct PausePond: View, Animatable {
 
     private func drawHorizon(in context: inout GraphicsContext) {
         let dark = colorScheme == .dark
-        let sky = dark ? [0x092738, 0x355764, 0xE6A178] : [0xA5D6CE, 0xF7E8C4, 0xFFC291]
-        let water = dark ? [0x5C9494, 0x1C505B, 0x082933] : [0xC0DFCD, 0x6FB6AD, 0x185C61]
+        let sky = dark ? [0x0C1C38, 0x355381, 0xE6A178] : [0xABD5FA, 0xF7E8C4, 0xFFC291]
+        let water = dark ? [0x5D87B7, 0x214577, 0x0C1E3A] : [0xC8E2FA, 0x71A9DF, 0x234E8A]
         let glow = Color(hex: dark ? 0xFFDFB0 : 0xFFFCDF)
-        let pine = Color(hex: dark ? 0x061F26 : 0x114B47)
+        let pine = Color(hex: dark ? 0x09172A : 0x173E69)
 
         func wash(_ colors: [Int], from: CGFloat, to: CGFloat) -> GraphicsContext.Shading {
             .linearGradient(Gradient(colors: colors.map { Color(hex: UInt32($0)) }),
@@ -256,10 +256,10 @@ private struct PausePond: View, Animatable {
         context.fill(peaks, with: .color(Color(hex: dark ? 0x536470 : 0xD9A986)))
         let hills = ridge([(0, 69), (54, 91), (93, 88), (118, 99), (149, 107),
                             (176, 102), (197, 86), (217, 82), (240, 62)])
-        context.fill(hills, with: .color(Color(hex: dark ? 0x30525C : 0x7CA69A)))
+        context.fill(hills, with: .color(Color(hex: dark ? 0x345476 : 0x87A6CC)))
         let forest = ridge([(0, 82), (62, 99), (101, 114), (147, 118), (174, 109),
                             (210, 105), (240, 80)])
-        context.fill(forest, with: .color(Color(hex: dark ? 0x133943 : 0x387A73)))
+        context.fill(forest, with: .color(Color(hex: dark ? 0x172F53 : 0x416D97)))
         context.fill(Path(CGRect(x: 0, y: 126, width: 240, height: 114)), with: wash(water, from: 126, to: 240))
 
         for (x, y, width): (CGFloat, CGFloat, CGFloat) in [
@@ -300,7 +300,7 @@ private struct PausePond: View, Animatable {
                            lineWidth: 1.3)
         }
         context.fill(Path(ellipseIn: CGRect(x: -17, y: -1, width: 37, height: 5)),
-                     with: .color(Color(hex: 0x124347, alpha: 0.5)))
+                     with: .color(Color(hex: 0x13345D, alpha: 0.5)))
         var leaf = Path()
         leaf.move(to: CGPoint(x: -14, y: 0))
         leaf.addQuadCurve(to: CGPoint(x: 22, y: -11), control: CGPoint(x: -2, y: -18))

@@ -126,7 +126,7 @@ struct RhythmRibbon: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let snapshot {
-                Text("Last 14 days").copeSectionLabel(Palette.tealInk)
+                Text("Last 14 days").copeSectionLabel(Palette.brandInk)
                 Text(snapshot.count == 0 ? "Start whenever you’re ready." :
                     snapshot.count == 1 ? "One day recorded" : "\(snapshot.count) days recorded")
                     .font(CopeFont.sectionTitle).accessibilityIdentifier("rhythm.count")
@@ -134,7 +134,7 @@ struct RhythmRibbon: View {
                     HStack(spacing: 5) {
                         ForEach(snapshot.days.indices, id: \.self) { index in
                             Capsule()
-                                .fill(snapshot.days[index] ? Palette.tealInk : Palette.line)
+                                .fill(snapshot.days[index] ? Palette.brandInk : Palette.line)
                                 .frame(maxWidth: 18)
                                 .frame(height: snapshot.days[index] ? 12 : 3)
                         }
@@ -150,7 +150,7 @@ struct RhythmRibbon: View {
                 if let date = pausedUntil, date > .now {
                     Text("Taking a breather until \(date.formatted(date: .abbreviated, time: .shortened))")
                 } else { Text("Adjust or pause reminders") }
-            }.font(CopeFont.bodyStrong).foregroundStyle(Palette.tealInk)
+            }.font(CopeFont.bodyStrong).foregroundStyle(Palette.brandInk)
                 .frame(minHeight: 44).accessibilityIdentifier("rhythm.settings")
         }
         .foregroundStyle(DesignSystem.CopeColor.ink)

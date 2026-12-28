@@ -20,7 +20,7 @@ public struct PreVisitStat: Identifiable, Sendable, Equatable {
     public var title: String
     public var value: String
     public var note: String
-    public var notePositive: Bool        // teal note when true, muted otherwise
+    public var notePositive: Bool        // brand note when true, muted otherwise
     public init(id: String, title: String, value: String, note: String, notePositive: Bool) {
         self.id = id; self.title = title; self.value = value; self.note = note; self.notePositive = notePositive
     }

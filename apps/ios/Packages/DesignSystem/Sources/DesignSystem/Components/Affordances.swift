@@ -84,7 +84,7 @@ public struct SettingsRow: View {
             HStack(spacing: 13) {
                 Image(systemName: icon)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(CopeColor.tealInk)
+                    .foregroundStyle(CopeColor.brandInk)
                     .frame(width: 34, height: 34)
                     .background(CopeColor.surface2)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -98,7 +98,7 @@ public struct SettingsRow: View {
                 if let value {
                     Text(value)
                         .font(CopeFont.figtree(12, .semibold))
-                        .foregroundStyle(CopeColor.teal)
+                        .foregroundStyle(CopeColor.brand)
                 }
                 if showsChevron {
                     Image(systemName: "chevron.right")

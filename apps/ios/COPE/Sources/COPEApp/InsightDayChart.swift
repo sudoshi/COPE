@@ -18,7 +18,7 @@ extension PatientInsights {
 
         var color: Color {
             switch self {
-            case .mood: DesignSystem.CopeColor.tealInk
+            case .mood: DesignSystem.CopeColor.brandInk
             case .sleep: DesignSystem.CopeColor.sleepMark
             case .anxiety: DesignSystem.CopeColor.anxietyMark
             case .wired: DesignSystem.CopeColor.ink
@@ -103,7 +103,7 @@ struct InsightDayChart: View {
             CopeCard(padding: 18, radius: CopeRadius.cardLarge) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Your last \(series.periodDays) days")
-                        .copeSectionLabel(Palette.tealInk)
+                        .copeSectionLabel(Palette.brandInk)
                         .accessibilityAddTraits(.isHeader)
                     daySelector(day)
                     ForEach(series.measures) { measure in
@@ -156,9 +156,9 @@ struct InsightDayChart: View {
         Button { if let date { selected = date } } label: {
             Image(systemName: forward ? "chevron.forward" : "chevron.backward")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(date == nil ? Palette.ink3 : Palette.tealInk)
+                .foregroundStyle(date == nil ? Palette.ink3 : Palette.brandInk)
                 .frame(width: CopeLayout.minTarget, height: CopeLayout.minTarget)
-                .background(date == nil ? Palette.surface2 : Palette.tealSoft, in: Circle())
+                .background(date == nil ? Palette.surface2 : Palette.brandSoft, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(date == nil)

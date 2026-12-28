@@ -163,26 +163,26 @@ final class CrisisSupportArtTests: XCTestCase {
         XCTAssertGreaterThan(regularDark.width, 0)
         XCTAssertGreaterThan(planFirst.width, 0)
 
-        // Verify urgent tealInk CTA band appears above the hug sketch band on both small and regular phones
+        // Verify urgent action band appears above the hug sketch band on both small and regular phones
         for frame in [smallLight, regularLight] {
             let bands = try verticalFeatureBands(of: frame)
-            let firstActionY = try XCTUnwrap(bands.firstTealButtonY, "Urgent 988 action button must render in viewport")
+            let firstActionY = try XCTUnwrap(bands.firstActionY, "Urgent 988 action button must render in viewport")
             let artBandY = try XCTUnwrap(bands.firstWarmIllustrationY, "Gentle-hug sketch must render in viewport")
             XCTAssertLessThan(firstActionY, artBandY, "Urgent 988 actions must stay above the gentle-hug sketch")
         }
 
         // Verify plan-first view renders only its top header Crisis support button (y < 140px) and omits the hug sketch
         let planFirstBands = try verticalFeatureBands(of: planFirst)
-        XCTAssertLessThan(try XCTUnwrap(planFirstBands.firstTealButtonY), 140)
+        XCTAssertLessThan(try XCTUnwrap(planFirstBands.firstActionY), 140)
         XCTAssertNil(planFirstBands.firstWarmIllustrationY, "Plan-first view must not inject Crisis support hug sketch")
 
         // Never activate tel:988, sms:988, or sms:741741
         XCTAssertTrue(activatedURLs.isEmpty, "Rendering and layout checks must never activate crisis contact URLs")
     }
 
-    /// Scans rendered 2x light-mode pixels for the primary tealInk button row (`#155A50`)
+    /// Scans rendered 2x light-mode pixels for the action color in the rendered support row
     /// and the sun-peach cardigan/halo wash inside the hug sketch (`R - B > 38` below the card).
-    private func verticalFeatureBands(of image: CGImage) throws -> (firstTealButtonY: Int?, firstWarmIllustrationY: Int?) {
+    private func verticalFeatureBands(of image: CGImage) throws -> (firstActionY: Int?, firstWarmIllustrationY: Int?) {
         let width = image.width
         let height = image.height
         let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
@@ -198,39 +198,45 @@ final class CrisisSupportArtTests: XCTestCase {
         ))
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
-        var firstTealButtonY: Int?
-        var lastTealButtonY = 0
+        var environment = EnvironmentValues()
+        environment.colorScheme = .light
+        let color = CopeColor.brandInk.resolve(in: environment)
+        let target = [color.red, color.green, color.blue].map { Int(($0 * 255).rounded()) }
+        var firstActionY: Int?
+        var lastActionY = 0
 
         for y in stride(from: 0, to: height, by: 2) {
-            var tealRun = 0
+            var actionPixels = 0
             for x in stride(from: width / 6, to: (width * 5) / 6, by: 4) {
                 let idx = (y * width + x) * 4
                 let r = Int(pixels[idx])
                 let g = Int(pixels[idx + 1])
                 let b = Int(pixels[idx + 2])
-                // CopeColor.tealInk (#155A50 -> R~21, G~90, B~80) filled button pill
-                if r < 45 && g > 70 && g < 115 && b > 60 && b < 105 {
-                    tealRun += 1
+                // Allow a few sRGB levels for rasterization and antialiasing.
+                if abs(r - target[0]) <= 12 && abs(g - target[1]) <= 12 && abs(b - target[2]) <= 12 {
+                    actionPixels += 1
                 }
             }
-            if tealRun >= 12 {
-                if firstTealButtonY == nil { firstTealButtonY = y }
-                lastTealButtonY = y
+            if actionPixels >= 12 {
+                if firstActionY == nil { firstActionY = y }
+                lastActionY = y
             }
         }
 
         var firstWarmIllustrationY: Int?
-        if lastTealButtonY > 0 {
-            for y in stride(from: lastTealButtonY + 8, to: height, by: 2) {
+        if lastActionY > 0 {
+            for y in stride(from: lastActionY + 8, to: height, by: 2) {
                 var warmInkPixels = 0
                 for x in stride(from: width / 5, to: (width * 4) / 5, by: 3) {
                     let idx = (y * width + x) * 4
                     let r = Int(pixels[idx])
                     let g = Int(pixels[idx + 1])
                     let b = Int(pixels[idx + 2])
-                    // Apricot cardigan / sea-glass sweater washes inside the hug sketch (distinct from #FAF8F2 canvas)
+                    // Antialiased navy text on paper can also have G > R. Only the
+                    // sea-glass sweater has more green than both red and blue.
                     let isApricotSketch = r > 175 && g > 110 && g < 195 && (r - b) > 38
-                    let isSeaGlassSweater = r > 70 && r < 145 && g > 115 && g < 175 && b > 105 && b < 165 && (g - r) > 15
+                    let isSeaGlassSweater = r > 70 && r < 145 && g > 115 && g < 175
+                        && b > 105 && b < 165 && (g - r) > 15 && g > b
                     if isApricotSketch || isSeaGlassSweater {
                         warmInkPixels += 1
                     }
@@ -242,7 +248,7 @@ final class CrisisSupportArtTests: XCTestCase {
             }
         }
 
-        return (firstTealButtonY, firstWarmIllustrationY)
+        return (firstActionY, firstWarmIllustrationY)
     }
 
     private func luminanceStats(of image: CGImage) throws -> (marginLuminance: Double, meanLuminance: Double, spanContrast: Double) {

@@ -6,9 +6,8 @@ import DesignSystem
 // write `style: .cope` and never see the library's default black and red.
 
 private enum Palette {
-    /// Fill behind white text. The brand teal is too light for that in either theme.
-    static let action = Color(light: Color(hex: 0x1F6F64), dark: Color(hex: 0x2F7F73))
-    static let error = Color(light: Color(hex: 0xB3402A), dark: Color(hex: 0xE09E7F))
+    static let action = CopeColor.actionStart
+    static let error = Color(hex: 0xB3402A)
 }
 
 public extension CommitButton.Style {
@@ -16,7 +15,7 @@ public extension CommitButton.Style {
         fill: Palette.action, ink: .white,
         successFill: Palette.action, errorFill: Palette.error,
         disabledFill: CopeColor.surface3, disabledInk: CopeColor.ink2,
-        font: CopeFont.buttonLabel, arc: CopeColor.teal
+        font: CopeFont.buttonLabel, arc: CopeColor.brand
     )
 }
 
@@ -64,7 +63,7 @@ public extension StepTrail.Style {
 
 public extension OdometerStyle {
     static let cope = OdometerStyle(
-        up: CopeColor.tealSoft, down: CopeColor.surface3,
+        up: CopeColor.brandSoft, down: CopeColor.surface3,
         ink: CopeColor.ink, muted: CopeColor.ink2, symbol: nil
     )
 }
@@ -73,7 +72,7 @@ public extension Toast.Appearance {
     static let cope = Toast.Appearance(
         surface: CopeColor.surface, label: CopeColor.ink, secondaryLabel: CopeColor.ink2,
         ink: .white, success: Palette.action, error: Palette.error,
-        timer: CopeColor.teal, cornerRadius: CopeRadius.cardLarge
+        timer: CopeColor.brand, cornerRadius: CopeRadius.cardLarge
     )
 }
 
@@ -85,23 +84,23 @@ public extension SkeletonLoader.Style {
 
 public extension OutcomeScreen.Style {
     static let cope = OutcomeScreen.Style(
-        success: CopeColor.tealSoft, failure: CopeColor.claySoft, empty: CopeColor.surface3,
+        success: CopeColor.brandSoft, failure: CopeColor.claySoft, empty: CopeColor.surface3,
         ink: CopeColor.ink, signal: Palette.action, signalInk: .white,
-        text: CopeColor.ink, muted: CopeColor.ink2, highlight: CopeColor.teal
+        text: CopeColor.ink, muted: CopeColor.ink2, highlight: CopeColor.brand
     )
 }
 
 public extension ScrubChartStyle {
     static let cope = ScrubChartStyle(
-        line: CopeColor.teal, accent: CopeColor.clay,
+        line: CopeColor.brand, accent: CopeColor.clay,
         up: CopeColor.surface3, down: CopeColor.surface3,
-        ink: CopeColor.ink, muted: CopeColor.ink2, band: CopeColor.tealSoft,
+        ink: CopeColor.ink, muted: CopeColor.ink2, band: CopeColor.brandSoft,
         ground: CopeColor.surface, numeralSize: 30
     )
 }
 
 public extension ExpandableText.Style {
-    static let cope = ExpandableText.Style(link: CopeColor.tealInk)
+    static let cope = ExpandableText.Style(link: CopeColor.brandInk)
 }
 
 public enum SwiftPiecesNotice {

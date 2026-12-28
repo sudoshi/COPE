@@ -106,6 +106,7 @@ private struct PatientConsentsView: View {
                                 Text(type.subtitle).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
+                        .copeSwitch()
                         .accessibilityIdentifier("trust.consent." + type.rawValue)
                     }
                 }.disabled(busy)

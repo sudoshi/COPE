@@ -290,9 +290,9 @@ struct PatientMedicationsView: View {
                 }
                 Text(item.status)
                     .font(CopeFont.label)
-                    .foregroundStyle(item.taken == nil ? Palette.ink2 : Palette.tealInk)
+                    .foregroundStyle(item.taken == nil ? Palette.ink2 : Palette.brandInk)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(item.taken == nil ? Palette.surface2 : Palette.tealSoft, in: Capsule())
+                    .background(item.taken == nil ? Palette.surface2 : Palette.brandSoft, in: Capsule())
 
                 Divider()
                 Label("Your care team can see your saved status and any note.", systemImage: "person.2")
@@ -308,7 +308,7 @@ struct PatientMedicationsView: View {
                 .background(Palette.canvas, in: RoundedRectangle(cornerRadius: CopeRadius.button))
                 .overlay {
                     RoundedRectangle(cornerRadius: CopeRadius.button)
-                        .strokeBorder(editing == item.id ? Palette.tealInk : contrast == .increased ? Palette.ink2 : Palette.line,
+                        .strokeBorder(editing == item.id ? Palette.brandInk : contrast == .increased ? Palette.ink2 : Palette.line,
                                       lineWidth: editing == item.id ? 2 : 1)
                 }
                 .accessibilityLabel("Optional note for \(item.medication_name)")
@@ -345,13 +345,13 @@ struct PatientMedicationsView: View {
                 Text(taken ? "Taken" : "Skipped")
             }
             .font(CopeFont.buttonLabel)
-            .foregroundStyle(Palette.tealInk)
+            .foregroundStyle(Palette.brandInk)
             .frame(maxWidth: .infinity, minHeight: CopeLayout.minTarget)
             .padding(.vertical, 3)
-            .background(selected ? Palette.tealSoft : Palette.surface, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+            .background(selected ? Palette.brandSoft : Palette.surface, in: RoundedRectangle(cornerRadius: CopeRadius.button))
             .overlay {
                 RoundedRectangle(cornerRadius: CopeRadius.button)
-                    .strokeBorder(Palette.teal, lineWidth: selected ? 2 : 1)
+                    .strokeBorder(Palette.brand, lineWidth: selected ? 2 : 1)
             }
             .contentShape(Rectangle())
         }

@@ -89,11 +89,11 @@ public struct SafetyPlanView: View {
                 Button { startWithPlan = false } label: {
                     Label("Crisis support", systemImage: "lifepreserver")
                         .font(CopeFont.bodyStrong)
-                        .foregroundStyle(CopeColor.tealInk)
+                        .foregroundStyle(CopeColor.brandInk)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .frame(minHeight: CopeLayout.minTarget)
-                        .background(CopeColor.tealSoft, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+                        .background(CopeColor.brandSoft, in: RoundedRectangle(cornerRadius: CopeRadius.button))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("plan.crisis")
@@ -202,7 +202,7 @@ public struct CrisisResources: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("U.S. crisis support").copeSectionLabel(CopeColor.tealInk)
+                Text("U.S. crisis support").copeSectionLabel(CopeColor.brandInk)
                 Text("988 Suicide & Crisis Lifeline")
                     .font(CopeFont.sectionTitle)
                     .accessibilityAddTraits(.isHeader)
@@ -271,16 +271,16 @@ public struct CrisisResources: View {
                     .multilineTextAlignment(.center)
             }
             .font(CopeFont.bodyStrong)
-            .foregroundStyle(contact == .home ? CopeColor.tealInk : CopeColor.canvas)
+            .foregroundStyle(contact == .home ? CopeColor.brandInk : CopeColor.canvas)
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(contact == .home ? CopeColor.surface : CopeColor.tealInk,
+            .background(contact == .home ? CopeColor.surface : CopeColor.brandInk,
                         in: RoundedRectangle(cornerRadius: CopeRadius.button))
             .overlay {
                 if contact == .home {
                     RoundedRectangle(cornerRadius: CopeRadius.button)
-                        .strokeBorder(CopeColor.tealInk, lineWidth: 1)
+                        .strokeBorder(CopeColor.brandInk, lineWidth: 1)
                 }
             }
             .contentShape(Rectangle())

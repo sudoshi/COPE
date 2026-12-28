@@ -23,6 +23,7 @@ struct HealthConnectionsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .copeSwitch()
                 .accessibilityIdentifier("health.signal.\(signal.rawValue)")
             }
 

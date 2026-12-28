@@ -390,7 +390,7 @@ struct CareView: View {
                             .padding(.vertical, 9)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(CopeColor.onPrimary)
                     .background(CopeColor.primary)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .disabled(model.isRegisteringNotifications)
@@ -576,7 +576,7 @@ private struct SafetyPlanCard: View {
                     .padding(.vertical, 12)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.white)
+                .foregroundStyle(CopeColor.onPrimary)
                 .background(CopeColor.primary)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .disabled(isAcknowledging)
@@ -746,8 +746,7 @@ private struct ConsentToggleRow: View {
                 }
             }
         }
-        .toggleStyle(.switch)
-        .tint(CopeColor.primary)
+        .copeSwitch()
         .disabled(isUpdating)
         .padding(16)
         .background(CopeColor.surface)
@@ -771,8 +770,7 @@ private struct NotificationToggleRow: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(CopeColor.text)
         }
-        .toggleStyle(.switch)
-        .tint(CopeColor.primary)
+        .copeSwitch()
         .disabled(isDisabled)
     }
 }

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 52×31 pill toggle, teal when on, 25px white knob translating 21px (medication
-/// adherence).
+/// Medication toggle with the same blue track as native switches.
 public struct MedToggle: View {
     @Binding private var isOn: Bool
 
@@ -15,10 +14,10 @@ public struct MedToggle: View {
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule()
-                    .fill(isOn ? CopeColor.teal : CopeColor.surface3)
+                    .fill(isOn ? CopeColor.switchTrack : CopeColor.surface3)
                     .frame(width: 52, height: 31)
                 Circle()
-                    .fill(.white)
+                    .fill(isOn ? .white : CopeColor.ink2)
                     .frame(width: 25, height: 25)
                     .shadow(color: .black.opacity(0.28), radius: 3, x: 0, y: 1)
                     .padding(3)
@@ -31,7 +30,7 @@ public struct MedToggle: View {
     }
 }
 
-/// 6px progress track with a teal→tealDeep fill that animates width.
+/// Progress track with a blue fill that animates its width.
 public struct CopeProgressBar: View {
     private let progress: Double
 
@@ -44,7 +43,7 @@ public struct CopeProgressBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(CopeColor.surface3)
                 Capsule()
-                    .fill(CopeGradient.primary)
+                    .fill(CopeColor.brand)
                     .frame(width: geo.size.width * progress)
             }
             .animation(.easeInOut(duration: 0.35), value: progress)

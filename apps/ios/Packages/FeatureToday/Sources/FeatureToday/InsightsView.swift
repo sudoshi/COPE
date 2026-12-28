@@ -74,15 +74,15 @@ public struct InsightsView: View {
                 AreaMark(x: .value("Day", point.day), y: .value("Mood", point.value))
                     .interpolationMethod(.catmullRom)
                     .foregroundStyle(LinearGradient(
-                        colors: [CopeColor.teal.opacity(0.28), CopeColor.teal.opacity(0)],
+                        colors: [CopeColor.brand.opacity(0.28), CopeColor.brand.opacity(0)],
                         startPoint: .top, endPoint: .bottom))
                 LineMark(x: .value("Day", point.day), y: .value("Mood", point.value))
                     .interpolationMethod(.catmullRom)
-                    .foregroundStyle(CopeColor.teal)
+                    .foregroundStyle(CopeColor.brand)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 if point.day == mood.last?.day {
                     PointMark(x: .value("Day", point.day), y: .value("Mood", point.value))
-                        .foregroundStyle(CopeColor.teal)
+                        .foregroundStyle(CopeColor.brand)
                         .symbolSize(80)
                 }
             }
@@ -100,19 +100,19 @@ public struct InsightsView: View {
     }
 
     private var correlationCard: some View {
-        FeatureCard(tint: .teal) {
+        FeatureCard(tint: .brand) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "chart.line.uptrend.xyaxis")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CopeColor.onBrand)
                         .frame(width: 30, height: 30)
-                        .background(CopeColor.teal)
+                        .background(CopeColor.brand)
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    Text("A pattern worth noticing").copeSectionLabel(CopeColor.tealInk)
+                    Text("A pattern worth noticing").copeSectionLabel(CopeColor.brandInk)
                 }
                 (Text(model.correlationLead)
-                 + Text(model.correlationHighlight).foregroundColor(CopeColor.teal)
+                 + Text(model.correlationHighlight).foregroundColor(CopeColor.brand)
                  + Text(model.correlationTail))
                     .font(CopeFont.sectionTitle)
                     .foregroundStyle(CopeColor.ink)
@@ -131,7 +131,7 @@ public struct InsightsView: View {
                 }
                 HStack(alignment: .bottom, spacing: 3) {
                     ForEach(Array(model.sleepBars.enumerated()), id: \.offset) { _, h in
-                        Capsule().fill(CopeColor.teal.opacity(0.55)).frame(height: 24 * h)
+                        Capsule().fill(CopeColor.brand.opacity(0.55)).frame(height: 24 * h)
                     }
                 }
                 .frame(height: 24)
@@ -142,7 +142,7 @@ public struct InsightsView: View {
                 Text("Mood check-in").font(CopeFont.figtree(12.5, .medium)).foregroundStyle(CopeColor.ink2)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(model.phq9Score).font(CopeFont.numberMedium).foregroundStyle(CopeColor.ink)
-                    Text(model.phq9Delta).font(CopeFont.figtree(12, .semibold)).foregroundStyle(CopeColor.teal)
+                    Text(model.phq9Delta).font(CopeFont.figtree(12, .semibold)).foregroundStyle(CopeColor.brand)
                 }
                 Text(model.phq9Note)
                     .font(CopeFont.figtree(11.5)).foregroundStyle(CopeColor.ink3)

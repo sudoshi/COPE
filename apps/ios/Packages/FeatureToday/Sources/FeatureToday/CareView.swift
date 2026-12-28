@@ -50,11 +50,11 @@ public struct CareView: View {
                                 .font(.footnote.bold())
                                 .accessibilityHidden(true)
                         }
-                        .foregroundStyle(CopeColor.tealInk)
+                        .foregroundStyle(CopeColor.brandInk)
                         .padding(.vertical, 12)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 56)
-                        .background(CopeColor.tealSoft, in: RoundedRectangle(cornerRadius: CopeRadius.button))
+                        .background(CopeColor.brandSoft, in: RoundedRectangle(cornerRadius: CopeRadius.button))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -88,7 +88,7 @@ struct CareProfileHeading: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(section).copeSectionLabel(CopeColor.tealInk)
+                Text(section).copeSectionLabel(CopeColor.brandInk)
                 Text(verbatim: title)
                     .font(CopeFont.display)
                     .foregroundStyle(CopeColor.ink)
@@ -132,7 +132,7 @@ struct CareProfileHeading: View {
                     shore.closeSubpath()
                     context.fill(shore, with: .color(CopeColor.canvas))
                 }
-                context.stroke(wave, with: .color(CopeColor.tealInk.opacity(1 - Double(index) * 0.25)),
+                context.stroke(wave, with: .color(CopeColor.brandInk.opacity(1 - Double(index) * 0.25)),
                                style: StrokeStyle(lineWidth: 2, lineCap: .round))
             }
         }

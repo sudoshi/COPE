@@ -14,6 +14,7 @@ struct COPEApp: App {
     var body: some Scene {
         WindowGroup {
             PrivacyRoot(privacy: privacy)
+                .tint(CopeColor.primaryDark)
         }
     }
 }

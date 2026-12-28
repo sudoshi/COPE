@@ -56,7 +56,7 @@ struct PatientMessagesView: View {
                             Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
                         }
                         if let count = thread.unread_count, count > 0 {
-                            Text("\(count) unread").font(CopeFont.label).foregroundStyle(MessageColor.tealInk)
+                            Text("\(count) unread").font(CopeFont.label).foregroundStyle(MessageColor.brandInk)
                         }
                         if thread.status != "active" { Text("Closed").font(CopeFont.callout) }
                         Text(thread.response_expectation_copy).font(CopeFont.callout).foregroundStyle(MessageColor.ink2)
@@ -209,7 +209,7 @@ private struct PatientConversation: View {
         let mine = message.sender_type == "patient"
         VStack(alignment: .leading, spacing: 8) {
             Text(mine ? "You" : message.sender_type == "clinician" ? "Care team" : "System")
-                .copeSectionLabel(MessageColor.tealInk)
+                .copeSectionLabel(MessageColor.brandInk)
             if let stamp = message.created_at,
                let date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(stamp))
                 ?? (try? Date.ISO8601FormatStyle().parse(stamp)) {
@@ -218,7 +218,7 @@ private struct PatientConversation: View {
             Text(verbatim: message.body).fixedSize(horizontal: false, vertical: true)
             if mine {
                 let state = history.state(of: message)
-                Text(state.rawValue).font(CopeFont.label).foregroundStyle(MessageColor.tealInk)
+                Text(state.rawValue).font(CopeFont.label).foregroundStyle(MessageColor.brandInk)
                 if state == .acknowledged {
                     Text("A member of your care team marked this message as seen.")
                         .font(CopeFont.callout).foregroundStyle(MessageColor.ink2)
@@ -238,7 +238,7 @@ private struct PatientConversation: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(mine ? MessageColor.tealSoft : MessageColor.surface,
+        .background(mine ? MessageColor.brandSoft : MessageColor.surface,
                     in: RoundedRectangle(cornerRadius: CopeRadius.card))
         .padding(mine ? .leading : .trailing, 16)
     }

@@ -97,7 +97,9 @@ struct PersonalSafetyPlanView: View {
                 if copy.plan.isAcknowledged { Text("Signed by you") }
                 else if store.current && copy.plan.updatedAt != nil {
                     Button("Review and sign") { review = copy.plan }
-                        .buttonStyle(.borderedProminent).accessibilityIdentifier("plan.sign")
+                        .buttonStyle(.borderedProminent)
+                        .tint(CopeColor.actionFill)
+                        .accessibilityIdentifier("plan.sign")
                 }
             }
             if store.busy { ProgressView("Refreshing plan") }

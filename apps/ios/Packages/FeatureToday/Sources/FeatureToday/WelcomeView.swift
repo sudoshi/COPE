@@ -48,7 +48,7 @@ public struct WelcomeView: View {
                                 .font(CopeFont.bodyStrong)
                                 .frame(minHeight: 44)
                         }
-                        .tint(CopeColor.tealInk)
+                        .tint(CopeColor.brandInk)
                         Spacer(minLength: 0)
                         Text("Beta · Use fictional information only.\nNo one monitors COPE for emergencies.")
                             .font(CopeFont.caption)
@@ -86,7 +86,7 @@ struct COPEWordmark: View {
         HStack(spacing: 7) {
             Image(systemName: "sun.horizon.fill")
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(CopeColor.tealInk, Color(light: Color(hex: 0xB34E25), dark: Color(hex: 0xFFC28D)))
+                .foregroundStyle(CopeColor.brandInk, Color(light: Color(hex: 0xB34E25), dark: Color(hex: 0xFFC28D)))
                 .font(.system(size: 22, weight: .medium))
                 .accessibilityHidden(true)
             Text("COPE")

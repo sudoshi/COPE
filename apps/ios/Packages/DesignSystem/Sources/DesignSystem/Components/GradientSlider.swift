@@ -78,13 +78,13 @@ public extension GradientSlider {
         GradientSlider(value: value, in: range, step: step, track: CopeMood.sliderTrack)
     }
 
-    /// Teal slider (sleep hours, energy).
-    static func teal(value: Binding<Double>, in range: ClosedRange<Double>, step: Double = 1) -> GradientSlider {
+    /// Primary slider for sleep hours and energy.
+    static func brand(value: Binding<Double>, in range: ClosedRange<Double>, step: Double = 1) -> GradientSlider {
         GradientSlider(
             value: value,
             in: range,
             step: step,
-            track: LinearGradient(colors: [CopeColor.tealSoft, CopeColor.teal], startPoint: .leading, endPoint: .trailing)
+            track: LinearGradient(colors: [CopeColor.brandSoft, CopeColor.brand], startPoint: .leading, endPoint: .trailing)
         )
     }
 
