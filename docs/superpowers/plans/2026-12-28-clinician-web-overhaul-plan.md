@@ -270,20 +270,20 @@ Goal: close what the audit found and put guard rails in place before any large c
 - [x] `P0-W1-01` Merge the authorization hotfix (`canAccessPatient` on medications and care-team changes) after owner review.
 - [ ] `P0-W1-02` Audit every clinician route for the same pattern (org + care-team or admin). List findings; fix each with a test. *(Lane C audit, Lane A fixes)*
 - [ ] `P0-W1-03` Fix JWT role for admin on password and MFA login so `/admin/*` and `/research/*` work without OIDC. Additive change inside the protected auth files; all endpoints preserved.
-- [ ] `P0-W1-04` Fix alert Escalate: clinician picker, correct payload, visible error.
+- [x] `P0-W1-04` Fix alert Escalate: clinician picker, correct payload, visible error.
 - [ ] `P0-W1-05` Replace the chart "Escalate Alert" button's silent status change with a confirmed, audited action.
-- [ ] `P0-W1-06` Fix pending invites not rendering.
+- [x] `P0-W1-06` Fix pending invites not rendering.
 - [ ] `P0-W1-07` Make Reports read `patientId` from the URL.
 - [ ] `P0-W1-08` Add a 90-day mood view (additive migration) or relabel the 30-day views truthfully.
-- [ ] `P0-W1-09` Fix the critical-alert badge overcount.
+- [x] `P0-W1-09` Fix the critical-alert badge overcount.
 
 **Wave 0.2 — Truthfulness** (Lane B)
 
-- [ ] `P0-W2-01` Remove mock FHIR connections that name real health systems; show an honest "not configured" state.
-- [ ] `P0-W2-02` Remove hardcoded security claims in Admin; show values read from configuration only.
-- [ ] `P0-W2-03` Hide or wire every dead button (LDAP import, Add User, Edit User).
+- [x] `P0-W2-01` Remove mock FHIR connections that name real health systems; show an honest "not configured" state.
+- [x] `P0-W2-02` Remove hardcoded security claims in Admin; show values read from configuration only.
+- [x] `P0-W2-03` Hide or wire every dead button (LDAP import, Add User, Edit User).
 - [ ] `P0-W2-04` Replace "MindLog" branding on Register; put demo-credential buttons on Login behind an environment flag.
-- [ ] `P0-W2-05` Make every "all clear" empty state distinguishable from a failed fetch.
+- [ ] `P0-W2-05` Make every "all clear" empty state distinguishable from a failed fetch. (Done for Alerts, Dashboard and Patients; other pages remain.)
 
 **Wave 0.3 — Guard rails** (Lane A)
 

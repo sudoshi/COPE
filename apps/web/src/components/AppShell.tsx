@@ -6,8 +6,10 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api.js';
 import { useAlertSocket } from '../hooks/useAlertSocket.js';
+import { useCriticalAlertCount } from '../hooks/useCriticalAlertCount.js';
 import { useAuthStore, authActions } from '../stores/auth.js';
 import { useUiStore } from '../stores/ui.js';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
@@ -115,7 +117,6 @@ export function AppShell() {
   const [clinician, setClinician] = useState<ClinicianProfile | null>(null);
   const [snapshot, setSnapshot] = useState<SnapshotCounts | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [criticalCount, setCriticalCount] = useState(0);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteToast, setInviteToast] = useState('');
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
@@ -136,7 +137,6 @@ export function AppShell() {
     try {
       const snap = await api.get<SnapshotCounts>('/clinicians/snapshot', token);
       setSnapshot(snap);
-      setCriticalCount(snap.critical_alerts_count ?? 0);
     } catch { /* silent */ }
   }, [token]);
 
@@ -176,21 +176,20 @@ export function AppShell() {
   }, [refreshToken, tokenExpiresAt, navigate]);
 
   // WebSocket for live alert counts
-  const { status: ws, liveAlerts } = useAlertSocket({
+  // The badge is the server's count of unacknowledged critical alerts. A live
+  // event only prompts a re-read; viewing the alerts page never clears it.
+  const queryClient = useQueryClient();
+  const orgId = useAuthStore((s) => s.orgId);
+  const clinicianId = useAuthStore((s) => s.clinicianId);
+  const { count: criticalAlerts } = useCriticalAlertCount(token);
+  const criticalCount = criticalAlerts ?? 0;
+  const { status: ws } = useAlertSocket({
     token,
     onAlert: () => {
-      setCriticalCount((n) => n + 1);
+      void queryClient.invalidateQueries({ queryKey: ['clinical-alerts', orgId, clinicianId] });
       void fetchSnapshot();
     },
   });
-
-  // Increment critical count on incoming live critical alert
-  useEffect(() => {
-    if (liveAlerts.length > 0) {
-      const criticals = liveAlerts.filter((a) => a.severity === 'critical').length;
-      if (criticals > 0) setCriticalCount((n) => n + criticals);
-    }
-  }, [liveAlerts]);
 
   const patientName = useUiStore((s) => s.patientName);
 
@@ -270,7 +269,7 @@ export function AppShell() {
             icon={Bell} label="Alerts" path="/alerts"
             badge={criticalCount}
             badgeVariant="critical"
-            onClick={() => { setCriticalCount(0); navigate('/alerts'); }}
+            onClick={() => navigate('/alerts')}
           />
           <NavItem
             icon={MessageSquare} label="Messages" path="/messages"
@@ -346,7 +345,7 @@ export function AppShell() {
           {criticalCount > 0 && (
             <button
               className="topbar-btn primary"
-              onClick={() => { setCriticalCount(0); navigate('/alerts'); }}
+              onClick={() => navigate('/alerts')}
             >
               <div className="alert-dot" />
               {criticalCount} Critical Alert{criticalCount !== 1 ? 's' : ''}
