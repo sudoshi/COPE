@@ -10,6 +10,8 @@
 //   - No PHI leaves the server except via Resend (requires BAA).
 // =============================================================================
 
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { Worker, type Job } from 'bullmq';
 import { sql } from '@cope/db';
 import { config } from '../config.js';
@@ -691,6 +693,22 @@ async function notifyClinicianReportReady(
 }
 
 // ---------------------------------------------------------------------------
+// Browser scratch space
+// ---------------------------------------------------------------------------
+
+/**
+ * The worker service runs with a read-only filesystem apart from the
+ * application directory, so the browser cannot use /tmp for its profile or
+ * temporary files. Both go under STORAGE_DIR/tmp, which the service may write.
+ */
+export async function createBrowserScratchDir(): Promise<{ tmpDir: string; profileDir: string }> {
+  const tmpDir = resolve(config.storageDir, 'tmp');
+  await mkdir(tmpDir, { recursive: true });
+  const profileDir = await mkdtemp(join(tmpDir, 'chrome-'));
+  return { tmpDir, profileDir };
+}
+
+// ---------------------------------------------------------------------------
 // Core job processor
 // ---------------------------------------------------------------------------
 
@@ -753,9 +771,14 @@ async function processReportJob(job: Job<ReportJobData>): Promise<void> {
 
     // 3. Puppeteer → PDF (dynamic import to keep startup fast)
     const { default: puppeteer } = await import('puppeteer');
+    const scratch = await createBrowserScratchDir();
+    // 'shell' is the headless-only browser build. The full browser exits at
+    // start-up under the service's read-only filesystem; the shell does not.
     const browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+      headless: 'shell',
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-crash-reporter'],
+      userDataDir: scratch.profileDir,
+      env: { ...process.env, TMPDIR: scratch.tmpDir },
     });
     try {
       const page = await browser.newPage();
@@ -768,6 +791,7 @@ async function processReportJob(job: Job<ReportJobData>): Promise<void> {
       pdfBuffer = Buffer.from(rawBuffer);
     } finally {
       await browser.close();
+      await rm(scratch.profileDir, { recursive: true, force: true }).catch(() => {});
     }
 
     // 4. Save the PDF to local storage
