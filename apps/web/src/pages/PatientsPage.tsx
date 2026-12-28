@@ -9,6 +9,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Flame, Hourglass, TrendingDown, UserPlus, Users } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAuthStore } from '../stores/auth.js';
+import { CrisisReviewNotice } from '../components/CrisisReviewNotice.js';
 import { Icon } from '../components/ui/Icon.js';
 import { InvitePatientModal } from '../components/InvitePatientModal.js';
 
@@ -377,6 +378,7 @@ export function PatientsPage() {
 
   return (
     <div className="view" data-testid="patients-page">
+      <CrisisReviewNotice token={token} scope={`${org}:${clinician}`} />
       {invites.isError && <p role="alert">Invitations unavailable. <button onClick={() => void fetchInvites()}>Retry</button></p>}
       {/* Invite toast */}
       {inviteToast && (

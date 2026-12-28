@@ -312,10 +312,10 @@ Added 2026-12-28 from `2026-12-28-clinician-web-functional-audit.md`. Six of the
 - [x] `P0-W5-06` Reports: rewrite the Individual Patient report queries against the real schema, with a test that generates one report end to end. *(Audit `I-02`.)*
 - [x] `P0-W5-07` Reports: hide Population Summary and Handover until each has a generator; build them in Phase 5. *(Audit `I-01`.)*
 - [x] `P0-W5-08` Admin: add staff. Align the role list in the API with the database constraint, then add the create or invite screen. *(Audit `B-02`.)*
-- [ ] `P0-W5-09` Crisis status. *(Audit `L-01`.)*
+- [x] `P0-W5-09` Crisis status. *(Audit `L-01`.)*
   - [x] A clinician can end Crisis from the chart: the panel shows the last suicidal-ideation check-in and the unresolved critical alerts, requires a written reason, is refused while a critical alert is unacknowledged, and is recorded in the audit log. `GET /patients/:id/crisis-basis`, `POST /patients/:id/end-crisis`.
-  - [ ] Owner decides whether anything beyond a clinician's judgement governs leaving Crisis (for example a minimum number of days without ideation, or an automatic prompt to review).
-  - [ ] Correct the stuck demo patients (147 in Crisis on 2026-12-28: 99 with no ideation on record, 47 with the last report over 30 days old, 1 within 7 days). Data change: owner confirmation required.
+  - [x] Owner's decision, 2026-12-28: only a clinician clears Crisis. COPE lists patients in Crisis with no ideation reported in 30 days and no unacknowledged critical alert for review (`GET /patients/crisis-review`, notice on the Patients page).
+  - [x] Stuck demo patients corrected 2026-12-28 with the owner's confirmation: 145 returned to Active under the same 30-day rule, one audit-log entry each. REF-0004 (ideation reported 21 Dec) and MRN-0001 (2 unacknowledged critical alerts) remain in Crisis.
 
 **M0 exit:** all Wave 0.1 and Wave 0.5 items merged and deployed; CI runs unit and E2E; no UI claim that the product does not implement.
 

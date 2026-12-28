@@ -24,7 +24,8 @@ const db = vi.hoisted(() => {
       then: (resolve: (rows: unknown[]) => unknown, reject: (err: unknown) => unknown) => {
         calls.push({ text, values });
         let rows: unknown[] = [];
-        if (text.startsWith('SELECT p.status')) rows = state.visible ? [{ ...state.basis }] : [];
+        if (text.startsWith('SELECT p.id AS patient_id')) rows = [{ patient_id: 'p', first_name: 'Ada', last_name: 'Reyes', mrn: 'MRN-1', last_si_date: null, days_since_last_si: null }];
+        else if (text.startsWith('SELECT p.status')) rows = state.visible ? [{ ...state.basis }] : [];
         else if (text.startsWith('UPDATE patients')) {
           rows = state.updateMatches ? [{ id: 'p', status: 'active', risk_level: 'moderate' }] : [];
         }
@@ -156,5 +157,26 @@ describe('POST /patients/:id/end-crisis', () => {
     db.state.visible = false;
     expect((await end(await buildApp())).statusCode).toBe(404);
     expect(update()).toBeUndefined();
+  });
+});
+
+describe('GET /patients/crisis-review', () => {
+  it('lists Crisis patients with nothing current behind the status, within the caller\'s care', async () => {
+    const res = await (await buildApp()).inject({ method: 'GET', url: '/patients/crisis-review' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.review_after_days).toBe(30);
+    expect(res.json().data.items).toHaveLength(1);
+    const q = db.calls[0];
+    expect(q?.text).toContain("p.status = 'crisis'");
+    expect(q?.text).toContain('p.organisation_id = $?');
+    expect(q?.text).toContain('care_team_members');
+    expect(q?.text).toContain('ca.acknowledged_at IS NULL');
+    expect(q?.values).toContain(ORG_ID);
+    expect(q?.values).toContain(30);
+  });
+
+  it('refuses patient tokens', async () => {
+    current = { ...user, role: 'patient' };
+    expect((await (await buildApp()).inject({ method: 'GET', url: '/patients/crisis-review' })).statusCode).toBe(403);
   });
 });
