@@ -45,4 +45,4 @@ This folder is generated from `packages/db/src/demo-cases/cases/*.ts`. Edit the 
 
 ## Clinical review status
 
-Drafted for product design. Doses, thresholds and pathways follow common US practice but have not been signed off; the owner gives clinical sign-off (decision 3 in the overhaul plan).
+Clinical content reviewed and approved by Sanjay Udoshi, MD, on 2026-12-28 (decision 3 in the overhaul plan). The patients are fictional and the set is for product design, review and testing; later changes to a case need a fresh sign-off.
