@@ -419,8 +419,11 @@ export default async function researchRoutes(fastify: FastifyInstance): Promise<
       const currentResult = await queryCohort({ orgId, filters: cohort.filters, limit: 0, offset: 0 });
 
       const snapshots = await sql`
-        SELECT computed_at, patient_count, avg_mood, avg_phq9, avg_gad7,
-               risk_distribution, med_adherence_pct, avg_tracking_streak
+        SELECT computed_at, patient_count,
+               avg_mood::FLOAT8 AS avg_mood, avg_phq9::FLOAT8 AS avg_phq9,
+               avg_gad7::FLOAT8 AS avg_gad7, risk_distribution,
+               med_adherence_pct::FLOAT8 AS med_adherence_pct,
+               avg_tracking_streak::FLOAT8 AS avg_tracking_streak
         FROM cohort_snapshots
         WHERE cohort_id = ${id}::UUID
         ORDER BY computed_at DESC

@@ -4,6 +4,7 @@
 // =============================================================================
 
 import { useState, useCallback } from 'react';
+import { formatNumber } from '../lib/format-number.js';
 import { useNavigate } from 'react-router-dom';
 import {
   ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell,
@@ -87,10 +88,10 @@ const GENDER_COLORS: Record<string, string> = {
 function SummaryBar({ aggregates }: { aggregates: CohortAggregates }) {
   const metrics = [
     { label: 'Patients', value: aggregates.total_count.toLocaleString(), color: PRIMARY },
-    { label: 'Avg PHQ-9', value: aggregates.avg_phq9?.toFixed(1) ?? '--', color: Number(aggregates.avg_phq9 ?? 0) >= 15 ? CRITICAL : TEXT },
-    { label: 'Avg GAD-7', value: aggregates.avg_gad7?.toFixed(1) ?? '--', color: TEXT },
-    { label: 'Avg Mood', value: aggregates.avg_mood?.toFixed(1) ?? '--', color: TEXT },
-    { label: 'Avg Streak', value: aggregates.avg_tracking_streak?.toFixed(0) ?? '--', color: TEXT },
+    { label: 'Avg PHQ-9', value: formatNumber(aggregates.avg_phq9, 1), color: Number(aggregates.avg_phq9 ?? 0) >= 15 ? CRITICAL : TEXT },
+    { label: 'Avg GAD-7', value: formatNumber(aggregates.avg_gad7, 1), color: TEXT },
+    { label: 'Avg Mood', value: formatNumber(aggregates.avg_mood, 1), color: TEXT },
+    { label: 'Avg Streak', value: formatNumber(aggregates.avg_tracking_streak, 0), color: TEXT },
   ];
 
   return (
@@ -197,7 +198,7 @@ function PatientTable({ patients, sorting, onSort, pagination, onPageChange }: P
                   <td style={{ padding: '8px 10px' }}>{riskBadge(p.risk_level)}</td>
                   <td style={{ padding: '8px 10px', color: TEXT }}>{p.latest_phq9 ?? '--'}</td>
                   <td style={{ padding: '8px 10px', color: TEXT }}>{p.latest_gad7 ?? '--'}</td>
-                  <td style={{ padding: '8px 10px', color: TEXT }}>{p.avg_mood_30d?.toFixed(1) ?? '--'}</td>
+                  <td style={{ padding: '8px 10px', color: TEXT }}>{formatNumber(p.avg_mood_30d)}</td>
                   <td style={{ padding: '8px 10px', color: TEXT }}>{p.tracking_streak}</td>
                   <td style={{ padding: '8px 10px', color: SUB }}>{p.status}</td>
                 </tr>
@@ -329,7 +330,7 @@ function AnalyticsTab({ aggregates }: { aggregates: CohortAggregates }) {
             { label: 'Medications', value: aggregates.avg_med_count, max: null },
           ].map((m) => (
             <div key={m.label} style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: PRIMARY }}>{m.value?.toFixed(1) ?? '--'}</div>
+              <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: PRIMARY }}>{formatNumber(m.value)}</div>
               <div style={{ fontSize: 'var(--text-sm)', color: SUB }}>{m.label}{m.max ? ` / ${m.max}` : ''}</div>
             </div>
           ))}

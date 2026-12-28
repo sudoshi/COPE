@@ -270,7 +270,7 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 ## J. Cohort builder
 
 - [x] `J-01` **Blocker · Live** — Every call is refused for the demo administrators. Seen live: `403 GET /research/…`. The saved list is empty, the live count reads "--", and Search raises a role error. Cause: `A-01`.
-- [ ] `J-02` **Blocker · Likely** — Once access is fixed, the results panel probably crashes on the first search: averages arrive as text and the page calls a number method on them. There is no error boundary, so the app would go blank. `web/components/CohortResultsPanel.tsx:90-93, 200, 332`; `api/services/cohortQueryEngine.ts:223-227`.
+- [x] `J-02` **Blocker · Likely** — Once access is fixed, the results panel probably crashes on the first search: averages arrive as text and the page calls a number method on them. There is no error boundary, so the app would go blank. `web/components/CohortResultsPanel.tsx:90-93, 200, 332`; `api/services/cohortQueryEngine.ts:223-227`.
 - [ ] `J-03` **Major · Code** — "Export Cohort Data" ignores the cohort. The filter is stripped by the request schema, so the export contains every active patient's entries for the last year, whatever was built. `packages/shared/src/schemas/index.ts:452-463`, `api/routes/research/index.ts:789-817`.
 - [ ] `J-04` **Major · Live** — Cohort data is frozen. The table it reads is refreshed only by a route nothing calls. Production: 146 rows against 156 patients, so the ten reference patients cannot be found.
 - [ ] `J-05` **Major · Code** — The "FHIR Bundle" export produces newline-delimited JSON, not a bundle.

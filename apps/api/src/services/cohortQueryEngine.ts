@@ -179,6 +179,17 @@ export interface CohortAggregates {
 }
 
 /**
+ * PostgreSQL NUMERIC columns arrive from postgres.js as strings. The response
+ * types promise numbers and the web app formats them as numbers, so they are
+ * converted here, at the boundary.
+ */
+export function toNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
  * Execute a cohort query: returns matching patients + aggregate stats.
  */
 export async function queryCohort(opts: CohortQueryOptions): Promise<{
@@ -251,14 +262,14 @@ export async function queryCohort(opts: CohortQueryOptions): Promise<{
   const total = countRows[0]?.count ?? 0;
 
   return {
-    patients,
+    patients: patients.map((p) => ({ ...p, avg_mood_30d: toNumberOrNull(p.avg_mood_30d) })),
     aggregates: {
       total_count: total,
-      avg_mood: agg?.avg_mood ?? null,
-      avg_phq9: agg?.avg_phq9 ?? null,
-      avg_gad7: agg?.avg_gad7 ?? null,
-      avg_tracking_streak: agg?.avg_tracking_streak ?? null,
-      avg_med_count: agg?.avg_med_count ?? null,
+      avg_mood: toNumberOrNull(agg?.avg_mood),
+      avg_phq9: toNumberOrNull(agg?.avg_phq9),
+      avg_gad7: toNumberOrNull(agg?.avg_gad7),
+      avg_tracking_streak: toNumberOrNull(agg?.avg_tracking_streak),
+      avg_med_count: toNumberOrNull(agg?.avg_med_count),
       risk_distribution: {
         low: agg?.risk_low ?? 0,
         moderate: agg?.risk_moderate ?? 0,
