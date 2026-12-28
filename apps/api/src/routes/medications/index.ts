@@ -10,6 +10,7 @@
 // =============================================================================
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { JwtPayload } from '../../plugins/auth.js';
 import { z } from 'zod';
 import { sql } from '@cope/db';
 import {
@@ -26,6 +27,7 @@ import {
   logMedicationAdherenceRouteSchema,
 } from '../mobile-openapi-schemas.js';
 import { formatDateInTimezone } from '../daily-entries/index.js';
+import { canAccessPatient } from '../../services/patient-access.js';
 
 // ---------------------------------------------------------------------------
 // Local helpers
@@ -33,12 +35,13 @@ import { formatDateInTimezone } from '../daily-entries/index.js';
 
 /** Resolve the target patient_id from the request, enforcing access control.
  *  - Patients: always their own ID (sub).
- *  - Clinicians / admins: must supply ?patient_id= query param.
- *  Returns the resolved patient UUID or throws a 400/403.
+ *  - Clinicians / admins: must supply ?patient_id= for a patient in their own
+ *    organisation whose care team they are on (admins: any patient in the org).
+ *  Returns the resolved patient UUID, or null after sending a 400/403.
  */
 async function resolvePatientId(
   fastify: FastifyInstance,
-  request: { user: { sub: string; role: string }; query: Record<string, string | undefined> },
+  request: { user: JwtPayload; query: Record<string, string | undefined> },
   reply: FastifyReply,
 ): Promise<string | null> {
   const role = request.user.role;
@@ -62,6 +65,14 @@ async function resolvePatientId(
     reply.status(400).send({
       success: false,
       error: { code: 'INVALID_PARAM', message: 'patient_id must be a valid UUID' },
+    });
+    return null;
+  }
+
+  if (!(await canAccessPatient(request.user, parsed.data))) {
+    reply.status(403).send({
+      success: false,
+      error: { code: 'FORBIDDEN', message: "Not on this patient's care team" },
     });
     return null;
   }
