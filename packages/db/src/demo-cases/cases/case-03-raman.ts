@@ -1,0 +1,127 @@
+import type { DemoCase, Phase } from '../types.js';
+
+const base: Omit<Phase, 'fromDay' | 'toDay' | 'label'> = {
+  checkInRate: 0.85, mood: 7, coping: 7, energy: 6, cognitive: 7, anxiety: 3, stress: 4,
+  anhedonia: 2, mania: 1.5, social: 4, appetite: 3, sleepHours: 7.5, sleepQuality: 7,
+  sleepWakeups: 1, sleepOnsetMins: 20, exerciseRate: 0.45,
+};
+
+export const case03: DemoCase = {
+  key: 'case-03-raman',
+  mrn: 'REF-0003',
+  setting: 'Specialty outpatient psychiatry',
+  headline: 'Bipolar I disorder, euthymic for months, now in an emerging hypomanic episode with falling sleep and missed lithium',
+  demonstrates: [
+    'ASRM trend crossing threshold with sleep falling at the same time',
+    'Adherence drop on a specific medicine shown against the symptom change',
+    'Lab-due reminder: lithium level, renal function and TSH',
+    'Tiered alerting: a rising warning that needs review within days, not an emergency page',
+    'Bipolar pole care plan and patient-defined early warning signs',
+  ],
+  narrative: `Priya Raman is a 27-year-old product designer with bipolar I disorder, diagnosed at 22 after a manic episode with psychotic features that led to a twelve-day admission. She has had one further hypomanic episode (aged 24, after stopping lithium) and one depressive episode. She has been stable on lithium ER 900 mg at night and quetiapine 100 mg at night for eighteen months, with good insight and a supportive partner, Arjun.
+
+Her last lithium level was 0.72 mmol/L about three months ago with normal creatinine (0.8 mg/dL, eGFR above 90) and TSH 2.6. She uses an etonogestrel implant for contraception and is not planning pregnancy.
+
+Four weeks ago she was made design lead for a product launch. Three and a half weeks ago she flew to Singapore for five days, crossing twelve time zones each way. Since returning her sleep has fallen from about seven and a half hours to under five, she reports feeling "sharper than I have in years", she is messaging colleagues at 03:00, and she has bought a second monitor and a standing desk she had not planned to buy. Her lithium is logged as taken on barely half of nights over the past three weeks; she says it "flattens" her and she cannot afford that before launch. Arjun telephoned the clinic two days ago, worried.`,
+  todaysQuestion: 'This is an early hypomanic relapse with a clear trigger (jet lag, deadline pressure) and falling lithium adherence. She needs to be seen within 48 hours: lithium level, renal function and TSH today, restore lithium, raise quetiapine to 200–300 mg at night to protect sleep, involve Arjun with her consent, and agree limits on spending and night-time work. Not an emergency department case unless psychosis or risk behaviour appears.',
+  patient: {
+    firstName: 'Priya', lastName: 'Raman', dateOfBirth: '1999-06-21', gender: 'female',
+    phone: '+1-215-555-0118', status: 'active', riskLevel: 'high', riskScore: 68,
+    primaryIcd10: 'F31.0', primaryConcern: 'Sleeping four hours and feeling "sharper than ever" before a product launch',
+    emergencyContact: { name: 'Arjun Mehta', phone: '+1-215-555-0119', relationship: 'Partner' },
+    bipolarPoleCarePlan: true, platform: 'ios',
+  },
+  careTeam: [
+    { clinician: 'walsh', role: 'primary' },
+    { clinician: 'patel', role: 'secondary' },
+    { clinician: 'zhang', role: 'covering' },
+  ],
+  diagnoses: [
+    { icd10: 'F31.0', description: 'Bipolar I disorder, current episode hypomanic', primary: true, day: -6, by: 'walsh',
+      notes: 'Index manic episode with psychotic features aged 22. Previously coded F31.70 (in remission).' },
+  ],
+  medications: [
+    { key: 'lithium', name: 'Lithium carbonate ER', rxnorm: '756059', dose: 900, unit: 'mg', frequency: 'once_daily_bedtime',
+      instructions: 'Take with food and plenty of fluids. Avoid ibuprofen and naproxen.', startDay: -150, prescriber: 'walsh',
+      adherence: [{ fromDay: -150, p: 0.97 }, { fromDay: -24, p: 0.7 }, { fromDay: -14, p: 0.45 }] },
+    { key: 'quetiapine', name: 'Quetiapine', rxnorm: '312743', dose: 100, unit: 'mg', frequency: 'once_daily_bedtime',
+      startDay: -150, prescriber: 'walsh', adherence: [{ fromDay: -150, p: 0.95 }, { fromDay: -20, p: 0.75 }] },
+  ],
+  phases: [
+    { ...base, fromDay: -150, toDay: -26, label: 'Euthymic' },
+    { ...base, fromDay: -25, toDay: -15, label: 'Travel and jet lag; prodrome',
+      mood: [7, 8], energy: [6, 8], mania: [2, 4], sleepHours: [7, 5.75], sleepQuality: [7, 6], stress: [4, 6],
+      triggers: [{ name: 'Work stress', rate: 0.7, severity: [5, 8] }, { name: 'Poor sleep', rate: 0.5, severity: [4, 7] }] },
+    { ...base, fromDay: -14, toDay: 0, label: 'Hypomanic',
+      checkInRate: 0.95, mood: [8, 9], coping: 8, energy: [8, 10], cognitive: [8, 6], anxiety: [3, 5],
+      stress: [6, 7], mania: [5, 8], social: 5, appetite: 2, sleepHours: [5.5, 4.25], sleepQuality: [6, 5],
+      sleepOnsetMins: 60, exerciseRate: 0.7,
+      symptoms: [{ name: 'Racing Thoughts', rate: 0.7, intensity: [5, 8] }, { name: 'Decreased Need for Sleep', rate: 0.8, intensity: [6, 9] },
+        { name: 'Elevated Mood', rate: 0.75, intensity: [6, 9] }, { name: 'Impulsivity', rate: 0.4, intensity: [4, 7] },
+        { name: 'Irritability', rate: 0.35, intensity: [3, 6] }],
+      triggers: [{ name: 'Work stress', rate: 0.8, severity: [6, 9] }] },
+  ],
+  assessments: [
+    { day: -150, scale: 'ASRM', score: 1 },
+    { day: -150, scale: 'PHQ-9', score: 4, fixedItems: { 8: 0 } },
+    { day: -120, scale: 'ASRM', score: 2 },
+    { day: -90, scale: 'ASRM', score: 1 },
+    { day: -90, scale: 'PHQ-9', score: 3, fixedItems: { 8: 0 } },
+    { day: -60, scale: 'ASRM', score: 2 },
+    { day: -30, scale: 'ASRM', score: 3 },
+    { day: -30, scale: 'PHQ-9', score: 3, fixedItems: { 8: 0 } },
+    { day: -14, scale: 'ASRM', score: 7, note: 'First score at or above the threshold of 6.' },
+    { day: -6, scale: 'ASRM', score: 11 },
+    { day: -2, scale: 'ASRM', score: 13, note: 'Requested by Dr. Walsh after partner called.' },
+    { day: -2, scale: 'PHQ-9', score: 2, fixedItems: { 8: 0 } },
+    { day: -2, scale: 'C-SSRS', score: 0 },
+  ],
+  notes: [
+    { day: -95, author: 'walsh', type: 'appointment_summary',
+      body: 'Quarterly review, 30 min. Euthymic 15 months. Sleeping 7–8 h, working full time, exercising. Lithium level 0.72 mmol/L (12-hour trough), creatinine 0.8, eGFR >90, TSH 2.6, calcium 9.4. Weight stable, no tremor, mild thirst. Quetiapine 100 mg, no morning sedation. Reviewed early warning signs with her: sleep under 6 h for three nights, online purchases over $200, starting projects after midnight. Arjun knows the list. Continue; labs in 6 months, sooner with any intercurrent illness or new medicine.' },
+    { day: -28, author: 'patel', type: 'appointment_summary',
+      body: 'Monthly therapy session (interpersonal and social rhythm therapy). Promoted to design lead; proud and apprehensive. Singapore trip next week. Planned for the time-zone change: keep lithium at home bedtime for the first two days, eye mask, no alcohol on the flight, one anchor meal. She agreed to log sleep daily while away. Social rhythm metric stable this month.' },
+    { day: -14, author: 'zhang', type: 'observation',
+      body: 'ASRM 7 on the routine monthly measure; first time above threshold. Sleep log averages 5.6 h over the past week against a baseline of 7.5 h. Lithium logged as taken 4 of the last 7 nights. Sent a secure message asking how she is and offering an earlier appointment. She replied that she is "great, just busy" and declined. Flagged to Dr. Walsh.' },
+    { day: -6, author: 'walsh', type: 'risk_assessment',
+      body: 'Telephone review, 15 min, at my request. Pressured but interruptible speech, expansive, laughing easily; denies grandiosity, no psychotic symptoms. Sleeping 4–5 h and not tired. Admits skipping lithium "about half the time" because it dulls her. Spending about $1,400 on equipment she can afford but had not planned. No risk-taking with driving or sex, no substance use. No suicidal ideation. Assessment: hypomanic relapse, YMRS not done by phone. She agreed to take lithium nightly and to come in this week but would not commit to a day. Changed working diagnosis to F31.0. Lithium level, creatinine and TSH ordered.' },
+    { day: -2, author: 'walsh', type: 'intervention',
+      body: 'Call from partner Arjun Mehta (on her consent-to-contact list). She is awake until 03:00–04:00, sent 40+ work messages overnight, irritable when he suggested she rest. No aggression, no psychotic content. She has not had the blood test. ASRM today 13. Plan: see her within 48 h, in person; if she does not attend, same-day outreach by NP Zhang. Prepared to increase quetiapine to 200 mg tonight and 300 mg from day 3. Asked Arjun to hold her credit card by agreement if she consents, and to call if she stops sleeping altogether, becomes suspicious, or talks about special abilities.' },
+  ],
+  journal: [
+    { day: -40, shared: true, body: 'Steady week. Ran 5k on Saturday, cooked on Sunday, in bed by eleven most nights. It is boring to write and I am grateful for boring.' },
+    { day: -19, shared: true, body: 'Back from Singapore. Body thinks it is tomorrow. Slept five hours and woke up with the whole launch flow redesigned in my head. Honestly it is better than the original.' },
+    { day: -8, shared: true, body: 'Four hours and I feel incredible. Why does everyone move so slowly? Rebuilt the onboarding prototype between 1 and 4am. The lithium makes everything beige so I am taking it when I remember.' },
+    { day: -3, shared: false, body: 'Arjun is hovering. I know what he thinks. He is wrong, this is just what being good at my job feels like. Mostly sure about that.' },
+  ],
+  appointments: [
+    { day: -95, hour: 14, clinician: 'walsh', type: 'medication_review', status: 'attended', minutes: 30 },
+    { day: -56, hour: 17, clinician: 'patel', type: 'therapy', status: 'attended', minutes: 50 },
+    { day: -28, hour: 17, clinician: 'patel', type: 'therapy', status: 'attended', minutes: 50 },
+    { day: -4, hour: 9, clinician: 'walsh', type: 'review', status: 'dna', minutes: 30, notes: 'Offered after phone review; did not attend, "in a sprint".' },
+    { day: 1, hour: 9, clinician: 'walsh', type: 'crisis', status: 'scheduled', minutes: 45, notes: 'Urgent in-person review. Lithium level, creatinine, TSH beforehand.' },
+  ],
+  lifeEvents: [
+    { day: -27, note: 'Promoted to design lead for the launch.' },
+    { day: -24, note: 'Flew to Singapore, 12-hour time difference.' },
+    { day: -19, note: 'Flew home.' },
+    { day: -7, note: 'Bought a second monitor and a standing desk at 2am.' },
+  ],
+  alerts: [
+    { day: -10, type: 'med_nonadherence', severity: 'warning', title: 'Priya Raman — lithium taken on 3 of the last 7 nights',
+      body: 'Lithium carbonate ER 900 mg logged as taken on 3 of 7 nights, down from 7 of 7 a month ago.' },
+    { day: -5, type: 'symptom_emergence', severity: 'warning', title: 'Priya Raman — sleep under 5 hours for 5 consecutive nights',
+      body: 'Average sleep 4.6 h over five nights against a personal baseline of 7.5 h. This matches her own early warning sign for mania.' },
+    { day: -1, type: 'custom', severity: 'warning', title: 'Priya Raman — lithium level overdue',
+      body: 'Lithium level, creatinine and TSH were ordered 5 days ago and have no result. Last level 0.72 mmol/L, 95 days ago.' },
+  ],
+  acknowledgeAlertsOlderThanDays: 8,
+  riskHistory: [
+    { day: -120, score: 14, band: 'low', drivers: ['No active risk drivers'] },
+    { day: -60, score: 15, band: 'low', drivers: ['No active risk drivers'] },
+    { day: -21, score: 31, band: 'moderate', drivers: ['Sleep under 6 h on 4 of 7 nights'] },
+    { day: -14, score: 49, band: 'moderate', drivers: ['ASRM 7', 'Sleep under 6 h on 6 of 7 nights', 'Lithium missed 3 of 7 nights'] },
+    { day: -6, score: 61, band: 'high', drivers: ['ASRM 11', 'Sleep under 5 h on 5 of 7 nights', 'Lithium missed 4 of 7 nights'] },
+    { day: -2, score: 68, band: 'high', drivers: ['ASRM 13', 'Sleep averaging 4.4 h', 'Lithium missed 4 of 7 nights', 'Missed appointment'] },
+  ],
+};

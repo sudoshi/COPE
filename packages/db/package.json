@@ -19,6 +19,9 @@
     "db:seed-demo": "node --import tsx/esm src/seed-demo.ts",
     "db:enrich-demo": "node --import tsx/esm src/enrich-demo-data.ts",
     "db:enrich-low-risk": "node --import tsx/esm src/enrich-low-risk-moods.ts",
+    "db:seed-cases": "node --import tsx/esm src/demo-cases/seed.ts",
+    "db:casebook": "node --import tsx/esm src/demo-cases/casebook.ts",
+    "test:cases": "node --import tsx/esm --test src/demo-cases/generate.test.ts",
     "db:simulate": "node --import tsx/esm src/live-simulation.ts"
   },
   "dependencies": {

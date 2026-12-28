@@ -824,6 +824,8 @@ async function runSimulation(): Promise<void> {
     WHERE organisation_id = ${org.id}
       AND status IN ('active', 'crisis')
       AND is_active = TRUE
+      -- Reference cases follow a scripted clinical course; random simulation would overwrite it.
+      AND research_cohort IS DISTINCT FROM 'reference_case'
     ORDER BY
       CASE risk_level WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'moderate' THEN 2 ELSE 3 END,
       last_name, first_name

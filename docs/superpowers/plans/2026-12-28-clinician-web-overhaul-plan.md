@@ -20,7 +20,7 @@ item meets the Definition of Done in section 6.
 | D1 | Deliver **in place, wave by wave** on `main`. No parallel app, no long-lived branch. | Owner |
 | D2 | Backend work **in support of web** is in scope (routes, `@cope/shared` schemas, additive migrations). | Owner |
 | D3 | **Role-aware, both care settings**: specialty psychiatry/psychology panels and collaborative care (CoCM) in primary care. | Owner |
-| D4 | Port the **Medgnosis design system as it is today**, with **COPE blue as the default accent**. | Owner |
+| D4 | **Structure from Medgnosis, look from the COPE mobile app.** Keep the Medgnosis Panel/Patient layout, density, keyboard workflows and token architecture; take colour, type, surfaces and the raised C branding from the native iOS design tokens, in light and dark. Clinical severity colours stay distinct from the brand accent. (Amended 2026-12-28; originally "Medgnosis as it is, COPE blue accent".) Codex makes the first pass on the theme; Lane A reviews and revises. | Owner |
 | D5 | Protected auth area: **visual-only restyle** of Login, Register, MFA, ChangePasswordModal and AppShell, **plus** the fix for admin logins being signed as `clinician`. All flows, endpoints and test ids preserved. | Owner |
 | D6 | All four large modules are in the plan: **billing ledger, SMART on FHIR launch, quality and outcomes reporting, AI documentation and explainable risk**. | Owner |
 | D7 | Three implementation lanes: Claude Code, Antigravity, Codex. | Owner |
@@ -43,7 +43,7 @@ item meets the Definition of Done in section 6.
 | L5 | **Hover is never the only path.** Every hover-reveal has a focus and click/tap equivalent. | The Aetheris specs define no keyboard or touch fallback; clinicians use tablets. |
 | L6 | New modules ship **behind feature flags** until their milestone gate passes. | Every commit to `main` auto-deploys to cope.acumenus.net, which is the demo environment. |
 | L7 | Billing rules are **data, not code**: versioned by effective date and reviewed before each release. | RTM rules changed in 2026 and again for 2027; several thresholds could not be verified from primary sources. |
-| L8 | Six legacy dark palettes (crimson-gold etc.) are **retired**; COPE gets the Medgnosis palette engine with a new default `cope-blue`, in light and dark. | D4. Old palette ids map to `cope-blue` on first load so nobody lands on a missing theme. |
+| L8 | Six legacy dark palettes (crimson-gold etc.) are **retired**; COPE gets the Medgnosis palette engine with a default palette taken from the COPE iOS tokens, in light and dark. | D4 as amended. Old palette ids map to `cope-blue` on first load so nobody lands on a missing theme. |
 
 ---
 
@@ -295,8 +295,8 @@ Goal: close what the audit found and put guard rails in place before any large c
 
 **Wave 0.4 — Reference cases and parked work** (Lane A)
 
-- [ ] `P0-W4-01` Ten synthetic clinical cases: case book in `docs/clinical/demo-cases/`, typed definitions and an idempotent, additive seeder in `packages/db`.
-- [ ] `P0-W4-02` Load the cases into the demo database (owner confirmation required for the write).
+- [x] `P0-W4-01` Ten synthetic clinical cases: case book in `docs/clinical/demo-cases/`, typed definitions and an idempotent, additive seeder in `packages/db`.
+- [x] `P0-W4-02` Load the cases into the demo database (owner confirmation required for the write).
 - [ ] `P0-W4-03` Review Codex's parked work (`codex/clinician-obsidian-shell-wip`, Concord task `cope-clinician-medgnosis-1228`). Salvage the pieces that satisfy Phase 0 items (alert recipient picker, server-backed alert counts); the legacy-CSS "Obsidian" restyle and the `AppShell.tsx` edits are superseded by Phase 1.
 - [ ] `P0-W4-04` Enforce D12: researcher role blocked from patient-identifiable routes server-side, with negative tests; rail and home adjusted.
 
