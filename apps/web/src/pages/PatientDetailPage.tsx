@@ -17,6 +17,7 @@ import {
   Legend,
 } from 'recharts';
 import { format, parseISO, differenceInYears, subDays } from 'date-fns';
+import { mergeRecordUpdate } from '../lib/patient-update.js';
 import {
   Check,
   AlertTriangle,
@@ -2552,9 +2553,12 @@ function PatientWorkspace({ patientId, token, clinicianId }: { patientId: string
         ...(editStatus !== patient.status ? { status: editStatus } : {}),
         ...(editRisk !== patient.risk_level ? { risk_level: editRisk } : {}),
       }, token);
-      if (updated.id === patientId) setPatient(updated);
+      if (updated.id === patientId) {
+        setPatient((current) => (current ? mergeRecordUpdate(current, updated) : current));
+      }
     } catch (e) {
       console.error('[patient-detail] status/risk save error', e);
+      setActionToast({ text: 'Status and risk level were not saved. Try again.', warning: true });
     } finally {
       setIsSavingStatus(false);
     }
@@ -2804,7 +2808,7 @@ function PatientWorkspace({ patientId, token, clinicianId }: { patientId: string
                 try {
                   const updated = await api.patch<Patient>(`/patients/${patientId}`, { status: 'crisis' }, token);
                   if (updated.id !== patientId) return;
-                  setPatient(updated);
+                  setPatient((current) => (current ? mergeRecordUpdate(current, updated) : current));
                   setActionToast({ text: 'Patient status escalated to Crisis' });
                 } catch { /* non-fatal */ }
               })();

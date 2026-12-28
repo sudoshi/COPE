@@ -15,6 +15,7 @@ import { CohortPage } from './pages/CohortPage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
 import { AuthGuard } from './components/AuthGuard.js';
 import { AppShell } from './components/AppShell.js';
+import { PageBoundaryOutlet } from './components/PageErrorBoundary.js';
 
 export function App() {
   return (
@@ -29,16 +30,19 @@ export function App() {
       <Route element={<AuthGuard />}>
         {/* AppShell provides sidebar + topbar for all protected pages */}
         <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/patients" element={<PatientsPage />} />
-          <Route path="/patients/:patientId" element={<PatientDetailPage />} />
-          <Route path="/alerts" element={<AlertsPage />} />
-          <Route path="/messages" element={<MessagesPage />} />
-          <Route path="/trends" element={<TrendsPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
-          <Route path="/cohort" element={<CohortPage />} />
-          <Route path="/admin" element={<AdminPage />} />
+          {/* A page that throws is replaced by a message; the shell stays up */}
+          <Route element={<PageBoundaryOutlet />}>
+            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/patients" element={<PatientsPage />} />
+            <Route path="/patients/:patientId" element={<PatientDetailPage />} />
+            <Route path="/alerts" element={<AlertsPage />} />
+            <Route path="/messages" element={<MessagesPage />} />
+            <Route path="/trends" element={<TrendsPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/cohort" element={<CohortPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+          </Route>
         </Route>
       </Route>
 
