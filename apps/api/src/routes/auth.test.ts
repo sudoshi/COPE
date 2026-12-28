@@ -23,6 +23,8 @@ const db = vi.hoisted(() => {
     MFA_CLINICIAN: '3f8e2a10-90bc-4c1d-8f4e-2b7a6d5c4e3f',
     PATIENT: '9b2fbb47-3c11-4d24-9d3b-6f1e8a7c5d21',
     DEMO_CLINICIAN: '5a6b7c8d-1234-4abc-9def-0123456789ab',
+    ADMIN: '1d4c8b2e-6f3a-4e9d-b7c1-8a5f2e0d9c6b',
+    MFA_ADMIN: '2e5d9c3f-7a4b-4f0e-8d2c-9b6a3f1e0d7c',
   } as const;
 
   interface ClinicianRow {
@@ -217,6 +219,8 @@ const { IDS } = db;
 const CLINICIAN_EMAIL = 'cass.ward@example.org';
 const MFA_EMAIL = 'mfa.doc@example.org';
 const PATIENT_EMAIL = 'pat.doe@example.org';
+const ADMIN_EMAIL = 'ada.admin@example.org';
+const MFA_ADMIN_EMAIL = 'mfa.admin@example.org';
 const CLINICIAN_PASSWORD = 'Sunlit-Harbor-42';
 const PATIENT_PASSWORD = 'Quiet-Meadow-77';
 
@@ -249,6 +253,34 @@ function seed(): void {
     last_name: 'Franks',
     title: 'Dr',
     role: 'researcher',
+    npi: null,
+    mfa_enabled: true,
+    mfa_secret: MFA_SECRET,
+    password_hash: CLINICIAN_HASH,
+    must_change_password: false,
+  });
+  db.state.clinicians.set(ADMIN_EMAIL, {
+    id: IDS.ADMIN,
+    organisation_id: IDS.ORG,
+    email: ADMIN_EMAIL,
+    first_name: 'Ada',
+    last_name: 'Okafor',
+    title: null,
+    role: 'admin',
+    npi: null,
+    mfa_enabled: false,
+    mfa_secret: null,
+    password_hash: CLINICIAN_HASH,
+    must_change_password: false,
+  });
+  db.state.clinicians.set(MFA_ADMIN_EMAIL, {
+    id: IDS.MFA_ADMIN,
+    organisation_id: IDS.ORG,
+    email: MFA_ADMIN_EMAIL,
+    first_name: 'Noor',
+    last_name: 'Haddad',
+    title: null,
+    role: 'admin',
     npi: null,
     mfa_enabled: true,
     mfa_secret: MFA_SECRET,
@@ -401,6 +433,22 @@ describe('auth routes', () => {
       expect(res.json().success).toBe(false);
     });
 
+    // P0-W1-03: the token role must follow clinicians.role for admins, or every
+    // requireRole(['admin']) route refuses the people the UI shows it to.
+    it('signs an admin token for a clinician whose database role is admin', async () => {
+      const res = await login(ADMIN_EMAIL, CLINICIAN_PASSWORD);
+      expect(res.statusCode).toBe(200);
+      const { data } = res.json();
+      expect(data.role).toBe('admin');
+      expect(app.jwt.decode<JwtPayload>(data.access_token as string)?.role).toBe('admin');
+    });
+
+    it('still signs a clinician token for every non-admin clinical role', async () => {
+      const res = await login(CLINICIAN_EMAIL, CLINICIAN_PASSWORD);
+      const { data } = res.json();
+      expect(app.jwt.decode<JwtPayload>(data.access_token as string)?.role).toBe('clinician');
+    });
+
     it('returns the MFA challenge { mfa_required, partial_token } for MFA-enabled clinicians', async () => {
       // authSessionResponse is shared by three response shapes; requiring the
       // full-session fields made this challenge 500 (pinned 2026-07-03).
@@ -445,11 +493,54 @@ describe('auth routes', () => {
       const { data } = res.json();
       expect(typeof data.access_token).toBe('string');
       expect(typeof data.refresh_token).toBe('string');
-      expect(data.role).toBe('clinician');
+      // Body role is the database role, as on the password path.
+      expect(data.role).toBe('researcher');
+      expect(data.user.role).toBe('researcher');
       expect(data.must_change_password).toBe(false);
 
       const decoded = app.jwt.decode<JwtPayload>(data.access_token as string);
       expect(decoded?.mfa_pending).toBeUndefined(); // full token, not another partial
+      expect(decoded?.role).toBe('clinician');
+    });
+
+    it('verify: an admin with MFA gets an admin token and the admin role in the body', async () => {
+      const challenge = await login(MFA_ADMIN_EMAIL, CLINICIAN_PASSWORD);
+      const partial = challenge.json().data.partial_token as string;
+      const code = await generate({ secret: MFA_SECRET });
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/mfa/verify',
+        headers: { authorization: `Bearer ${partial}` },
+        payload: { code },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const { data } = res.json();
+      expect(data.role).toBe('admin');
+      expect(data.user.role).toBe('admin');
+      expect(app.jwt.decode<JwtPayload>(data.access_token as string)?.role).toBe('admin');
+    });
+
+    it('verify: the token role comes from the database, not from the partial token', async () => {
+      // A partial token claiming admin for a non-admin must not mint an admin session.
+      const forged = app.jwt.sign(
+        {
+          sub: IDS.MFA_CLINICIAN, email: MFA_EMAIL, role: 'admin', org_id: IDS.ORG,
+          mfa_pending: true, clinician_id: IDS.MFA_CLINICIAN,
+        },
+        { expiresIn: '5m' },
+      );
+      const code = await generate({ secret: MFA_SECRET });
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/mfa/verify',
+        headers: { authorization: `Bearer ${forged}` },
+        payload: { code },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const decoded = app.jwt.decode<JwtPayload>(res.json().data.access_token as string);
+      expect(decoded?.role).toBe('clinician');
     });
 
     it('verify: rejects a wrong TOTP code with 401 and audits the failure', async () => {
@@ -609,6 +700,30 @@ describe('auth routes', () => {
       expect(hashToken(data.refresh_token)).toBe(
         [...db.state.tokens.entries()].find(([, t]) => !t.revoked && t.user_id === IDS.CLINICIAN)![0],
       );
+    });
+
+    it('keeps the admin role across a refresh', async () => {
+      const loginRes = await login(ADMIN_EMAIL, CLINICIAN_PASSWORD);
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/refresh',
+        payload: { refresh_token: loginRes.json().data.refresh_token as string },
+      });
+      expect(res.statusCode).toBe(200);
+      const decoded = app.jwt.decode<JwtPayload>(res.json().data.access_token as string);
+      expect(decoded?.role).toBe('admin');
+    });
+
+    it('re-reads the role on refresh, so a demoted admin loses the admin token', async () => {
+      const loginRes = await login(ADMIN_EMAIL, CLINICIAN_PASSWORD);
+      db.state.clinicians.get(ADMIN_EMAIL)!.role = 'psychiatrist';
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/refresh',
+        payload: { refresh_token: loginRes.json().data.refresh_token as string },
+      });
+      const decoded = app.jwt.decode<JwtPayload>(res.json().data.access_token as string);
+      expect(decoded?.role).toBe('clinician');
     });
 
     it('rejects replay of an already-rotated token and revokes the whole family', async () => {

@@ -422,7 +422,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
   // GET /insights/:patientId/ai — clinician: AI insights for a patient (gated)
   // ---------------------------------------------------------------------------
   fastify.get('/:patientId/ai', { preHandler: [fastify.authenticate, aiGate] }, async (request, reply) => {
-    if (request.user.role !== 'clinician') {
+    if (request.user.role !== 'clinician' && request.user.role !== 'admin') {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Clinician access only' } });
     }
 
@@ -505,7 +505,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
   // GET /insights/:patientId/risk-history — longitudinal risk scores (clinician)
   // ---------------------------------------------------------------------------
   fastify.get('/:patientId/risk-history', auth, async (request, reply) => {
-    if (request.user.role !== 'clinician') {
+    if (request.user.role !== 'clinician' && request.user.role !== 'admin') {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Clinician access only' } });
     }
 
@@ -549,7 +549,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
   // POST /insights/:patientId/ai/trigger — clinician: manually trigger AI insight
   // ---------------------------------------------------------------------------
   fastify.post('/:patientId/ai/trigger', { preHandler: [fastify.authenticate, aiGate] }, async (request, reply) => {
-    if (request.user.role !== 'clinician') {
+    if (request.user.role !== 'clinician' && request.user.role !== 'admin') {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Clinician access only' } });
     }
 
@@ -620,7 +620,7 @@ export default async function insightsRoutes(fastify: FastifyInstance): Promise<
   // POST /insights/:patientId/ai/chat — synchronous AI chat (clinician only)
   // ---------------------------------------------------------------------------
   fastify.post('/:patientId/ai/chat', { preHandler: [fastify.authenticate, aiGate] }, async (request, reply) => {
-    if (request.user.role !== 'clinician') {
+    if (request.user.role !== 'clinician' && request.user.role !== 'admin') {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Clinician access only' } });
     }
 
@@ -782,7 +782,7 @@ when making observations about patient care.`;
   // GET /insights/:patientId/ai/discussions — list discussions for a patient
   // ---------------------------------------------------------------------------
   fastify.get('/:patientId/ai/discussions', { preHandler: [fastify.authenticate, aiGate] }, async (request, reply) => {
-    if (request.user.role !== 'clinician') {
+    if (request.user.role !== 'clinician' && request.user.role !== 'admin') {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Clinician access only' } });
     }
 
@@ -822,7 +822,7 @@ when making observations about patient care.`;
   // GET /insights/:patientId/ai/discussions/:discussionId — full discussion
   // ---------------------------------------------------------------------------
   fastify.get('/:patientId/ai/discussions/:discussionId', { preHandler: [fastify.authenticate, aiGate] }, async (request, reply) => {
-    if (request.user.role !== 'clinician') {
+    if (request.user.role !== 'clinician' && request.user.role !== 'admin') {
       return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: 'Clinician access only' } });
     }
 

@@ -269,12 +269,12 @@ Goal: close what the audit found and put guard rails in place before any large c
 
 - [x] `P0-W1-01` Merge the authorization hotfix (`canAccessPatient` on medications and care-team changes) after owner review.
 - [ ] `P0-W1-02` Audit every clinician route for the same pattern (org + care-team or admin). List findings; fix each with a test. *(Lane C audit, Lane A fixes)*
-- [ ] `P0-W1-03` Fix JWT role for admin on password and MFA login so `/admin/*` and `/research/*` work without OIDC. Additive change inside the protected auth files; all endpoints preserved.
+- [x] `P0-W1-03` Fix JWT role for admin on password and MFA login so `/admin/*` and `/research/*` work without OIDC. Additive change inside the protected auth files; all endpoints preserved. Refresh re-reads the role, so open sessions correct themselves. *(Audit `A-01`, `A-02`; clears `B-01`, `J-01` once confirmed live.)*
 - [x] `P0-W1-04` Fix alert Escalate: clinician picker, correct payload, visible error.
-- [ ] `P0-W1-05` Replace the chart "Escalate Alert" button's silent status change with a confirmed, audited action.
+- [ ] `P0-W1-05` Replace the chart "Escalate Alert" button's silent status change with a confirmed, audited action. *(Audit `F-03`.)*
 - [x] `P0-W1-06` Fix pending invites not rendering.
 - [ ] `P0-W1-07` Make Reports read `patientId` from the URL.
-- [ ] `P0-W1-08` Add a 90-day mood view (additive migration) or relabel the 30-day views truthfully.
+- [ ] `P0-W1-08` Add a 90-day mood view (additive migration) or relabel the 30-day views truthfully. *(Audit `F-04`.)*
 - [x] `P0-W1-09` Fix the critical-alert badge overcount.
 
 **Wave 0.2 — Truthfulness** (Lane B)
@@ -300,7 +300,21 @@ Goal: close what the audit found and put guard rails in place before any large c
 - [ ] `P0-W4-03` Review Codex's parked work (`codex/clinician-obsidian-shell-wip`, Concord task `cope-clinician-medgnosis-1228`). Salvage the pieces that satisfy Phase 0 items (alert recipient picker, server-backed alert counts); the legacy-CSS "Obsidian" restyle and the `AppShell.tsx` edits are superseded by Phase 1.
 - [ ] `P0-W4-04` Enforce D12: researcher role blocked from patient-identifiable routes server-side, with negative tests; rail and home adjusted.
 
-**M0 exit:** all Wave 0.1 items merged and deployed; CI runs unit and E2E; no UI claim that the product does not implement.
+**Wave 0.5 — Functional audit blockers** (Lane A lead; B and C as assigned)
+
+Added 2026-12-28 from `2026-12-28-clinician-web-functional-audit.md`. Six of the fifteen blockers map to items above (`A-01`, `A-02`, `B-01`, `J-01` to `P0-W1-03`; `F-03` to `P0-W1-05`; `F-04` to `P0-W1-08`). The other nine are below. Items marked "Likely" in the audit are reproduced before they are fixed.
+
+- [ ] `P0-W5-01` Trends: fix the `population-breakdown` query (`entry_date`, not `log_date`) and add a route test that runs the SQL against the real schema. *(Audit `H-01`.)*
+- [ ] `P0-W5-02` Chart: return the full patient from the status and risk update (or merge the partial response), and add an error boundary so one failing tab cannot blank the app. *(Audit `F-01`.)*
+- [ ] `P0-W5-03` Chart: offer Resolve on acknowledged alerts. *(Audit `F-02`.)*
+- [ ] `P0-W5-04` Alerts: give an escalated alert a recipient view, a notification and follow-on actions; check the recipient is in the organisation and on the care team. *(Audit `E-01`.)*
+- [ ] `P0-W5-05` Cohort Builder: reproduce the results-panel crash once access works, coerce numeric fields at the API boundary, add an error boundary. *(Audit `J-02`.)*
+- [ ] `P0-W5-06` Reports: rewrite the Individual Patient report queries against the real schema, with a test that generates one report end to end. *(Audit `I-02`.)*
+- [ ] `P0-W5-07` Reports: hide Population Summary and Handover until each has a generator; build them in Phase 5. *(Audit `I-01`.)*
+- [ ] `P0-W5-08` Admin: add staff. Align the role list in the API with the database constraint, then add the create or invite screen. *(Audit `B-02`.)*
+- [ ] `P0-W5-09` Crisis status: owner decides the clinical rule for leaving Crisis; then implement it and correct the 147 stuck demo patients (data change, owner confirmation required). *(Audit `L-01`; blocked on the decision.)*
+
+**M0 exit:** all Wave 0.1 and Wave 0.5 items merged and deployed; CI runs unit and E2E; no UI claim that the product does not implement.
 
 ---
 

@@ -73,8 +73,8 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 
 ## A. Sign-in, session and roles
 
-- [ ] `A-01` **Blocker · Live** — Password sign-in signs every token as `clinician`. A real administrator sees the Admin Panel and Cohort Builder links, then every call behind them returns 403. `api/routes/auth.ts:198-203` (token) vs `:229` (response body); gate at `api/plugins/auth.ts:81-96`. Seen live: `403 GET /admin/stats`, "Role 'clinician' is not permitted".
-- [ ] `A-02` **Blocker · Code** — MFA sign-in returns `role: 'clinician'` in both token and body, so an administrator with MFA gets no Admin link and "Access Denied" on `/admin`. `api/routes/auth.ts:703-714, 734`; `web/pages/MfaPage.tsx:64-72`.
+- [x] `A-01` **Blocker · Live** — Password sign-in signs every token as `clinician`. A real administrator sees the Admin Panel and Cohort Builder links, then every call behind them returns 403. `api/routes/auth.ts:198-203` (token) vs `:229` (response body); gate at `api/plugins/auth.ts:81-96`. Seen live: `403 GET /admin/stats`, "Role 'clinician' is not permitted".
+- [x] `A-02` **Blocker · Code** — MFA sign-in returns `role: 'clinician'` in both token and body, so an administrator with MFA gets no Admin link and "Access Denied" on `/admin`. `api/routes/auth.ts:703-714, 734`; `web/pages/MfaPage.tsx:64-72`.
 - [ ] `A-03` **Major · Code** — Token refresh copies the wrong role forward, so the lock-out never corrects itself. `api/services/refresh-tokens.ts:86-91`, `api/routes/auth.ts:864`.
 - [ ] `A-04` **Major · Code** — The API client does nothing on a 401. Refresh is one timer in the shell that is not rescheduled after a network error. After laptop sleep or one failed refresh, every panel shows load errors while the user still appears signed in. `web/services/api.ts:42-49`, `web/components/AppShell.tsx:147-176`.
 - [ ] `A-05` **Major · Code** — "Remember me" does not survive more than about 15 minutes away: a stored session is discarded when the access token has expired, although a 7-day refresh token sits beside it. `web/stores/auth.ts:209-216`.
@@ -328,4 +328,4 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 
 ## Relation to the overhaul plan
 
-This checklist supplements `2026-12-28-clinician-web-overhaul-plan.md`. Items already covered there: `A-01`/`A-02` (`P0-W1-03`), the swallowed-error class (`P0-W2-05`), and the researcher restriction (`P0-W4-04`). The blockers in sections E, F, H, I and J, and `L-01`, are not in the plan and should be added to Phase 0.
+This checklist supplements `2026-12-28-clinician-web-overhaul-plan.md`. Items already covered there: `A-01`/`A-02` (`P0-W1-03`), the swallowed-error class (`P0-W2-05`), and the researcher restriction (`P0-W4-04`). The remaining blockers were added to Phase 0 on 2026-12-28: `F-03` and `F-04` map to `P0-W1-05` and `P0-W1-08`, and the other nine are Wave 0.5 (`P0-W5-01` to `P0-W5-09`). `A-01` and `A-02` are fixed in code; `B-01` and `J-01` stay open until the Admin Panel and Cohort Builder are confirmed working on the live site.

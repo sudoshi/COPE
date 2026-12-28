@@ -43,6 +43,17 @@ const MfaVerifyBodySchema = z.object({
 // take as long as wrong passwords (timing-based enumeration).
 const TIMING_PAD_HASH = bcrypt.hashSync('cope-timing-pad', 12);
 
+
+/**
+ * Token role for a clinician row. Only the database role `admin` maps to the
+ * `admin` token role; every clinical role signs as `clinician`. Route guards
+ * (`requireRole`) read the token, so signing admins as `clinician` locks them
+ * out of /admin and /research. Mirrors the OIDC path in auth-oidc.ts.
+ */
+function tokenRoleForClinician(dbRole: string): 'admin' | 'clinician' {
+  return dbRole === 'admin' ? 'admin' : 'clinician';
+}
+
 export default async function authRoutes(fastify: FastifyInstance): Promise<void> {
   // ---------------------------------------------------------------------------
   // POST /login — supports both clinician and patient accounts
@@ -195,16 +206,17 @@ export default async function authRoutes(fastify: FastifyInstance): Promise<void
         return reply.send({ success: true, data: { mfa_required: true, partial_token: partialToken } });
       }
 
+      const tokenRole = tokenRoleForClinician(clinician.role);
       const payload: JwtPayload = {
         sub: clinician.id,
         email: body.email,
-        role: 'clinician',
+        role: tokenRole,
         org_id: clinician.organisation_id,
       };
       const accessToken = fastify.jwt.sign(payload, { expiresIn: config.jwtAccessExpiry });
       const refreshToken = await issueRefreshToken({
         userId: clinician.id,
-        role: 'clinician',
+        role: tokenRole,
         orgId: clinician.organisation_id,
       });
 
@@ -700,16 +712,18 @@ export default async function authRoutes(fastify: FastifyInstance): Promise<void
         });
       }
 
+      // Role is read from the clinician row, never from the partial token.
+      const tokenRole = tokenRoleForClinician(clinician.role);
       const fullPayload: JwtPayload = {
         sub: partial.sub,
         email: partial.email,
-        role: partial.role,
+        role: tokenRole,
         org_id: partial.org_id,
       };
       const accessToken = fastify.jwt.sign(fullPayload, { expiresIn: config.jwtAccessExpiry });
       const refreshToken = await issueRefreshToken({
         userId: clinician.id,
-        role: 'clinician',
+        role: tokenRole,
         orgId: clinician.organisation_id,
       });
 
@@ -731,12 +745,12 @@ export default async function authRoutes(fastify: FastifyInstance): Promise<void
           refresh_token: refreshToken,
           clinician_id: clinician.id,
           org_id: fullPayload.org_id,
-          role: 'clinician',
+          role: clinician.role,
           must_change_password: clinician.must_change_password,
           user: {
             id: clinician.id,
             email: fullPayload.email,
-            role: 'clinician',
+            role: clinician.role,
             org_id: fullPayload.org_id,
           },
         },
@@ -839,12 +853,12 @@ export default async function authRoutes(fastify: FastifyInstance): Promise<void
     const { owner, newToken } = rotated;
     const table = owner.role === 'patient' ? 'patients' : 'clinicians';
     const [account] = owner.role === 'patient'
-      ? await sql<{ id: string; email: string; organisation_id: string }[]>`
+      ? await sql<{ id: string; email: string; organisation_id: string; role?: string }[]>`
           SELECT id, email, organisation_id FROM patients
           WHERE id = ${owner.userId} AND is_active = TRUE LIMIT 1
         `
-      : await sql<{ id: string; email: string; organisation_id: string }[]>`
-          SELECT id, email, organisation_id FROM clinicians
+      : await sql<{ id: string; email: string; organisation_id: string; role?: string }[]>`
+          SELECT id, email, organisation_id, role FROM clinicians
           WHERE id = ${owner.userId} AND is_active = TRUE LIMIT 1
         `;
 
@@ -861,7 +875,10 @@ export default async function authRoutes(fastify: FastifyInstance): Promise<void
     const payload: JwtPayload = {
       sub: account.id,
       email: account.email,
-      role: owner.role,
+      // Re-read the clinician role on every refresh: sessions opened before
+      // this fix pick up the right role, and a role change takes effect within
+      // one access-token lifetime instead of surviving until sign-out.
+      role: owner.role === 'patient' ? 'patient' : tokenRoleForClinician(account.role ?? ''),
       org_id: account.organisation_id,
     };
     const accessToken = fastify.jwt.sign(payload, { expiresIn: config.jwtAccessExpiry });
