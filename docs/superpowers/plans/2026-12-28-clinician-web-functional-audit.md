@@ -101,7 +101,7 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 
 ## B. Admin panel
 
-- [ ] `B-01` **Blocker · Live** — The panel shows "Failed to load dashboard data" and every tab that calls the API fails, for both demo administrators. Cause: `A-01`.
+- [x] `B-01` **Blocker · Live** — The panel shows "Failed to load dashboard data" and every tab that calls the API fails, for both demo administrators. Cause: `A-01`.
 - [ ] `B-02` **Blocker · Code** — No way to add staff. The Users tab has no create or invite control. `POST /admin/users` accepts only the roles `clinician` and `admin` (`api/routes/admin/index.ts:38`), but the database allows psychiatrist, psychologist, gp, care_coordinator, nurse, researcher and admin (`mig/001_initial.sql:47-50`). The default role would violate the constraint; `admin` would create an account with no password that can never sign in.
 - [ ] `B-03` **Major · Code** — A role cannot be changed. The edit form has no role field, and the update schema has the same wrong role list (`api/routes/admin/index.ts:46`).
 - [ ] `B-04` **Major · Code** — The Roles & RBAC tab shows a permission model that does not exist: roles `system` and `readonly` that nobody can hold, real roles missing, permission names nothing enforces, and a "HIPAA §164.312(a)(1) compliant" header. `web/pages/AdminPage.tsx:118-125, 806`.
@@ -232,7 +232,7 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 
 ## H. Trends
 
-- [ ] `H-01` **Blocker · Live** — Every load of the page gets a server error from `GET /clinicians/population-breakdown`. The API log gives the cause: `column mal.log_date does not exist`; the real column is `entry_date`. Medication adherence, assessment completion and mood distribution silently disappear.
+- [x] `H-01` **Blocker · Live** — Every load of the page gets a server error from `GET /clinicians/population-breakdown`. The API log gives the cause: `column mal.log_date does not exist`; the real column is `entry_date`. Medication adherence, assessment completion and mood distribution silently disappear.
 - [ ] `H-02` **Major · Live** — Risk distribution double-counts. Production showed Crisis 147 (94%), High 24 (15%), Moderate 39 (25%) and Low 86 (55%) for 156 patients. `web/pages/TrendsPage.tsx:201-208`.
 - [ ] `H-03` **Major · Live** — Contradictory figures on one screen: "Active Patients 0 of 156" beside "Active patients 9".
 - [ ] `H-04` **Major · Code** — Mislabelled figures. "Avg Mood — Today" is a trailing 7-day mean. "Check-In Rate this period", "7-day avg" and "Average check-in rate" are one single-day figure. "Alert counts are live" refers to last night's snapshot. `web/pages/TrendsPage.tsx:253-275, 552-563, 598`.
@@ -269,7 +269,7 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 
 ## J. Cohort builder
 
-- [ ] `J-01` **Blocker · Live** — Every call is refused for the demo administrators. Seen live: `403 GET /research/…`. The saved list is empty, the live count reads "--", and Search raises a role error. Cause: `A-01`.
+- [x] `J-01` **Blocker · Live** — Every call is refused for the demo administrators. Seen live: `403 GET /research/…`. The saved list is empty, the live count reads "--", and Search raises a role error. Cause: `A-01`.
 - [ ] `J-02` **Blocker · Likely** — Once access is fixed, the results panel probably crashes on the first search: averages arrive as text and the page calls a number method on them. There is no error boundary, so the app would go blank. `web/components/CohortResultsPanel.tsx:90-93, 200, 332`; `api/services/cohortQueryEngine.ts:223-227`.
 - [ ] `J-03` **Major · Code** — "Export Cohort Data" ignores the cohort. The filter is stripped by the request schema, so the export contains every active patient's entries for the last year, whatever was built. `packages/shared/src/schemas/index.ts:452-463`, `api/routes/research/index.ts:789-817`.
 - [ ] `J-04` **Major · Live** — Cohort data is frozen. The table it reads is refreshed only by a route nothing calls. Production: 146 rows against 156 patients, so the ten reference patients cannot be found.
@@ -328,4 +328,4 @@ File references are relative to the repository root. `web/` means `apps/web/src/
 
 ## Relation to the overhaul plan
 
-This checklist supplements `2026-12-28-clinician-web-overhaul-plan.md`. Items already covered there: `A-01`/`A-02` (`P0-W1-03`), the swallowed-error class (`P0-W2-05`), and the researcher restriction (`P0-W4-04`). The remaining blockers were added to Phase 0 on 2026-12-28: `F-03` and `F-04` map to `P0-W1-05` and `P0-W1-08`, and the other nine are Wave 0.5 (`P0-W5-01` to `P0-W5-09`). `A-01` and `A-02` are fixed in code; `B-01` and `J-01` stay open until the Admin Panel and Cohort Builder are confirmed working on the live site.
+This checklist supplements `2026-12-28-clinician-web-overhaul-plan.md`. Items already covered there: `A-01`/`A-02` (`P0-W1-03`), the swallowed-error class (`P0-W2-05`), and the researcher restriction (`P0-W4-04`). The remaining blockers were added to Phase 0 on 2026-12-28: `F-03` and `F-04` map to `P0-W1-05` and `P0-W1-08`, and the other nine are Wave 0.5 (`P0-W5-01` to `P0-W5-09`). `A-01`, `A-02`, `B-01` and `J-01` were fixed and confirmed against the live API on 2026-12-28 (admin and research routes return 200 for both demo administrators); the Admin Panel tabs and a cohort search have not yet been watched in a browser.

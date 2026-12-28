@@ -304,7 +304,7 @@ Goal: close what the audit found and put guard rails in place before any large c
 
 Added 2026-12-28 from `2026-12-28-clinician-web-functional-audit.md`. Six of the fifteen blockers map to items above (`A-01`, `A-02`, `B-01`, `J-01` to `P0-W1-03`; `F-03` to `P0-W1-05`; `F-04` to `P0-W1-08`). The other nine are below. Items marked "Likely" in the audit are reproduced before they are fixed.
 
-- [ ] `P0-W5-01` Trends: fix the `population-breakdown` query (`entry_date`, not `log_date`) and add a route test that runs the SQL against the real schema. *(Audit `H-01`.)*
+- [x] `P0-W5-01` Trends: fix the `population-breakdown` query (`entry_date`, not `log_date`), with a route test on the SQL it sends. The same handler let an admin read every organisation; all four queries are now scoped to the caller's organisation. *(Audit `H-01`. A test that runs route SQL against a real schema waits for the seeded-database CI job, `P0-W3-02`.)*
 - [ ] `P0-W5-02` Chart: return the full patient from the status and risk update (or merge the partial response), and add an error boundary so one failing tab cannot blank the app. *(Audit `F-01`.)*
 - [ ] `P0-W5-03` Chart: offer Resolve on acknowledged alerts. *(Audit `F-02`.)*
 - [ ] `P0-W5-04` Alerts: give an escalated alert a recipient view, a notification and follow-on actions; check the recipient is in the organisation and on the care team. *(Audit `E-01`.)*

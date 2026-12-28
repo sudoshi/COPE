@@ -471,6 +471,8 @@ export default async function clinicianRoutes(fastify: FastifyInstance): Promise
     `;
     const isAdmin = clinicianRow?.role === 'admin';
 
+    // Every query below is scoped to the caller's organisation. Admins skip the
+    // care-team join (they see the whole organisation), never the organisation filter.
     const cutoffIso = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
     // Mood distribution — today's check-ins bucketed into 4 ranges
@@ -489,7 +491,7 @@ export default async function clinicianRoutes(fastify: FastifyInstance): Promise
       WHERE de.entry_date = CURRENT_DATE
         AND de.submitted_at IS NOT NULL
         AND de.mood IS NOT NULL
-        ${isAdmin ? sql`` : sql`AND p.organisation_id = ${orgId}`}
+        AND p.organisation_id = ${orgId}
       GROUP BY 1
     `;
 
@@ -499,7 +501,7 @@ export default async function clinicianRoutes(fastify: FastifyInstance): Promise
       FROM patients p
       ${isAdmin ? sql`` : sql`JOIN care_team_members ctm ON ctm.patient_id = p.id AND ctm.clinician_id = ${clinicianId}::UUID AND ctm.unassigned_at IS NULL`}
       WHERE p.is_active = TRUE
-        ${isAdmin ? sql`` : sql`AND p.organisation_id = ${orgId}`}
+        AND p.organisation_id = ${orgId}
       GROUP BY 1
     `;
 
@@ -514,7 +516,7 @@ export default async function clinicianRoutes(fastify: FastifyInstance): Promise
         ON  va.patient_id = p.id
         AND va.completed_at >= ${cutoffIso}::DATE
       WHERE p.is_active = TRUE
-        ${isAdmin ? sql`` : sql`AND p.organisation_id = ${orgId}`}
+        AND p.organisation_id = ${orgId}
     `;
 
     // Medication adherence rate over the period
@@ -525,8 +527,8 @@ export default async function clinicianRoutes(fastify: FastifyInstance): Promise
       FROM medication_adherence_logs mal
       JOIN patients p ON p.id = mal.patient_id
       ${isAdmin ? sql`` : sql`JOIN care_team_members ctm ON ctm.patient_id = p.id AND ctm.clinician_id = ${clinicianId}::UUID AND ctm.unassigned_at IS NULL`}
-      WHERE mal.log_date >= ${cutoffIso}::DATE
-        ${isAdmin ? sql`` : sql`AND p.organisation_id = ${orgId}`}
+      WHERE mal.entry_date >= ${cutoffIso}::DATE
+        AND p.organisation_id = ${orgId}
     `;
 
     const moodDistribution: Record<string, number> = { high: 0, good: 0, moderate: 0, low: 0 };

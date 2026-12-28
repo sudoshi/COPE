@@ -12,8 +12,10 @@ vi.mock('../../middleware/audit.js', () => ({
   auditLog: vi.fn().mockResolvedValue(undefined),
 }));
 
+const publisher = vi.hoisted(() => ({ current: null as unknown }));
+
 vi.mock('../../plugins/websocket.js', () => ({
-  getPublisher: () => null,
+  getPublisher: () => publisher.current,
 }));
 
 const { default: clinicianRoutes, computeReliableChange } = await import('./index.js');
@@ -22,6 +24,8 @@ const CLINICIAN_ID = '22222222-2222-4222-8222-222222222222';
 const PATIENT_NOT_ON_TRACK = '33333333-3333-4333-8333-333333333333';
 const PATIENT_IMPROVED = '44444444-4444-4444-8444-444444444444';
 
+const ORG_ID = '00000000-0000-0000-0000-000000000001';
+
 function buildApp() {
   const app = Fastify({ logger: false });
   app.register(errorHandlerPlugin);
@@ -29,7 +33,7 @@ function buildApp() {
     request.user = {
       sub: CLINICIAN_ID,
       role: 'clinician',
-      org_id: '00000000-0000-0000-0000-000000000001',
+      org_id: ORG_ID,
     };
   };
   app.decorate('authenticate', attach);
@@ -138,5 +142,93 @@ describe('Wave 5.3 Reliable Change Index / Not-On-Track', () => {
     expect(body.data[0].reliable_change.delta).toBe(6);
     expect(body.data[1].reliable_change.status).toBe('improved');
     expect(body.data[1].reliable_change.delta).toBe(-6);
+  });
+});
+
+// P0-W5-01 (audit H-01): the adherence query named a column that does not
+// exist (`log_date`), so every Trends load got a 500 and three panels vanished.
+describe('GET /clinicians/population-breakdown', () => {
+  interface Fragment { fragment: string; values: unknown[] }
+  const isFragment = (v: unknown): v is Fragment =>
+    typeof v === 'object' && v !== null && 'fragment' in v;
+
+  /** Flattens a tagged-template call, inlining nested sql`` fragments. */
+  const render = (strings: readonly string[], values: unknown[]): Fragment => {
+    let text = '';
+    const flat: unknown[] = [];
+    strings.forEach((part, i) => {
+      text += part;
+      if (i >= values.length) return;
+      const v = values[i];
+      if (isFragment(v)) {
+        text += v.fragment;
+        flat.push(...v.values);
+      } else {
+        text += '$';
+        flat.push(v);
+      }
+    });
+    return { fragment: text.replace(/\s+/g, ' ').trim(), values: flat };
+  };
+
+  const run = async (dbRole: string) => {
+    const queries: Fragment[] = [];
+    mockSql.mockImplementation((strings: readonly string[], ...values: unknown[]) => {
+      const q = render(strings, values);
+      if (!/^SELECT/i.test(q.fragment)) return q; // nested fragment
+      queries.push(q);
+      let rows: unknown[] = [];
+      if (q.fragment.includes('FROM clinicians')) rows = [{ role: dbRole }];
+      else if (q.fragment.includes('medication_adherence_logs')) rows = [{ taken: '84', total: '100' }];
+      else if (q.fragment.includes('validated_assessments')) rows = [{ completed: '3', total: '4' }];
+      return Object.assign(Promise.resolve(rows), q);
+    });
+    publisher.current = {
+      get: () => Promise.resolve(null),
+      setex: () => Promise.resolve('OK'),
+    };
+    const app = buildApp();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/clinicians/population-breakdown?days=30',
+    });
+    return { res, queries };
+  };
+
+  beforeEach(() => {
+    mockSql.mockReset();
+    publisher.current = null;
+  });
+
+  it('reads adherence by entry_date, the column the table actually has', async () => {
+    const { res, queries } = await run('psychiatrist');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.adherenceRate).toEqual({ taken: 84, total: 100, pct: 84 });
+    expect(res.json().data.assessmentCompletion).toEqual({ completed: 3, total: 4, pct: 75 });
+
+    const adherence = queries.find((q) => q.fragment.includes('medication_adherence_logs'));
+    expect(adherence?.fragment).toContain('mal.entry_date >=');
+    expect(queries.some((q) => q.fragment.includes('log_date'))).toBe(false);
+  });
+
+  it('scopes an admin to their own organisation in every population query', async () => {
+    const { res, queries } = await run('admin');
+    expect(res.statusCode).toBe(200);
+    const population = queries.filter((q) => !q.fragment.includes('FROM clinicians'));
+    expect(population).toHaveLength(4);
+    for (const q of population) {
+      expect(q.fragment).toContain('p.organisation_id = $');
+      expect(q.values).toContain(ORG_ID);
+      expect(q.fragment).not.toContain('care_team_members'); // admins see the whole org
+    }
+  });
+
+  it('scopes a non-admin to their care team and organisation', async () => {
+    const { queries } = await run('psychiatrist');
+    const population = queries.filter((q) => !q.fragment.includes('FROM clinicians'));
+    for (const q of population) {
+      expect(q.fragment).toContain('care_team_members');
+      expect(q.fragment).toContain('p.organisation_id = $');
+    }
   });
 });
