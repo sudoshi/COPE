@@ -271,7 +271,7 @@ Goal: close what the audit found and put guard rails in place before any large c
 - [ ] `P0-W1-02` Audit every clinician route for the same pattern (org + care-team or admin). List findings; fix each with a test. *(Lane C audit, Lane A fixes)*
 - [x] `P0-W1-03` Fix JWT role for admin on password and MFA login so `/admin/*` and `/research/*` work without OIDC. Additive change inside the protected auth files; all endpoints preserved. Refresh re-reads the role, so open sessions correct themselves. *(Audit `A-01`, `A-02`; clears `B-01`, `J-01` once confirmed live.)*
 - [x] `P0-W1-04` Fix alert Escalate: clinician picker, correct payload, visible error.
-- [ ] `P0-W1-05` Replace the chart "Escalate Alert" button's silent status change with a confirmed, audited action. *(Audit `F-03`.)*
+- [x] `P0-W1-05` Replace the chart "Escalate Alert" button's silent status change with a confirmed, audited action. *(Audit `F-03`.)*
 - [x] `P0-W1-06` Fix pending invites not rendering.
 - [x] `P0-W1-07` Make Reports read `patientId` from the URL.
 - [x] `P0-W1-08` Add a 90-day mood view (additive migration) or relabel the 30-day views truthfully. *(Audit `F-04`.)*
@@ -307,7 +307,7 @@ Added 2026-12-28 from `2026-12-28-clinician-web-functional-audit.md`. Six of the
 - [x] `P0-W5-01` Trends: fix the `population-breakdown` query (`entry_date`, not `log_date`), with a route test on the SQL it sends. The same handler let an admin read every organisation; all four queries are now scoped to the caller's organisation. *(Audit `H-01`. A test that runs route SQL against a real schema waits for the seeded-database CI job, `P0-W3-02`.)*
 - [x] `P0-W5-02` Chart: merge the partial status and risk response into the open patient, show a notice when the save fails, and put an error boundary around every page so one failure cannot blank the app. *(Audit `F-01`.)*
 - [x] `P0-W5-03` Chart: offer Resolve on acknowledged alerts. *(Audit `F-02`.)*
-- [ ] `P0-W5-04` Alerts: give an escalated alert a recipient view, a notification and follow-on actions; check the recipient is in the organisation and on the care team. *(Audit `E-01`.)*
+- [x] `P0-W5-04` Alerts: give an escalated alert a recipient view, a notification and follow-on actions; check the recipient is in the organisation and on the care team. *(Audit `E-01`.)*
 - [x] `P0-W5-05` Cohort Builder: reproduce the results-panel crash once access works, coerce numeric fields at the API boundary, add an error boundary. *(Audit `J-02`.)*
 - [x] `P0-W5-06` Reports: rewrite the Individual Patient report queries against the real schema, with a test that generates one report end to end. *(Audit `I-02`.)*
 - [x] `P0-W5-07` Reports: hide Population Summary and Handover until each has a generator; build them in Phase 5. *(Audit `I-01`.)*

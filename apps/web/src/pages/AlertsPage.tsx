@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { Siren, AlertTriangle, Info, X, Check, type LucideIcon } from 'lucide-react';
 import { api } from '../services/api.js';
 import { useAlertSocket, type LiveAlert } from '../hooks/useAlertSocket.js';
+import { feedAlertActions } from '../lib/alert-actions.js';
 import { useAuthStore } from '../stores/auth.js';
 import { Icon } from '../components/ui/Icon.js';
 
@@ -23,6 +24,9 @@ interface Alert {
   rule_key: string;
   severity: 'info' | 'warning' | 'critical';
   status: 'new' | 'acknowledged' | 'resolved' | 'auto_resolved' | 'escalated';
+  escalated_to?: string | null;
+  escalated_at?: string | null;
+  escalated_to_name?: string | null;
   title: string;
   detail: Record<string, unknown>;
   created_at: string;
@@ -58,9 +62,9 @@ function fmtRelative(iso: string): string {
 function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | null; onRefresh: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
-  const isOpen = alert.status === 'new' || alert.status === 'acknowledged';
-
   const clinician = useAuthStore(s => s.clinicianId);
+  const actions = feedAlertActions(alert, clinician);
+  const isOpen = actions.isOpen;
   const [failed, setFailed] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [recipient, setRecipient] = useState('');
@@ -94,7 +98,8 @@ function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | 
         throw new Error('Unexpected receipt');
       }
       setChoosing(false);
-      onRefresh(ep === 'escalate' ? 'Escalation recorded. Recipient acceptance is unconfirmed.' :
+      onRefresh(ep === 'escalate'
+        ? `Escalated to ${selected ? `${selected.first_name} ${selected.last_name}` : 'the chosen clinician'}. It now appears under "Escalated to me" for them, and stays open until someone resolves it.` :
         ep === 'resolve' ? 'Alert resolved.' : 'Alert acknowledged.');
     } catch {
       setFailed(true);
@@ -168,12 +173,23 @@ function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | 
           <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
             {alert.rule_key} · {STATUS_LABEL[alert.status]} · {fmtRelative(alert.created_at)}
           </div>
+          {actions.handoffLabel && (
+            <div
+              data-testid={`alert-handoff-${alert.id}`}
+              style={{
+                marginTop: 4, fontSize: 'var(--text-sm)', fontWeight: actions.escalatedToMe ? 700 : 500,
+                color: actions.escalatedToMe ? 'var(--warning)' : 'var(--text-secondary)',
+              }}
+            >
+              {actions.handoffLabel}{alert.escalated_at ? ` · ${fmtRelative(alert.escalated_at)}` : ''}
+            </div>
+          )}
         </div>
 
         {/* Action buttons */}
         {isOpen ? (
           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-            {alert.status === 'new' && (
+            {actions.canAcknowledge && (
               <button
                 className="action-btn acknowledge"
                 disabled={busy}
@@ -194,7 +210,7 @@ function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | 
               disabled={busy}
               onClick={() => { setRecipient(''); setChoosing(!choosing); }} aria-expanded={choosing}
             >
-              Escalate
+              {alert.status === 'escalated' ? 'Escalate again' : 'Escalate'}
             </button>
           </div>
         ) : (
@@ -205,7 +221,7 @@ function AlertCard({ alert, token, onRefresh }: { alert: Alert; token: string | 
       </div>
       {failed && <p role="alert">Action unconfirmed. Check the alert status before retrying.</p>}
       {choosing && <div>
-        <p>Escalation acknowledges this alert. Confirm the handoff separately using your local protocol.</p>
+        <p>Escalating hands this alert to a colleague on the care team and marks it acknowledged. They see it under "Escalated to me", and are told at once if COPE is open. COPE does not page or phone anyone: for an emergency, contact them directly as well.</p>
         {team.isPending ? 'Loading care team…' : team.isError ?
           <p role="alert">Care team unavailable. <button onClick={() => void team.refetch()}>Retry</button></p> :
           !candidates.length ? 'No other assigned clinician available.' : <>
@@ -295,11 +311,14 @@ export function AlertsPage() {
   const org = useAuthStore(s => s.orgId);
   const [fStatus, setFStatus] = useState<FStatus>('open');
   const [fSev, setFSev] = useState<FSev>('all');
+  const [fMine, setFMine] = useState(false);
+  const [handoff, setHandoff] = useState(false);
   const [page, setPage] = useState(1);
   const client = useQueryClient();
   const [receipt, setReceipt] = useState('');
   const params = new URLSearchParams({ page: String(page), limit: '20' });
-  if (fStatus !== 'all') params.set('status', fStatus === 'open' ? 'new' : fStatus);
+  if (fMine) params.set('escalated_to_me', 'true');
+  else if (fStatus !== 'all') params.set('status', fStatus === 'open' ? 'new' : fStatus);
   if (fSev !== 'all') params.set('severity', fSev);
   const feed = useQuery({
     queryKey: ['clinical-alerts', org, clinician, params.toString()],
@@ -320,6 +339,11 @@ export function AlertsPage() {
     onAlert: () => {
       if (fStatus === 'open' || fStatus === 'all') void feed.refetch();
     },
+    onEscalation: (escalation) => {
+      if (escalation.escalatedTo !== clinician) return;
+      setHandoff(true);
+      void feed.refetch();
+    },
   });
 
   return (
@@ -329,8 +353,8 @@ export function AlertsPage() {
         <div className="filter-bar" data-testid="alerts-filter-bar">
           <FilterChip
             label="All unresolved"
-            active={fStatus === 'all' && fSev === 'all'}
-            onClick={() => { setFStatus('all'); setFSev('all'); setPage(1); }}
+            active={!fMine && fStatus === 'all' && fSev === 'all'}
+            onClick={() => { setFMine(false); setFStatus('all'); setFSev('all'); setPage(1); }}
             testId="filter-all"
           />
           <FilterChip
@@ -354,8 +378,9 @@ export function AlertsPage() {
           />
           <FilterChip
             label="Unacknowledged"
-            active={fStatus === 'open' && fSev === 'all'}
+            active={!fMine && fStatus === 'open' && fSev === 'all'}
             onClick={() => {
+              setFMine(false);
               setFStatus(fStatus === 'open' ? 'all' : 'open');
               setFSev('all');
               setPage(1);
@@ -363,9 +388,15 @@ export function AlertsPage() {
             testId="filter-unacknowledged"
           />
           <FilterChip
+            label="Escalated to me"
+            active={fMine}
+            onClick={() => { setFMine(!fMine); setHandoff(false); setPage(1); }}
+            testId="filter-escalated-to-me"
+          />
+          <FilterChip
             label="Resolved"
-            active={fStatus === 'resolved'}
-            onClick={() => { setFStatus(fStatus === 'resolved' ? 'all' : 'resolved'); setPage(1); }}
+            active={!fMine && fStatus === 'resolved'}
+            onClick={() => { setFMine(false); setFStatus(fStatus === 'resolved' ? 'all' : 'resolved'); setPage(1); }}
             testId="filter-resolved"
           />
         </div>
@@ -373,6 +404,13 @@ export function AlertsPage() {
 
       {/* Alert list */}
       <div style={{ padding: '0 24px 40px' }}>
+        {handoff && (
+          <p role="alert" data-testid="escalation-notice">
+            A colleague has escalated an alert to you.{' '}
+            <button onClick={() => { setFMine(true); setHandoff(false); setPage(1); }}>Show it</button>{' '}
+            <button onClick={() => setHandoff(false)}>Dismiss</button>
+          </p>
+        )}
         {receipt && <p role="status">{receipt} <button onClick={() => setReceipt('')}>Dismiss</button></p>}
         {feed.isError ? (
           <p role="alert">Alerts unavailable. <button onClick={() => void feed.refetch()}>Retry</button></p>

@@ -16,19 +16,34 @@ export interface LiveAlert {
   ts: number; // client receipt timestamp
 }
 
+/** An alert a colleague handed on. Identifiers only; sent to the whole org. */
+export interface LiveEscalation {
+  alertId: string;
+  patientId: string;
+  severity: 'info' | 'warning' | 'critical';
+  escalatedTo: string;
+  escalatedBy: string;
+}
+
+// Also declared in the API (plugins/websocket.ts); belongs in WS_EVENTS.
+const ALERT_ESCALATED_EVENT = 'alert.escalated';
+
 type OnAlertFn = (alert: LiveAlert) => void;
+type OnEscalationFn = (escalation: LiveEscalation) => void;
 type WsStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
 interface UseAlertSocketOptions {
   token: string | null;
   onAlert?: OnAlertFn;
+  /** Called for every escalation in the org; the caller decides whether it is theirs. */
+  onEscalation?: OnEscalationFn;
   enabled?: boolean;
 }
 
 const WS_BASE = import.meta.env.VITE_WS_URL ?? 'ws://localhost:3000';
 const MAX_BACKOFF_MS = 30_000;
 
-export function useAlertSocket({ token, onAlert, enabled = true }: UseAlertSocketOptions) {
+export function useAlertSocket({ token, onAlert, onEscalation, enabled = true }: UseAlertSocketOptions) {
   const [status, setStatus] = useState<WsStatus>('disconnected');
   const [liveAlerts, setLiveAlerts] = useState<LiveAlert[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
@@ -42,6 +57,10 @@ export function useAlertSocket({ token, onAlert, enabled = true }: UseAlertSocke
   useEffect(() => {
     onAlertRef.current = onAlert;
   }, [onAlert]);
+  const onEscalationRef = useRef<OnEscalationFn | undefined>(onEscalation);
+  useEffect(() => {
+    onEscalationRef.current = onEscalation;
+  }, [onEscalation]);
 
   const connect = useCallback(() => {
     if (!token || !enabled || !mountedRef.current) return;
@@ -74,6 +93,9 @@ export function useAlertSocket({ token, onAlert, enabled = true }: UseAlertSocke
           };
           setLiveAlerts((prev) => [alert, ...prev].slice(0, 50)); // keep last 50
           onAlertRef.current?.(alert); // read from ref — never stale, never reconnects
+        }
+        if (msg.type === ALERT_ESCALATED_EVENT) {
+          onEscalationRef.current?.(msg.data as unknown as LiveEscalation);
         }
         // PONG handled silently
       } catch {

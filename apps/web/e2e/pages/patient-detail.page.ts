@@ -91,7 +91,9 @@ export class PatientDetailPage {
     this.addNoteBtn = page.locator('button:has-text("Add Note")');
     this.requestAssessmentBtn = page.locator('button:has-text("Request Assessment")');
     this.generateReportBtn = page.locator('button:has-text("Generate Report")');
-    this.escalateBtn = page.locator('button:has-text("Escalate")');
+    // The chart's "Escalate Alert" button was replaced by "Mark as Crisis…",
+    // which asks before changing status. It is hidden for patients already in Crisis.
+    this.escalateBtn = page.getByTestId('mark-crisis');
 
     // Notes form
     this.noteTextarea = page.locator('textarea[placeholder*="clinical observation"]');

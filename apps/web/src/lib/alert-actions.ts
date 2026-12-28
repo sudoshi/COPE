@@ -26,3 +26,48 @@ export function alertActions(alert: AlertActionState): AlertActions {
     stateLabel: acknowledged ? 'Acknowledged' : null,
   };
 }
+
+export type FeedAlertStatus = 'new' | 'acknowledged' | 'resolved' | 'auto_resolved' | 'escalated';
+
+export interface FeedAlertState {
+  status: FeedAlertStatus;
+  escalated_to?: string | null;
+  escalated_to_name?: string | null;
+}
+
+export interface FeedAlertActions {
+  /** Still needs someone to act. An escalated alert is open until resolved. */
+  isOpen: boolean;
+  canAcknowledge: boolean;
+  canResolve: boolean;
+  canEscalate: boolean;
+  /** The alert was handed to the person looking at it. */
+  escalatedToMe: boolean;
+  /** "Escalated to you" / "Escalated to Dr Kim" / null. */
+  handoffLabel: string | null;
+}
+
+/**
+ * Actions on an alert in the Alerts feed. Escalating used to end the alert's
+ * life in the UI: no actions for anyone, the recipient included (audit E-01).
+ * An escalated alert now stays open, can be resolved or passed on again, and
+ * says who holds it.
+ */
+export function feedAlertActions(alert: FeedAlertState, myClinicianId: string | null): FeedAlertActions {
+  const isOpen = alert.status === 'new' || alert.status === 'acknowledged' || alert.status === 'escalated';
+  const escalated = alert.status === 'escalated' && !!alert.escalated_to;
+  const escalatedToMe = escalated && !!myClinicianId && alert.escalated_to === myClinicianId;
+  const handoffLabel = !escalated
+    ? null
+    : escalatedToMe
+      ? 'Escalated to you'
+      : `Escalated to ${alert.escalated_to_name?.trim() || 'a colleague'}`;
+  return {
+    isOpen,
+    canAcknowledge: alert.status === 'new',
+    canResolve: isOpen,
+    canEscalate: isOpen,
+    escalatedToMe,
+    handoffLabel,
+  };
+}

@@ -2552,6 +2552,25 @@ function PatientWorkspace({ patientId, token, clinicianId }: { patientId: string
     }
   }, [token, patientId, fetchMedications]);
 
+  const [confirmCrisis, setConfirmCrisis] = useState(false);
+  const markCrisis = useCallback(async () => {
+    if (!token || !patientId) return;
+    setIsSavingStatus(true);
+    try {
+      const updated = await api.patch<Patient>(`/patients/${patientId}`, { status: 'crisis' }, token);
+      if (updated.id !== patientId) throw new Error('Unexpected response');
+      setPatient((current) => (current ? mergeRecordUpdate(current, updated) : current));
+      setEditStatus('crisis');
+      setActionToast({ text: 'Patient status set to Crisis' });
+    } catch (e) {
+      console.error('[patient-detail] crisis status error', e);
+      setActionToast({ text: 'Status was not changed. Try again.', warning: true });
+    } finally {
+      setIsSavingStatus(false);
+      setConfirmCrisis(false);
+    }
+  }, [token, patientId]);
+
   const saveStatusRisk = useCallback(async () => {
     if (!token || !patientId || !patient) return;
     if (editStatus === patient.status && editRisk === patient.risk_level) return;
@@ -2806,24 +2825,49 @@ function PatientWorkspace({ patientId, token, clinicianId }: { patientId: string
           >
             <Icon icon={FileText} size="sm" /> Generate Report
           </button>
-          <button
-            className="detail-actions-btn"
-            style={{ color: 'var(--critical)', borderColor: 'var(--critical)44', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            onClick={() => {
-              setEditStatus('crisis');
-              void (async () => {
-                if (!token || !patientId) return;
-                try {
-                  const updated = await api.patch<Patient>(`/patients/${patientId}`, { status: 'crisis' }, token);
-                  if (updated.id !== patientId) return;
-                  setPatient((current) => (current ? mergeRecordUpdate(current, updated) : current));
-                  setActionToast({ text: 'Patient status escalated to Crisis' });
-                } catch { /* non-fatal */ }
-              })();
-            }}
-          >
-            <Icon icon={Siren} size="sm" /> Escalate Alert
-          </button>
+          {/* This button used to read "Escalate Alert" and silently set the
+              patient to Crisis in one click (audit F-03). It now says what it
+              does, asks first, and reports failure. Handing an alert to a
+              colleague is done from the Alerts page. */}
+          {patient.status !== 'crisis' && !confirmCrisis && (
+            <button
+              className="detail-actions-btn"
+              style={{ color: 'var(--critical)', borderColor: 'var(--critical)44', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              onClick={() => setConfirmCrisis(true)}
+              data-testid="mark-crisis"
+            >
+              <Icon icon={Siren} size="sm" /> Mark as Crisis…
+            </button>
+          )}
+          {confirmCrisis && (
+            <div
+              role="alertdialog"
+              aria-label="Confirm Crisis status"
+              data-testid="mark-crisis-confirm"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+                border: '1px solid var(--critical)', borderRadius: 8, padding: '8px 12px',
+                fontSize: 'var(--text-sm)', maxWidth: 560,
+              }}
+            >
+              <span>
+                Set {patient.first_name} {patient.last_name} to <strong>Crisis</strong>? This changes the
+                patient&apos;s status for the whole care team and is recorded in the audit log. It does not
+                notify anyone: to hand an alert to a colleague, use Escalate on the Alerts page.
+              </span>
+              <button
+                className="detail-actions-btn"
+                style={{ color: 'var(--critical)', borderColor: 'var(--critical)' }}
+                disabled={isSavingStatus}
+                onClick={() => void markCrisis()}
+              >
+                {isSavingStatus ? 'Saving…' : 'Set to Crisis'}
+              </button>
+              <button className="detail-actions-btn" disabled={isSavingStatus} onClick={() => setConfirmCrisis(false)}>
+                Cancel
+              </button>
+            </div>
+          )}
           <div style={{ flex: 1 }} />
           <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-ghost)' }}>
             {patient.first_name} {patient.last_name} · MRN {patient.mrn}

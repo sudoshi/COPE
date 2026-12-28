@@ -70,6 +70,31 @@ export async function publishAlert(
   await pub.publish(`cope:alerts:${orgId}`, payload);
 }
 
+/**
+ * Sent on the org channel when an alert is handed to a colleague. Identifiers
+ * only: every clinician connection in the org receives the frame, and the
+ * client shows it only to the recipient.
+ * The event name is also declared in the web app (useAlertSocket); move it to
+ * WS_EVENTS in @cope/shared when that package is next released.
+ */
+export const ALERT_ESCALATED_EVENT = 'alert.escalated';
+
+export interface AlertEscalatedEvent {
+  alertId: string;
+  patientId: string;
+  severity: 'info' | 'warning' | 'critical';
+  escalatedTo: string;
+  escalatedBy: string;
+}
+
+export async function publishAlertEscalated(
+  orgId: string,
+  event: AlertEscalatedEvent,
+): Promise<void> {
+  const pub = getPublisher();
+  await pub.publish(`cope:alerts:${orgId}`, JSON.stringify({ type: ALERT_ESCALATED_EVENT, data: event }));
+}
+
 export async function publishPatientStatusChange(
   patientId: string,
   orgId: string,

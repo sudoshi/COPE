@@ -410,9 +410,14 @@ test.describe('Patient Detail', () => {
       }
     });
 
-    test('should show Escalate Alert button', async ({ page }) => {
+    test('should offer Mark as Crisis, with a confirmation step, unless already in Crisis', async ({ page }) => {
       if (patientId) {
-        await expect(patientDetailPage.escalateBtn).toBeVisible();
+        if (await patientDetailPage.escalateBtn.isVisible()) {
+          await patientDetailPage.escalateBtn.click();
+          await expect(page.getByTestId('mark-crisis-confirm')).toBeVisible();
+          await page.getByRole('button', { name: 'Cancel' }).click();
+          await expect(page.getByTestId('mark-crisis-confirm')).toBeHidden();
+        }
       } else {
         test.skip();
       }

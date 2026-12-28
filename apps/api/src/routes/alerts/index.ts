@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { sql } from '@cope/db';
 import { AlertFilterSchema, UuidSchema } from '@cope/shared';
 import { auditLog } from '../../middleware/audit.js';
+import { publishAlertEscalated } from '../../plugins/websocket.js';
 
 export default async function alertRoutes(fastify: FastifyInstance): Promise<void> {
   const clinicianOnly = { preHandler: [fastify.requireRole(['clinician', 'admin'])] };
@@ -38,6 +39,10 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
     const statusFilter = query.status ?? null;
     const severityFilter = query.severity ?? null;
     const patientIdFilter = query.patient_id ?? null;
+    // ?escalated_to_me=true — the alerts a colleague has handed to the caller.
+    const escalatedToMe = z.object({
+      escalated_to_me: z.enum(['true', 'false']).optional(),
+    }).parse(request.query).escalated_to_me === 'true';
 
     let alerts;
     let countResult;
@@ -53,6 +58,8 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
         SELECT ca.id, ca.patient_id, ca.alert_type, ca.severity, ca.title, ca.body,
                ca.rule_key, ca.rule_context AS detail, ca.created_at, ca.acknowledged_at,
                ca.auto_resolved_at AS resolved_at,
+               ca.escalated_to, ca.escalated_at,
+               ec.first_name || ' ' || ec.last_name AS escalated_to_name,
                p.first_name || ' ' || p.last_name AS patient_name,
                p.first_name AS patient_first_name, p.last_name AS patient_last_name,
                CASE
@@ -63,9 +70,11 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
                END AS status
         FROM clinical_alerts ca
         JOIN patients p ON p.id = ca.patient_id
+        LEFT JOIN clinicians ec ON ec.id = ca.escalated_to
         WHERE (${statusFilter}::TEXT IS NULL OR (
             CASE ${statusFilter}
               WHEN 'acknowledged' THEN ca.acknowledged_at IS NOT NULL AND ca.auto_resolved = FALSE
+              WHEN 'escalated'    THEN ca.escalated_at IS NOT NULL AND ca.auto_resolved = FALSE
               WHEN 'resolved'     THEN ca.auto_resolved = TRUE
               WHEN 'new'          THEN ca.acknowledged_at IS NULL AND ca.auto_resolved = FALSE
               ELSE TRUE
@@ -73,6 +82,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
           ))
           AND (${statusFilter}::TEXT IS NOT NULL OR ca.auto_resolved = FALSE)
           AND (${severityFilter}::TEXT IS NULL OR ca.severity = ${severityFilter})
+          AND (${escalatedToMe}::BOOLEAN IS NOT TRUE OR ca.escalated_to = ${request.user.sub}::UUID)
           AND (${patientIdFilter}::UUID IS NULL OR ca.patient_id = ${patientIdFilter}::UUID)
         ORDER BY
           CASE ca.severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
@@ -86,6 +96,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
         WHERE (${statusFilter}::TEXT IS NULL OR (
             CASE ${statusFilter}
               WHEN 'acknowledged' THEN ca.acknowledged_at IS NOT NULL AND ca.auto_resolved = FALSE
+              WHEN 'escalated'    THEN ca.escalated_at IS NOT NULL AND ca.auto_resolved = FALSE
               WHEN 'resolved'     THEN ca.auto_resolved = TRUE
               WHEN 'new'          THEN ca.acknowledged_at IS NULL AND ca.auto_resolved = FALSE
               ELSE TRUE
@@ -93,6 +104,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
           ))
           AND (${statusFilter}::TEXT IS NOT NULL OR ca.auto_resolved = FALSE)
           AND (${severityFilter}::TEXT IS NULL OR ca.severity = ${severityFilter})
+          AND (${escalatedToMe}::BOOLEAN IS NOT TRUE OR ca.escalated_to = ${request.user.sub}::UUID)
           AND (${patientIdFilter}::UUID IS NULL OR ca.patient_id = ${patientIdFilter}::UUID)
       `;
     } else {
@@ -106,6 +118,8 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
         SELECT ca.id, ca.patient_id, ca.alert_type, ca.severity, ca.title, ca.body,
                ca.rule_key, ca.rule_context AS detail, ca.created_at, ca.acknowledged_at,
                ca.auto_resolved_at AS resolved_at,
+               ca.escalated_to, ca.escalated_at,
+               ec.first_name || ' ' || ec.last_name AS escalated_to_name,
                p.first_name || ' ' || p.last_name AS patient_name,
                p.first_name AS patient_first_name, p.last_name AS patient_last_name,
                CASE
@@ -116,12 +130,14 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
                END AS status
         FROM clinical_alerts ca
         JOIN patients p ON p.id = ca.patient_id
+        LEFT JOIN clinicians ec ON ec.id = ca.escalated_to
         JOIN care_team_members ctm ON ctm.patient_id = ca.patient_id AND ctm.unassigned_at IS NULL
         WHERE ca.organisation_id = ${org_id}
           AND ctm.clinician_id = ${request.user.sub}
           AND (${statusFilter}::TEXT IS NULL OR (
             CASE ${statusFilter}
               WHEN 'acknowledged' THEN ca.acknowledged_at IS NOT NULL AND ca.auto_resolved = FALSE
+              WHEN 'escalated'    THEN ca.escalated_at IS NOT NULL AND ca.auto_resolved = FALSE
               WHEN 'resolved'     THEN ca.auto_resolved = TRUE
               WHEN 'new'          THEN ca.acknowledged_at IS NULL AND ca.auto_resolved = FALSE
               ELSE TRUE
@@ -129,6 +145,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
           ))
           AND (${statusFilter}::TEXT IS NOT NULL OR ca.auto_resolved = FALSE)
           AND (${severityFilter}::TEXT IS NULL OR ca.severity = ${severityFilter})
+          AND (${escalatedToMe}::BOOLEAN IS NOT TRUE OR ca.escalated_to = ${request.user.sub}::UUID)
           AND (${patientIdFilter}::UUID IS NULL OR ca.patient_id = ${patientIdFilter}::UUID)
         ORDER BY
           CASE ca.severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,
@@ -145,6 +162,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
           AND (${statusFilter}::TEXT IS NULL OR (
             CASE ${statusFilter}
               WHEN 'acknowledged' THEN ca.acknowledged_at IS NOT NULL AND ca.auto_resolved = FALSE
+              WHEN 'escalated'    THEN ca.escalated_at IS NOT NULL AND ca.auto_resolved = FALSE
               WHEN 'resolved'     THEN ca.auto_resolved = TRUE
               WHEN 'new'          THEN ca.acknowledged_at IS NULL AND ca.auto_resolved = FALSE
               ELSE TRUE
@@ -152,6 +170,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
           ))
           AND (${statusFilter}::TEXT IS NOT NULL OR ca.auto_resolved = FALSE)
           AND (${severityFilter}::TEXT IS NULL OR ca.severity = ${severityFilter})
+          AND (${escalatedToMe}::BOOLEAN IS NOT TRUE OR ca.escalated_to = ${request.user.sub}::UUID)
           AND (${patientIdFilter}::UUID IS NULL OR ca.patient_id = ${patientIdFilter}::UUID)
       `;
     }
@@ -223,6 +242,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
                p.mrn AS patient_mrn, p.status AS patient_status
         FROM clinical_alerts ca
         JOIN patients p ON p.id = ca.patient_id
+        LEFT JOIN clinicians ec ON ec.id = ca.escalated_to
         WHERE ca.id = ${id}
           AND ca.organisation_id = ${request.user.org_id}
         LIMIT 1
@@ -233,6 +253,7 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
                p.mrn AS patient_mrn, p.status AS patient_status
         FROM clinical_alerts ca
         JOIN patients p ON p.id = ca.patient_id
+        LEFT JOIN clinicians ec ON ec.id = ca.escalated_to
         JOIN care_team_members ctm ON ctm.patient_id = ca.patient_id AND ctm.unassigned_at IS NULL
         WHERE ca.id = ${id}
           AND ca.organisation_id = ${request.user.org_id}
@@ -367,18 +388,61 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
       }
     }
 
-    const [alert] = await sql<{ id: string; patient_id: string }[]>`
+    if (escalate_to_clinician_id === request.user.sub) {
+      return reply.status(422).send({
+        success: false,
+        error: { code: 'INVALID_RECIPIENT', message: 'Choose a colleague to escalate to, not yourself.' },
+      });
+    }
+
+    // The recipient must be able to act on the alert: an active clinician in
+    // the caller's organisation who is on this patient's care team, or an
+    // administrator of that organisation.
+    const [recipient] = await sql<{ id: string }[]>`
+      SELECT c.id
+      FROM clinicians c
+      JOIN clinical_alerts ca ON ca.id = ${id}
+      WHERE c.id = ${escalate_to_clinician_id}::UUID
+        AND c.is_active = TRUE
+        AND c.organisation_id = ${request.user.org_id}
+        AND ca.organisation_id = ${request.user.org_id}
+        AND (
+          c.role = 'admin'
+          OR EXISTS (
+            SELECT 1 FROM care_team_members ctm
+            WHERE ctm.patient_id = ca.patient_id
+              AND ctm.clinician_id = c.id
+              AND ctm.unassigned_at IS NULL
+          )
+        )
+      LIMIT 1
+    `;
+    if (!recipient) {
+      return reply.status(422).send({
+        success: false,
+        error: {
+          code: 'INVALID_RECIPIENT',
+          message: "That clinician cannot receive this alert. Choose someone on the patient's care team.",
+        },
+      });
+    }
+
+    const [alert] = await sql<{
+      id: string; patient_id: string; severity: 'info' | 'warning' | 'critical';
+    }[]>`
       UPDATE clinical_alerts
       SET escalated_to = ${escalate_to_clinician_id}::UUID,
           escalated_at = NOW(),
           acknowledged_by = COALESCE(acknowledged_by, ${request.user.sub}::UUID),
           acknowledged_at = COALESCE(acknowledged_at, NOW())
-      WHERE id = ${id} AND organisation_id = ${request.user.org_id}
-      RETURNING id, patient_id
+      WHERE id = ${id}
+        AND organisation_id = ${request.user.org_id}
+        AND auto_resolved = FALSE
+      RETURNING id, patient_id, severity
     `;
 
     if (!alert) {
-      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Alert not found' } });
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Alert not found or already resolved' } });
     }
 
     await auditLog({
@@ -390,6 +454,16 @@ export default async function alertRoutes(fastify: FastifyInstance): Promise<voi
       newValues: { escalated_to: escalate_to_clinician_id },
       ipAddress: request.ip,
     });
+
+    // Tell the recipient's open sessions. Identifiers only, no patient detail.
+    // A delivery failure must not undo a recorded escalation.
+    void publishAlertEscalated(request.user.org_id, {
+      alertId: alert.id,
+      patientId: alert.patient_id,
+      severity: alert.severity,
+      escalatedTo: escalate_to_clinician_id,
+      escalatedBy: request.user.sub,
+    }).catch((err: unknown) => request.log.warn({ err }, '[alerts] escalation broadcast failed'));
 
     return reply.send({ success: true, data: { id: alert.id, escalated_to: escalate_to_clinician_id } });
   });
