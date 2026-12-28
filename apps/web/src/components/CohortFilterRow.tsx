@@ -46,7 +46,7 @@ const RISK_LEVELS = ['low', 'moderate', 'high', 'critical'];
 const PHQ9_LEVELS = ['none', 'mild', 'moderate', 'moderately_severe', 'severe'];
 const GAD7_LEVELS = ['minimal', 'mild', 'moderate', 'severe'];
 
-const CARD = 'var(--glass-01)';
+const CARD = 'var(--surface-overlay)';
 const BORDER = 'var(--border)';
 const TEXT = 'var(--text-primary)';
 

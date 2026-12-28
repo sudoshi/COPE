@@ -63,14 +63,14 @@ export interface CohortSnapshot {
 const BORDER = 'var(--border)';
 const TEXT = 'var(--text-primary)';
 const SUB = 'var(--text-secondary)';
-const PRIMARY = 'var(--safe)';
+const PRIMARY = 'var(--accent)';
 const CRITICAL = 'var(--critical)';
 
 const RISK_COLORS: Record<string, string> = {
-  low: '#6edcd0',
-  moderate: '#c9972a',
-  high: '#e07a3a',
-  critical: '#e0503a',
+  low: 'var(--safe)',
+  moderate: 'var(--warning)',
+  high: 'var(--risk-high)',
+  critical: 'var(--critical)',
 };
 
 const GENDER_COLORS: Record<string, string> = {
@@ -143,8 +143,8 @@ function PatientTable({ patients, sorting, onSort, pagination, onPageChange }: P
     return (
       <span style={{
         display: 'inline-block', padding: '2px 8px', borderRadius: 12,
-        fontSize: 'var(--text-sm)', fontWeight: 600, background: `${color}22`, color,
-        border: `1px solid ${color}44`,
+        fontSize: 'var(--text-sm)', fontWeight: 600, background: `color-mix(in srgb, ${color} 10%, transparent)`, color,
+        border: `1px solid color-mix(in srgb, ${color} 26%, transparent)`,
       }}>
         {level}
       </span>
@@ -272,7 +272,7 @@ function AnalyticsTab({ aggregates }: { aggregates: CohortAggregates }) {
             <XAxis type="number" tick={{ fontSize: 'var(--text-sm)', fill: SUB }} />
             <YAxis type="category" dataKey="name" tick={{ fontSize: 'var(--text-sm)', fill: TEXT }} width={70} />
             <RechartsTooltip
-              contentStyle={{ background: '#1a1e2e', border: `1px solid ${BORDER}`, borderRadius: 6, fontSize: 'var(--text-sm)' }}
+              contentStyle={{ background: 'var(--surface-raised)', border: `1px solid ${BORDER}`, borderRadius: 6, fontSize: 'var(--text-sm)' }}
               labelStyle={{ color: TEXT }}
             />
             <Bar dataKey="value" radius={[0, 4, 4, 0]}>
@@ -306,7 +306,7 @@ function AnalyticsTab({ aggregates }: { aggregates: CohortAggregates }) {
                 ))}
               </Pie>
               <RechartsTooltip
-                contentStyle={{ background: '#1a1e2e', border: `1px solid ${BORDER}`, borderRadius: 6, fontSize: 'var(--text-sm)' }}
+                contentStyle={{ background: 'var(--surface-raised)', border: `1px solid ${BORDER}`, borderRadius: 6, fontSize: 'var(--text-sm)' }}
               />
             </PieChart>
           </ResponsiveContainer>
@@ -399,9 +399,9 @@ function ExportTab({ hasFilters, filterGroup }: { hasFilters: boolean; filterGro
             onClick={() => setFormat(fmt)}
             style={{
               padding: '5px 14px', borderRadius: 20, fontSize: 'var(--text-sm)', fontWeight: 600,
-              background: format === fmt ? 'var(--info)' : 'var(--glass-01)',
-              color: format === fmt ? '#0a0e1a' : SUB,
-              border: `1px solid ${format === fmt ? 'var(--info)' : BORDER}`,
+              background: format === fmt ? PRIMARY : 'var(--glass-01)',
+              color: format === fmt ? 'rgb(var(--accent-fg))' : SUB,
+              border: `1px solid ${format === fmt ? PRIMARY : BORDER}`,
               cursor: 'pointer',
             }}
           >
@@ -414,7 +414,7 @@ function ExportTab({ hasFilters, filterGroup }: { hasFilters: boolean; filterGro
         onClick={() => void handleExport()}
         disabled={submitting || !hasFilters}
         style={{
-          width: '100%', background: `${PRIMARY}22`, border: `1px solid ${PRIMARY}55`,
+          width: '100%', background: 'var(--accent-bg)', border: '1px solid var(--primary-border)',
           color: PRIMARY, borderRadius: 8, padding: '9px 16px',
           fontSize: 'var(--text-base)', fontWeight: 600,
           cursor: submitting || !hasFilters ? 'not-allowed' : 'pointer',
@@ -437,7 +437,7 @@ function ExportTab({ hasFilters, filterGroup }: { hasFilters: boolean; filterGro
             <span style={{ color: SUB }}>Status</span>
             <span style={{
               fontWeight: 700,
-              color: job.status === 'completed' ? PRIMARY : job.status === 'failed' ? CRITICAL : '#c9972a',
+              color: job.status === 'completed' ? 'var(--safe)' : job.status === 'failed' ? CRITICAL : 'var(--warning)',
             }}>
               {polling ? 'Processing...' : job.status.toUpperCase()}
             </span>
@@ -455,7 +455,7 @@ function ExportTab({ hasFilters, filterGroup }: { hasFilters: boolean; filterGro
               rel="noopener noreferrer"
               style={{
                 display: 'block', marginTop: 8, textAlign: 'center',
-                background: `${PRIMARY}22`, border: `1px solid ${PRIMARY}55`,
+                background: 'var(--accent-bg)', border: '1px solid var(--primary-border)',
                 color: PRIMARY, borderRadius: 6, padding: '7px 12px',
                 fontSize: 'var(--text-sm)', fontWeight: 600, textDecoration: 'none',
               }}

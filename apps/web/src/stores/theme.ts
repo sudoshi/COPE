@@ -1,73 +1,54 @@
-// =============================================================================
-// COPE Web — Theme store
-// Persists palette selection to localStorage and applies CSS overrides.
-// Follows the same minimal pub/sub pattern as auth.ts and ui.ts.
-// =============================================================================
+import { create } from 'zustand';
+import { applyPalette, DEFAULT_PALETTE, type Appearance } from '../styles/palettes.js';
 
-import { useState, useEffect } from 'react';
-import { applyPalette } from '../styles/palettes.js';
-
-const STORAGE_KEY = 'cope_palette';
-const DEFAULT_PALETTE = 'crimson-gold';
-
+export type ThemeMode = 'auto' | Appearance;
 interface ThemeState {
+  theme: ThemeMode;
+  resolvedTheme: Appearance;
   paletteId: string;
+  initFromStorage: () => void;
+  setTheme: (theme: ThemeMode) => void;
+  setPalette: (id: string) => void;
+  toggleTheme: () => void;
 }
 
-type Listener = () => void;
+const preference = window.matchMedia?.('(prefers-color-scheme: dark)');
+const resolve = (mode: ThemeMode): Appearance =>
+  mode === 'auto' ? (preference?.matches ? 'dark' : 'light') : mode;
 
-let state: ThemeState = {
-  paletteId: DEFAULT_PALETTE,
-};
-
-const listeners = new Set<Listener>();
-
-function setState(partial: Partial<ThemeState>): void {
-  state = { ...state, ...partial };
-  listeners.forEach((l) => l());
-}
-
-function getState(): ThemeState {
-  return state;
-}
-
-export function useThemeStore<T>(selector: (s: ThemeState) => T): T {
-  const [, forceUpdate] = useState(0);
-
-  useEffect(() => {
-    const listener = () => forceUpdate((n) => n + 1);
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-  }, []);
-
-  return selector(getState());
-}
-
-export const themeActions = {
-  /** Read stored palette from localStorage and apply it before first render. */
-  initFromStorage(): void {
+export const useThemeStore = create<ThemeState>((set, get) => {
+  function apply(theme: ThemeMode, id: string) {
+    const resolvedTheme = resolve(theme);
+    document.documentElement.dataset.theme = resolvedTheme;
+    const paletteId = applyPalette(id, resolvedTheme);
+    set({ theme, resolvedTheme, paletteId });
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      const id = stored ?? DEFAULT_PALETTE;
-      applyPalette(id);
-      setState({ paletteId: id });
-    } catch {
-      // localStorage unavailable — keep default
-    }
-  },
+      localStorage.setItem('cope_theme', theme);
+      localStorage.setItem('cope_palette', paletteId);
+    } catch { /* Session-only when storage is blocked. */ }
+  }
 
-  /** Switch palette, apply CSS overrides, and persist. */
-  setPalette(id: string): void {
-    applyPalette(id);
-    setState({ paletteId: id });
-    try {
-      if (id === DEFAULT_PALETTE) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, id);
-      }
-    } catch {
-      // localStorage unavailable — still applied in-memory
-    }
-  },
-};
+  function onSystemChange() {
+    if (get().theme === 'auto') apply('auto', get().paletteId);
+  }
+
+  return {
+    theme: 'auto', resolvedTheme: resolve('auto'), paletteId: DEFAULT_PALETTE,
+    initFromStorage() {
+      let mode: string | null = null;
+      let palette: string | null = null;
+      try {
+        mode = localStorage.getItem('cope_theme');
+        palette = localStorage.getItem('cope_palette');
+      } catch { /* Fall back to system preferences. */ }
+      apply(mode === 'dark' || mode === 'light' ? mode : 'auto', palette ?? DEFAULT_PALETTE);
+      preference?.addEventListener('change', onSystemChange);
+    },
+    setTheme: mode => apply(mode, get().paletteId),
+    setPalette: id => apply(get().theme, id),
+    toggleTheme: () => apply(get().resolvedTheme === 'dark' ? 'light' : 'dark', get().paletteId),
+  };
+});
+
+// Preserve the existing bootstrap and Admin commands.
+export const themeActions = useThemeStore.getState();

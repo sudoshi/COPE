@@ -222,7 +222,7 @@ export function ReportsPage() {
   const currentTypeInfo = REPORT_TYPES.find((t) => t.key === activeType);
 
   return (
-    <div className="view-pad">
+    <div className="view-pad clinical-page clinical-reports">
 
       {/* ── 3 Report-type cards ── */}
       <div className="panel anim">
@@ -230,17 +230,12 @@ export function ReportsPage() {
           <div className="panel-title">Generate Clinical Reports</div>
           <div className="panel-sub">Select a report type to begin</div>
         </div>
-        <div style={{ padding: '20px', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
+        <div className="report-options">
           {REPORT_TYPES.map((rt) => (
             <div
               key={rt.key}
-              className="report-type-card"
+              className={activeType === rt.key ? 'report-type-card selected' : 'report-type-card'}
               onClick={() => handleCardClick(rt.key, rt.days)}
-              style={activeType === rt.key ? {
-                borderColor: 'rgba(110,168,254,0.45)',
-                background: 'rgba(110,168,254,0.09)',
-                boxShadow: '0 0 20px rgba(110,168,254,0.18), inset 0 1px 0 rgba(110,168,254,0.12)',
-              } : {}}
             >
               <div className="report-type-card-icon"><Icon icon={rt.icon} size="2xl" /></div>
               <div className="report-type-card-title">{rt.title}</div>
@@ -273,7 +268,7 @@ export function ReportsPage() {
           </div>
           <div style={{ padding: '16px 18px' }}>
             <form onSubmit={(e) => void handleSubmit(e)}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14, marginBottom: 16 }}>
+              <div className="report-fields">
 
                 {/* Patient — only for individual patient reports */}
                 {activeType === 'weekly_summary' && (
@@ -330,10 +325,10 @@ export function ReportsPage() {
                     disabled={submitting || (activeType === 'weekly_summary' && !formPatient)}
                     style={{
                       width: '100%', padding: '9px 16px',
-                      background: 'rgba(110,168,254,0.13)',
-                      border: '1px solid rgba(110,168,254,0.35)',
+                      background: 'var(--gradient-action)',
+                      border: '1px solid var(--primary-border)',
                       borderRadius: 'var(--r-sm)',
-                      color: 'var(--info)', fontSize: 'var(--text-base)', fontWeight: 700,
+                      color: 'rgb(var(--on-action))', fontSize: 'var(--text-base)', fontWeight: 700,
                       cursor: submitting || (activeType === 'weekly_summary' && !formPatient) ? 'not-allowed' : 'pointer',
                       opacity: submitting || (activeType === 'weekly_summary' && !formPatient) ? 0.5 : 1,
                       fontFamily: 'var(--font-body)',
@@ -396,7 +391,7 @@ export function ReportsPage() {
                   const expired = isExpired(r.expires_at);
                   const subtype = r.parameters?.report_subtype ?? r.report_type;
                   return (
-                    <tr key={r.id} style={{ opacity: r.status === 'failed' ? 0.6 : 1 }}>
+                    <tr key={r.id} className={r.status === 'failed' ? 'failed-report' : undefined}>
                       <td>
                         <div style={{ fontWeight: 600, fontSize: 'var(--text-base)', color: 'var(--text-primary)' }}>{r.title}</div>
                         <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', marginTop: 2, textTransform: 'capitalize' }}>
