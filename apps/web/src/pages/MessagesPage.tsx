@@ -322,10 +322,10 @@ function MessagesInbox({ token, patientFilter }: { token: string; patientFilter:
   const patientReadId = detail?.read_receipts.find((r) => r.reader_type === 'patient')?.last_read_message_id;
 
   return (
-    <div className="content-area" data-testid="messages-page">
+    <div className="content-area clinical-page care-messages" data-testid="messages-page">
       {/* Non-crisis clinical expectation banner */}
       <div
-        className="panel"
+        className="panel messaging-notice"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -347,9 +347,9 @@ function MessagesInbox({ token, patientFilter }: { token: string; patientFilter:
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(230px, 33%) minmax(0, 1fr)', gap: 16, minHeight: 520 }}>
+      <div className="thread-layout">
         {/* Left: Thread list */}
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="panel thread-list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
             <Icon icon={MessageSquare} size="md" />
             <span style={{ fontWeight: 600, fontSize: 'var(--text-base)' }}>
@@ -376,7 +376,6 @@ function MessagesInbox({ token, patientFilter }: { token: string; patientFilter:
                   style={{
                     textAlign: 'left',
                     cursor: 'pointer',
-                    borderColor: active ? 'var(--primary)' : undefined,
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -397,7 +396,7 @@ function MessagesInbox({ token, patientFilter }: { token: string; patientFilter:
         </div>
 
         {/* Right: Active thread */}
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <div className="panel conversation" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           {!selectedThread || detail?.thread.id !== selectedThread.id || detail.thread.patient_id !== selectedThread.patient_id ? (
             <div style={{ color: 'var(--text-muted)', fontSize: 'var(--text-base)', padding: 24 }}>
               {loadingDetail ? 'Loading conversation…' : 'Select a care thread to view messages.'}
@@ -430,11 +429,10 @@ function MessagesInbox({ token, patientFilter }: { token: string; patientFilter:
                     return (
                       <div
                         key={m.id}
-                        className="tab-inner-card"
+                        className={isClinician ? 'tab-inner-card sent-message' : 'tab-inner-card'}
                         style={{
                           alignSelf: isClinician ? 'flex-end' : 'flex-start',
                           maxWidth: '80%',
-                          borderColor: isClinician ? 'var(--primary)' : undefined,
                         }}
                       >
                         <div id={'message-body-' + m.id} style={{ fontSize: 'var(--text-base)', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>

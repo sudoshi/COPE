@@ -126,7 +126,7 @@ function HistoricalMoodPanel({ token }: { token: string | null }) {
             />
             <RechartsTooltip
               contentStyle={{
-                background: 'var(--glass-02)',
+                background: 'var(--surface-raised)',
                 border: '1px solid var(--border)',
                 borderRadius: 8, fontSize: 'var(--text-sm)',
                 backdropFilter: 'blur(20px)',
@@ -201,8 +201,8 @@ function RiskDistributionPanel({ caseload }: { caseload: CaseloadRow[] }) {
   const buckets = [
     { label: 'Crisis', key: 'crisis', color: 'var(--critical)', count: caseload.filter((r) => r.status === 'crisis').length },
     { label: 'Critical risk', key: 'critical', color: 'var(--critical)', count: caseload.filter((r) => r.risk_level === 'critical' && r.status !== 'crisis').length },
-    { label: 'High risk', key: 'high', color: 'var(--warning)', count: caseload.filter((r) => r.risk_level === 'high').length },
-    { label: 'Moderate risk', key: 'moderate', color: '#c9972a', count: caseload.filter((r) => r.risk_level === 'moderate').length },
+    { label: 'High risk', key: 'high', color: 'var(--risk-high)', count: caseload.filter((r) => r.risk_level === 'high').length },
+    { label: 'Moderate risk', key: 'moderate', color: 'var(--warning)', count: caseload.filter((r) => r.risk_level === 'moderate').length },
     { label: 'Low risk', key: 'low', color: 'var(--safe)', count: caseload.filter((r) => r.risk_level === 'low').length },
     { label: 'Inactive', key: 'inactive', color: 'var(--text-muted)', count: caseload.filter((r) => r.status === 'inactive' || r.status === 'discharged').length },
   ].filter((b) => b.count > 0);
@@ -347,7 +347,7 @@ function MoodDistributionBarChart({ data }: { data: PopBreakdown['moodDistributi
   const chartData = [
     { label: 'High (8–10)', count: data.high,     color: 'var(--safe)' },
     { label: 'Good (6–7)',  count: data.good,     color: 'var(--info)' },
-    { label: 'Mod (4–5)',   count: data.moderate, color: '#c9972a' },
+    { label: 'Mod (4–5)',   count: data.moderate, color: 'var(--warning)' },
     { label: 'Low (1–3)',   count: data.low,      color: 'var(--critical)' },
   ];
   const total = chartData.reduce((s, d) => s + d.count, 0);
@@ -383,7 +383,7 @@ function MoodDistributionBarChart({ data }: { data: PopBreakdown['moodDistributi
                 width={24}
               />
               <RechartsTooltip
-                contentStyle={{ background: 'var(--glass-02)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 'var(--text-sm)' }}
+                contentStyle={{ background: 'var(--surface-raised)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 'var(--text-sm)' }}
                 cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                 formatter={(v: number) => [v, 'Patients']}
               />
@@ -419,7 +419,7 @@ function AdherenceGaugePanel({ adherence, days }: { adherence: PopBreakdown['adh
   const arcPath = `M ${x1} ${y1} A ${R} ${R} 0 ${largeArc} 1 ${x2} ${y2}`;
   const bgPath  = `M ${cx - R} ${cy} A ${R} ${R} 0 1 1 ${cx + R} ${cy}`;
 
-  const color = pct >= 80 ? 'var(--safe)' : pct >= 60 ? '#c9972a' : 'var(--critical)';
+  const color = pct >= 80 ? 'var(--safe)' : pct >= 60 ? 'var(--warning)' : 'var(--critical)';
 
   return (
     <div className="panel">
@@ -447,7 +447,7 @@ function AdherenceGaugePanel({ adherence, days }: { adherence: PopBreakdown['adh
 
 function AssessmentCompletionPanel({ completion, days }: { completion: PopBreakdown['assessmentCompletion']; days: number }) {
   const pct = completion.pct ?? 0;
-  const color = pct >= 70 ? 'var(--safe)' : pct >= 40 ? '#c9972a' : 'var(--critical)';
+  const color = pct >= 70 ? 'var(--safe)' : pct >= 40 ? 'var(--warning)' : 'var(--critical)';
 
   return (
     <div className="panel">
@@ -525,27 +525,21 @@ export function TrendsPage() {
 
   if (loading) {
     return (
-      <div className="view-pad">
+      <div className="view-pad clinical-page clinical-trends">
         <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 48 }}>Loading trends…</div>
       </div>
     );
   }
 
   return (
-    <div className="view-pad">
+    <div className="view-pad clinical-page clinical-trends">
       {/* ── Day range selector ── */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+      <div className="trend-period">
         {[7, 14, 30, 90].map((d) => (
           <button
             key={d}
             onClick={() => setDays(d)}
-            style={{
-              padding: '5px 14px', borderRadius: 20, fontSize: 'var(--text-sm)', fontWeight: 600,
-              background: days === d ? 'var(--safe)' : 'var(--glass-01)',
-              color: days === d ? '#0a0e1a' : 'var(--text-secondary)',
-              border: `1px solid ${days === d ? 'var(--safe)' : 'var(--border)'}`,
-              cursor: 'pointer',
-            }}
+            className={days === d ? 'selected' : undefined}
           >
             {d}d
           </button>
@@ -564,7 +558,7 @@ export function TrendsPage() {
         <StatPanel
           title="Check-In Rate"
           value={checkinRate}
-          color="var(--info)"
+          color="var(--text-primary)"
           subtitle="Avg completion rate this period"
         />
         <StatPanel

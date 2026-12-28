@@ -43,8 +43,8 @@ interface SavedCohort {
 const BORDER = 'var(--border)';
 const TEXT = 'var(--text-primary)';
 const SUB = 'var(--text-secondary)';
-const PRIMARY = 'var(--safe)';
-const CARD = 'var(--glass-01)';
+const PRIMARY = 'var(--accent)';
+const CARD = 'var(--surface-overlay)';
 
 // ---------------------------------------------------------------------------
 // Component
@@ -59,7 +59,7 @@ export function CohortPage() {
   // Admin-only guard — defense-in-depth against direct URL access
   if (role !== 'admin') {
     return (
-      <div className="view-pad">
+      <div className="view-pad clinical-page cohort-page">
         <div className="panel" style={{ padding: 48, textAlign: 'center' }}>
           <div style={{ marginBottom: 16, color: 'var(--text-secondary)' }}><Icon icon={Lock} size="2xl" /></div>
           <div style={{ fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
@@ -259,8 +259,8 @@ export function CohortPage() {
   }
 
   return (
-    <div className="view-pad">
-      <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: 14, alignItems: 'start' }}>
+    <div className="view-pad clinical-page cohort-page">
+      <div className="cohort-layout">
 
         {/* ── LEFT: Filter builder + save + saved cohorts ── */}
         <div>
@@ -309,7 +309,7 @@ export function CohortPage() {
                     onClick={() => void handleSaveCohort()}
                     disabled={savingCohort || !cohortName.trim()}
                     style={{
-                      flex: 1, background: `${PRIMARY}22`, border: `1px solid ${PRIMARY}55`, color: PRIMARY,
+                      flex: 1, background: 'var(--accent-bg)', border: '1px solid var(--primary-border)', color: PRIMARY,
                       borderRadius: 6, padding: '7px 14px', fontSize: 'var(--text-sm)', fontWeight: 600,
                       cursor: savingCohort || !cohortName.trim() ? 'not-allowed' : 'pointer',
                       opacity: !cohortName.trim() ? 0.5 : 1,

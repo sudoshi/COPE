@@ -81,10 +81,10 @@ function getOpsForField(field: string): { value: FilterOp; label: string }[] {
 // ---------------------------------------------------------------------------
 
 const BORDER = 'var(--border)';
-const CARD = 'var(--glass-01)';
+const CARD = 'var(--surface-overlay)';
 const TEXT = 'var(--text-primary)';
 const SUB = 'var(--text-secondary)';
-const PRIMARY = 'var(--safe)';
+const PRIMARY = 'var(--accent)';
 
 const selectStyle: React.CSSProperties = {
   background: CARD, border: `1px solid ${BORDER}`, color: TEXT,
@@ -364,11 +364,11 @@ export function FilterGroupEditor({ group, onChange, onRemove, depth = 0 }: Filt
     return 'logic' in item && 'rules' in item;
   }
 
-  const borderColor = depth === 0 ? 'var(--safe)' : 'var(--info)';
+  const borderColor = depth === 0 ? PRIMARY : 'var(--info)';
 
   return (
     <div style={{
-      border: `1px solid ${borderColor}33`,
+      border: `1px solid color-mix(in srgb, ${borderColor} 20%, transparent)`,
       borderLeft: `3px solid ${borderColor}`,
       borderRadius: 6,
       padding: '8px 10px',
@@ -380,7 +380,7 @@ export function FilterGroupEditor({ group, onChange, onRemove, depth = 0 }: Filt
         <button
           onClick={toggleLogic}
           style={{
-            background: `${borderColor}22`, border: `1px solid ${borderColor}55`, color: borderColor,
+            background: `color-mix(in srgb, ${borderColor} 10%, transparent)`, border: `1px solid color-mix(in srgb, ${borderColor} 32%, transparent)`, color: borderColor,
             borderRadius: 4, padding: '2px 10px', fontSize: 'var(--text-sm)', fontWeight: 700, cursor: 'pointer',
             letterSpacing: 0.5,
           }}
@@ -469,7 +469,7 @@ export function CohortFilterBuilder({
             <button
               onClick={() => onFilterChange({ ...filterGroup, rules: [makeDefaultRule()] })}
               style={{
-                background: `${PRIMARY}22`, border: `1px solid ${PRIMARY}55`, color: PRIMARY,
+                background: 'var(--accent-bg)', border: '1px solid var(--primary-border)', color: PRIMARY,
                 borderRadius: 6, padding: '7px 16px', fontSize: 'var(--text-sm)', fontWeight: 600, cursor: 'pointer',
               }}
             >
@@ -498,7 +498,7 @@ export function CohortFilterBuilder({
             onClick={onSearch}
             style={{
               marginLeft: 'auto',
-              background: `${PRIMARY}22`, border: `1px solid ${PRIMARY}55`, color: PRIMARY,
+              background: 'var(--accent-bg)', border: '1px solid var(--primary-border)', color: PRIMARY,
               borderRadius: 6, padding: '6px 16px', fontSize: 'var(--text-sm)', fontWeight: 600, cursor: 'pointer',
             }}
           >
