@@ -2434,7 +2434,7 @@ function PatientWorkspace({ patientId, token, clinicianId }: { patientId: string
     if (!token || !patientId) return;
     setHeatmapLoading(true);
     try {
-      const rows = await api.get<HeatmapEntry[]>(`/patients/${patientId}/mood-heatmap`, token);
+      const rows = await api.get<HeatmapEntry[]>(`/patients/${patientId}/mood-heatmap?days=90`, token);
       setHeatmap(rows);
     } catch { /* silent */ } finally { setHeatmapLoading(false); }
   }, [token, patientId]);

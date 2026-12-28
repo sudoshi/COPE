@@ -274,7 +274,7 @@ Goal: close what the audit found and put guard rails in place before any large c
 - [ ] `P0-W1-05` Replace the chart "Escalate Alert" button's silent status change with a confirmed, audited action. *(Audit `F-03`.)*
 - [x] `P0-W1-06` Fix pending invites not rendering.
 - [ ] `P0-W1-07` Make Reports read `patientId` from the URL.
-- [ ] `P0-W1-08` Add a 90-day mood view (additive migration) or relabel the 30-day views truthfully. *(Audit `F-04`.)*
+- [x] `P0-W1-08` Add a 90-day mood view (additive migration) or relabel the 30-day views truthfully. *(Audit `F-04`.)*
 - [x] `P0-W1-09` Fix the critical-alert badge overcount.
 
 **Wave 0.2 — Truthfulness** (Lane B)

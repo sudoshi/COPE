@@ -4,7 +4,7 @@
 // GET    /api/v1/patients/:id          — patient detail
 // PATCH  /api/v1/patients/:id          — update profile/status
 // GET    /api/v1/patients/:id/caseload — today's caseload row (dashboard view)
-// GET    /api/v1/patients/:id/mood-heatmap — 30-day heatmap
+// GET    /api/v1/patients/:id/mood-heatmap — daily mood heatmap (?days=1..90, default 30)
 // POST   /api/v1/patients/:id/care-team    — add clinician to care team
 // DELETE /api/v1/patients/:id/care-team/:clinicianId — remove from care team
 //
@@ -265,10 +265,16 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
   });
 
   // ---------------------------------------------------------------------------
-  // GET /patients/:id/mood-heatmap — 30-day heatmap (admin sees any)
+  // GET /patients/:id/mood-heatmap?days=30 — one row per day, newest last.
+  // `days` is 1 to 90 and defaults to 30, the window this route always returned.
+  // The chart's Mood Trends tab asks for 90; it used to draw a 90-day grid from
+  // 30 days of data, so days 31 to 90 always read "No entry".
   // ---------------------------------------------------------------------------
   fastify.get('/:id/mood-heatmap', auth, async (request, reply) => {
     const { id } = z.object({ id: UuidSchema }).parse(request.params);
+    const { days } = z.object({
+      days: z.coerce.number().int().min(1).max(90).default(30),
+    }).parse(request.query);
     const isAdmin = await isAdminUser(request.user.sub);
 
     // Verify access - admin can access any, others need care team membership
@@ -285,11 +291,29 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
       }
     }
 
+    // Same shape as v_mood_heatmap_30d, with the window as a parameter and the
+    // patient pinned to the caller's organisation.
     const rows = await sql`
-      SELECT entry_date, mood, completion_pct, has_safety_flag
-      FROM v_mood_heatmap_30d
-      WHERE patient_id = ${id}
-      ORDER BY entry_date ASC
+      SELECT
+        gs.d AS entry_date,
+        de.mood,
+        de.completion_pct,
+        EXISTS (
+          SELECT 1 FROM safety_events se
+          WHERE se.patient_id = p.id AND se.entry_date = gs.d
+            AND se.resolved_at IS NULL
+        ) AS has_safety_flag
+      FROM patients p
+      CROSS JOIN LATERAL generate_series(
+        CURRENT_DATE - (${days - 1} * INTERVAL '1 day'),
+        CURRENT_DATE,
+        INTERVAL '1 day'
+      ) AS gs(d)
+      LEFT JOIN daily_entries de ON de.patient_id = p.id AND de.entry_date = gs.d
+      WHERE p.id = ${id}
+        AND p.is_active = TRUE
+        AND p.organisation_id = ${request.user.org_id}
+      ORDER BY gs.d ASC
     `;
 
     return reply.send({ success: true, data: rows });
