@@ -1,7 +1,7 @@
 // =============================================================================
 // COPE Web — Admin Panel
-// HIPAA-compliant administration console with FHIR endpoints, user management,
-// LDAP import, RBAC, audit log, consent management, security & system config.
+// Administration console with FHIR endpoint status, user management,
+// RBAC, audit log, security overview, appearance, and OMOP/CDM exports.
 // =============================================================================
 
 import { useState, useEffect, useCallback } from 'react';
@@ -69,19 +69,6 @@ function AccessDenied() {
 // Types
 // ---------------------------------------------------------------------------
 
-interface FhirEndpoint {
-  id: number;
-  name: string;
-  type: 'epic' | 'oracle';
-  baseUrl: string;
-  status: 'connected' | 'degraded' | 'disconnected';
-  lastSync: string | null;
-  patientsLinked: number;
-  version: string;
-  authType: string;
-  tokenExpiry: string | null;
-}
-
 // API response types
 interface ApiAdminUser {
   id: string;
@@ -119,7 +106,7 @@ interface ApiAdminStats {
   audit: { total: number; phi_access: number; errors: number };
 }
 
-// Legacy types for FHIR/roles (still mock)
+// Static RBAC display metadata
 interface RoleConfig {
   id: string;
   label: string;
@@ -127,16 +114,6 @@ interface RoleConfig {
   permissions: string[];
   description: string;
 }
-
-// ---------------------------------------------------------------------------
-// Mock Data (FHIR endpoints - Phase 4 future feature)
-// ---------------------------------------------------------------------------
-
-const MOCK_FHIR_ENDPOINTS: FhirEndpoint[] = [
-  { id: 1, name: 'Epic - Memorial Hermann', type: 'epic', baseUrl: 'https://fhir.memorial.org/api/FHIR/R4', status: 'connected', lastSync: new Date().toISOString(), patientsLinked: 1247, version: 'Feb 2026', authType: 'SMART v2', tokenExpiry: new Date(Date.now() + 3600000).toISOString() },
-  { id: 2, name: 'Oracle Health - Geisinger', type: 'oracle', baseUrl: 'https://fhir-ehr-code.cerner.com/r4/ec2458f2', status: 'connected', lastSync: new Date().toISOString(), patientsLinked: 893, version: 'Millennium R4', authType: 'SMART v2', tokenExpiry: new Date(Date.now() + 1800000).toISOString() },
-  { id: 3, name: 'Epic - Cleveland Clinic', type: 'epic', baseUrl: 'https://fhir.ccf.org/api/FHIR/R4', status: 'degraded', lastSync: new Date(Date.now() - 3600000).toISOString(), patientsLinked: 562, version: 'Nov 2025', authType: 'SMART v2', tokenExpiry: null },
-];
 
 const ROLES_CONFIG: RoleConfig[] = [
   { id: 'system', label: 'System Administrator', color: '#7C3AED', permissions: ['all'], description: 'Full system access including configuration, user management, and audit logs' },
@@ -181,6 +158,7 @@ function StatusBadge({ status }: { status: string }) {
     warning: { bg: '#FFFBEB', color: '#D97706', border: '#FDE68A', label: 'Warning' },
     suspended: { bg: '#FFFBEB', color: '#D97706', border: '#FDE68A', label: 'Suspended' },
     disconnected: { bg: '#FEF2F2', color: '#DC2626', border: '#FECACA', label: 'Disconnected' },
+    not_configured: { bg: 'var(--glass-01)', color: 'var(--text-secondary)', border: 'var(--border2)', label: 'Not Configured' },
     error: { bg: '#FEF2F2', color: '#DC2626', border: '#FECACA', label: 'Error' },
     critical: { bg: '#FEF2F2', color: '#DC2626', border: '#FECACA', label: 'Critical' },
   };
@@ -423,89 +401,24 @@ function DashboardSection() {
 }
 
 function FhirEndpointsSection() {
-  const [selectedEndpoint, setSelectedEndpoint] = useState<FhirEndpoint | null>(null);
-
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>FHIR R4 Endpoint Configuration</h2>
-          <p style={{ margin: '4px 0 0', fontSize: 'var(--text-base)', color: 'var(--text-secondary)' }}>Manage bidirectional SMART on FHIR v2 connections to EHR systems</p>
+          <p style={{ margin: '4px 0 0', fontSize: 'var(--text-base)', color: 'var(--text-secondary)' }}>External SMART on FHIR EHR connections</p>
         </div>
-        <button style={{ padding: '8px 18px', background: 'var(--safe)', color: '#fff', border: 'none', borderRadius: 8, fontSize: 'var(--text-base)', fontWeight: 600, cursor: 'pointer' }}>+ Add Endpoint</button>
+        <StatusBadge status="not_configured" />
       </div>
-      {MOCK_FHIR_ENDPOINTS.map((ep) => (
-        <div
-          key={ep.id}
-          className="panel"
-          style={{
-            padding: 20,
-            marginBottom: 12,
-            cursor: 'pointer',
-            borderColor: ep.status === 'degraded' ? '#FDE68A' : ep.status === 'disconnected' ? '#FECACA' : undefined,
-          }}
-          onClick={() => setSelectedEndpoint(selectedEndpoint?.id === ep.id ? null : ep)}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-              <div style={{
-                width: 42,
-                height: 42,
-                borderRadius: 10,
-                background: ep.type === 'epic' ? '#EFF6FF' : '#FFF7ED',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 'var(--text-base)',
-                fontWeight: 800,
-                color: ep.type === 'epic' ? '#2563EB' : '#EA580C',
-                border: `1px solid ${ep.type === 'epic' ? '#BFDBFE' : '#FED7AA'}`,
-              }}>
-                {ep.type === 'epic' ? 'Epic' : 'OH'}
-              </div>
-              <div>
-                <div style={{ fontSize: 'var(--text-md)', fontWeight: 700, color: 'var(--text-primary)' }}>{ep.name}</div>
-                <code style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', background: 'var(--glass-01)', padding: '2px 6px', borderRadius: 4 }}>{ep.baseUrl}</code>
-                <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
-                  <span>Auth: <strong>{ep.authType}</strong></span>
-                  <span>Version: <strong>{ep.version}</strong></span>
-                  <span>Patients: <strong>{ep.patientsLinked}</strong></span>
-                  <span>Last sync: <strong>{timeAgo(ep.lastSync)}</strong></span>
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <StatusBadge status={ep.status} />
-              <button style={{ padding: '6px 12px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-sm)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-secondary)' }}>
-                Sync Now
-              </button>
-            </div>
-          </div>
-          {selectedEndpoint?.id === ep.id && (
-            <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border1)' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
-                <div style={{ background: 'var(--glass-01)', padding: 12, borderRadius: 8 }}>
-                  <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 4 }}>Token Expiry</div>
-                  <div style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: ep.tokenExpiry ? 'var(--text-primary)' : 'var(--text-muted)' }}>{ep.tokenExpiry ? formatDateTime(ep.tokenExpiry) : 'No active token'}</div>
-                </div>
-                <div style={{ background: 'var(--glass-01)', padding: 12, borderRadius: 8 }}>
-                  <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 4 }}>OAuth Scopes</div>
-                  <div style={{ fontSize: 'var(--text-sm)', fontWeight: 500, color: 'var(--text-primary)' }}>patient/Patient.r, patient/Observation.rw</div>
-                </div>
-                <div style={{ background: 'var(--glass-01)', padding: 12, borderRadius: 8 }}>
-                  <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 4 }}>PKCE</div>
-                  <div style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: '#0D9488' }}>S256 Enabled</div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                <button style={{ padding: '6px 14px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-sm)', cursor: 'pointer', color: 'var(--text-secondary)' }}>Edit Configuration</button>
-                <button style={{ padding: '6px 14px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-sm)', cursor: 'pointer', color: 'var(--text-secondary)' }}>Test Connection</button>
-                <button style={{ padding: '6px 14px', background: 'var(--glass-01)', border: '1px solid #FECACA', borderRadius: 6, fontSize: 'var(--text-sm)', cursor: 'pointer', color: '#DC2626' }}>Disconnect</button>
-              </div>
-            </div>
-          )}
+
+      <div className="panel" style={{ padding: 24 }} data-testid="fhir-not-configured">
+        <div style={{ fontSize: 'var(--text-md)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
+          No external FHIR endpoints configured
         </div>
-      ))}
+        <p style={{ margin: 0, fontSize: 'var(--text-base)', color: 'var(--text-secondary)', lineHeight: 1.5, maxWidth: 640 }}>
+          No EHR or external FHIR R4 endpoints are connected in this environment. Endpoint configuration and SMART on FHIR launch management are not yet enabled.
+        </p>
+      </div>
     </div>
   );
 }
@@ -516,6 +429,16 @@ function UsersSection() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pagination, setPagination] = useState({ page: 1, total: 0, hasNext: false });
+  const [editingUser, setEditingUser] = useState<ApiAdminUser | null>(null);
+  const [editForm, setEditForm] = useState({
+    first_name: '',
+    last_name: '',
+    title: '',
+    npi: '',
+    is_active: true,
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const fetchUsers = useCallback(async (page = 1) => {
     if (!token) return;
@@ -547,6 +470,69 @@ function UsersSection() {
     fetchUsers();
   }, [fetchUsers]);
 
+  const openEditUser = (user: ApiAdminUser) => {
+    setEditingUser(user);
+    setEditForm({
+      first_name: user.first_name,
+      last_name: user.last_name,
+      title: user.title ?? '',
+      npi: user.npi ?? '',
+      is_active: user.is_active,
+    });
+    setEditError(null);
+  };
+
+  const closeEditUser = () => {
+    setEditingUser(null);
+    setEditError(null);
+  };
+
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !editingUser) return;
+
+    const firstName = editForm.first_name.trim();
+    const lastName = editForm.last_name.trim();
+    if (!firstName || !lastName) {
+      setEditError('First name and last name are required.');
+      return;
+    }
+
+    const payload: {
+      first_name: string;
+      last_name: string;
+      title?: string;
+      npi?: string;
+      is_active: boolean;
+    } = {
+      first_name: firstName,
+      last_name: lastName,
+      is_active: editForm.is_active,
+    };
+
+    const trimmedTitle = editForm.title.trim();
+    if (trimmedTitle !== (editingUser.title ?? '')) {
+      payload.title = trimmedTitle;
+    }
+    const trimmedNpi = editForm.npi.trim();
+    if (trimmedNpi !== (editingUser.npi ?? '')) {
+      payload.npi = trimmedNpi;
+    }
+
+    try {
+      setSavingEdit(true);
+      setEditError(null);
+      await api.patch(`/admin/users/${editingUser.id}`, payload, token);
+      setEditingUser(null);
+      await fetchUsers(pagination.page);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update user';
+      setEditError(message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const getRoleConfig = (role: string): RoleConfig => {
     const defaultConfig: RoleConfig = { id: 'unknown', label: 'Unknown', color: '#6B7280', permissions: [], description: '' };
     return ROLES_CONFIG.find(r => r.id === role) ?? ROLES_CONFIG.find(r => r.id === 'clinician') ?? ROLES_CONFIG[0] ?? defaultConfig;
@@ -557,11 +543,7 @@ function UsersSection() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>User Management</h2>
-          <p style={{ margin: '4px 0 0', fontSize: 'var(--text-base)', color: 'var(--text-secondary)' }}>HIPAA-compliant user lifecycle with RBAC and MFA enforcement</p>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button style={{ padding: '8px 16px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 8, fontSize: 'var(--text-base)', cursor: 'pointer', color: 'var(--text-secondary)' }}>Import from LDAP</button>
-          <button style={{ padding: '8px 16px', background: 'var(--safe)', color: '#fff', border: 'none', borderRadius: 8, fontSize: 'var(--text-base)', fontWeight: 600, cursor: 'pointer' }}>+ Add Manual User</button>
+          <p style={{ margin: '4px 0 0', fontSize: 'var(--text-base)', color: 'var(--text-secondary)' }}>Manage clinician accounts, status, and MFA enrollment</p>
         </div>
       </div>
 
@@ -569,6 +551,118 @@ function UsersSection() {
         <div style={{ padding: 16, background: 'var(--critical-bg)', border: '1px solid var(--critical-border)', borderRadius: 8, marginBottom: 16, color: '#DC2626', fontSize: 'var(--text-base)' }}>
           {error}
         </div>
+      )}
+
+      {editingUser && (
+        <form
+          onSubmit={handleSaveUser}
+          className="panel"
+          style={{ padding: 20, marginBottom: 16 }}
+          data-testid="edit-user-panel"
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Edit User
+              </h3>
+              <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 2 }}>
+                {editingUser.email} · Role: {editingUser.role}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={closeEditUser}
+              style={{ padding: '4px 12px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-sm)', cursor: 'pointer', color: 'var(--text-secondary)' }}
+            >
+              Cancel
+            </button>
+          </div>
+
+          {editError && (
+            <div role="alert" style={{ padding: 12, background: 'var(--critical-bg)', border: '1px solid var(--critical-border)', borderRadius: 8, marginBottom: 14, color: '#DC2626', fontSize: 'var(--text-sm)' }}>
+              {editError}
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 14 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+              First Name
+              <input
+                type="text"
+                required
+                value={editForm.first_name}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, first_name: e.target.value }))}
+                style={{ padding: '8px 10px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-base)', color: 'var(--text-primary)' }}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+              Last Name
+              <input
+                type="text"
+                required
+                value={editForm.last_name}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, last_name: e.target.value }))}
+                style={{ padding: '8px 10px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-base)', color: 'var(--text-primary)' }}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+              Title
+              <input
+                type="text"
+                value={editForm.title}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, title: e.target.value }))}
+                style={{ padding: '8px 10px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-base)', color: 'var(--text-primary)' }}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+              NPI
+              <input
+                type="text"
+                value={editForm.npi}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, npi: e.target.value }))}
+                style={{ padding: '8px 10px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-base)', color: 'var(--text-primary)' }}
+              />
+            </label>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-base)', color: 'var(--text-primary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={editForm.is_active}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, is_active: e.target.checked }))}
+                style={{ accentColor: 'var(--safe)' }}
+              />
+              Active account
+            </label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                onClick={closeEditUser}
+                style={{ padding: '8px 16px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 8, fontSize: 'var(--text-base)', cursor: 'pointer', color: 'var(--text-secondary)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                style={{
+                  padding: '8px 16px',
+                  background: 'var(--safe)',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 8,
+                  fontSize: 'var(--text-base)',
+                  fontWeight: 600,
+                  cursor: savingEdit ? 'not-allowed' : 'pointer',
+                  opacity: savingEdit ? 0.6 : 1,
+                }}
+              >
+                {savingEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </form>
       )}
 
       <div className="panel" style={{ overflow: 'hidden' }}>
@@ -616,14 +710,20 @@ function UsersSection() {
                         {u.mfa_enabled ? (
                           <span style={{ color: '#0D9488', display: 'inline-flex' }}><Icon icon={Check} size="sm" title="MFA enabled" /></span>
                         ) : (
-                          <span style={{ fontSize: 'var(--text-sm)', color: '#DC2626', fontWeight: 600 }}>REQUIRED</span>
+                          <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)', fontWeight: 500 }}>Not enrolled</span>
                         )}
                       </td>
                       <td style={{ fontSize: 'var(--text-base)', color: 'var(--text-primary)' }}>{u.patients_assigned}</td>
                       <td style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>{timeAgo(u.last_login_at)}</td>
                       <td><StatusBadge status={u.is_active ? 'active' : 'suspended'} /></td>
                       <td>
-                        <button style={{ padding: '4px 10px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 'var(--text-sm)', cursor: 'pointer', color: 'var(--text-secondary)' }}>Edit</button>
+                        <button
+                          type="button"
+                          onClick={() => openEditUser(u)}
+                          style={{ padding: '4px 10px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 4, fontSize: 'var(--text-sm)', cursor: 'pointer', color: 'var(--text-secondary)' }}
+                        >
+                          Edit
+                        </button>
                       </td>
                     </tr>
                   );
@@ -730,7 +830,6 @@ function RolesSection() {
               <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
                 {loading ? '...' : `${userCounts[role.id] ?? 0} users`}
               </span>
-              <button style={{ padding: '4px 12px', background: 'var(--glass-01)', border: '1px solid var(--border2)', borderRadius: 6, fontSize: 'var(--text-sm)', cursor: 'pointer', color: 'var(--text-secondary)' }}>Edit</button>
             </div>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 10 }}>
@@ -1002,28 +1101,23 @@ function SecuritySection() {
     {
       title: 'Authentication',
       items: [
-        { label: 'Multi-Factor Authentication', value: 'Enforced for all users', status: 'enabled' },
-        { label: 'MFA Methods', value: 'TOTP (Authenticator App), FIDO2/WebAuthn Hardware Keys', status: 'enabled' },
-        { label: 'Session Timeout', value: '15 minutes idle, 8 hours maximum', status: 'enabled' },
-        { label: 'Failed Login Lockout', value: '5 attempts → 30 min lockout', status: 'enabled' },
-        { label: 'Password Policy', value: '14 char min, complexity required, 90-day rotation', status: 'enabled' },
+        { label: 'Multi-Factor Authentication', value: 'TOTP authenticator app (6-digit code) — optional per user', status: 'optional' },
+        { label: 'Password Policy', value: '8-character minimum, hashed with bcrypt', status: 'enabled' },
+        { label: 'Login Rate Limiting', value: 'Per-IP rate limiting on login endpoints', status: 'enabled' },
       ],
     },
     {
       title: 'Encryption',
       items: [
-        { label: 'Data at Rest', value: 'PostgreSQL 17 (self-hosted, host volume encryption)', status: 'enabled' },
-        { label: 'Data in Transit', value: 'TLS 1.3 enforced, HSTS enabled', status: 'enabled' },
-        { label: 'FHIR API Communication', value: 'TLS 1.2+ with certificate validation', status: 'enabled' },
-        { label: 'Token Storage (Mobile)', value: 'iOS Keychain / Android Keystore', status: 'enabled' },
+        { label: 'Password Hashing', value: 'bcrypt (12 rounds)', status: 'enabled' },
+        { label: 'Field-Level Encryption', value: 'AES-256-GCM envelope encryption for secure-message bodies', status: 'enabled' },
       ],
     },
     {
       title: 'Access Control',
       items: [
-        { label: 'RBAC Model', value: '6 defined roles with minimum necessary principle', status: 'enabled' },
-        { label: 'Unique User Identification', value: '§164.312(a)(2)(i) — every user has unique ID', status: 'enabled' },
-        { label: 'Emergency Access Procedure', value: 'Break-glass with dual approval + full audit trail', status: 'enabled' },
+        { label: 'Role-Based Access Control', value: 'Organisation-scoped clinician roles enforced on API routes', status: 'enabled' },
+        { label: 'Audit Logging', value: 'Organisation audit log with CSV export', status: 'enabled' },
       ],
     },
   ];
@@ -1031,7 +1125,7 @@ function SecuritySection() {
   return (
     <div>
       <h2 style={{ margin: '0 0 4px', fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--text-primary)' }}>Security & Compliance Settings</h2>
-      <p style={{ margin: '0 0 18px', fontSize: 'var(--text-base)', color: 'var(--text-secondary)' }}>HIPAA Technical Safeguards (45 CFR §164.312) configuration</p>
+      <p style={{ margin: '0 0 18px', fontSize: 'var(--text-base)', color: 'var(--text-secondary)' }}>Current application security capabilities (live deployment policy settings are not yet exposed via API)</p>
       {sections.map((section) => (
         <div key={section.title} className="panel" style={{ padding: 20, marginBottom: 12 }}>
           <div style={{ fontSize: 'var(--text-md)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 14 }}>{section.title}</div>
