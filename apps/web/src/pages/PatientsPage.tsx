@@ -3,7 +3,8 @@
 // Filter chips + sortable table with risk badges, mood, streak, last check-in.
 // =============================================================================
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Flame, Hourglass, TrendingDown, UserPlus, Users } from 'lucide-react';
 import { api } from '../services/api.js';
@@ -269,14 +270,36 @@ export function PatientsPage() {
   const [searchParams] = useSearchParams();
   const initialSearch = searchParams.get('q') ?? '';
 
-  const [rows, setRows] = useState<CaseloadRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const clinician = useAuthStore(s => s.clinicianId);
+  const org = useAuthStore(s => s.orgId);
+  const options = { enabled: !!token, retry: false, gcTime: 0, staleTime: 0 };
+  const caseload = useQuery({
+    ...options,
+    queryKey: ['caseload', org, clinician],
+    queryFn: async () => {
+      const data = await api.get<CaseloadRow[]>('/clinicians/caseload', token ?? undefined);
+      if (!Array.isArray(data)) throw new Error('Invalid caseload');
+      return data;
+    },
+  });
+  const rows = caseload.data ?? [];
+  const loading = caseload.isPending;
   const [filter, setFilter] = useState<FilterType>('all');
   const [sort, setSort] = useState<SortType>('risk');
   const [search, setSearch] = useState(initialSearch);
 
   // Invite state
-  const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
+  const invites = useQuery({
+    ...options,
+    queryKey: ['patient-invites', org, clinician],
+    queryFn: async () => {
+      const data = await api.get<PendingInvite[]>('/invites', token ?? undefined);
+      if (!Array.isArray(data)) throw new Error('Invalid invites');
+      return data.filter(i => i.status === 'pending');
+    },
+  });
+  const pendingInvites = invites.isError ? [] : invites.data ?? [];
+  const fetchInvites = invites.refetch;
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteToast, setInviteToast] = useState('');
 
@@ -285,37 +308,12 @@ export function PatientsPage() {
     setSearch(searchParams.get('q') ?? '');
   }, [searchParams]);
 
-  const fetchCaseload = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    try {
-      const res = await api.get<{ success: boolean; data: CaseloadRow[] } | CaseloadRow[]>(
-        '/clinicians/caseload', token,
-      );
-      const data = Array.isArray(res) ? res : ((res as { data?: CaseloadRow[] }).data ?? []);
-      setRows(data);
-    } catch (e) {
-      console.error('[patients] fetch error', e);
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
-  const fetchInvites = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await api.get<{ success: boolean; data: PendingInvite[] }>(
-        '/invites', token,
-      );
-      const data = (res as { data?: PendingInvite[] }).data ?? [];
-      setPendingInvites(data.filter((i) => i.status === 'pending'));
-    } catch {
-      // non-critical
-    }
-  }, [token]);
-
-  useEffect(() => { void fetchCaseload(); }, [fetchCaseload]);
-  useEffect(() => { void fetchInvites(); }, [fetchInvites]);
+  if (caseload.isError) {
+    return <div className="view" data-testid="patients-page">
+      <p role="alert">Caseload unavailable. <button onClick={() => void caseload.refetch()}>Retry</button></p>
+    </div>;
+  }
+  if (loading) return <div className="view" data-testid="patients-page" role="status">Loading patients…</div>;
 
   // Compute filter counts
   const crisisCount = rows.filter((r) => r.status === 'crisis').length;
@@ -379,6 +377,7 @@ export function PatientsPage() {
 
   return (
     <div className="view" data-testid="patients-page">
+      {invites.isError && <p role="alert">Invitations unavailable. <button onClick={() => void fetchInvites()}>Retry</button></p>}
       {/* Invite toast */}
       {inviteToast && (
         <div style={{
@@ -558,11 +557,7 @@ export function PatientsPage() {
 
       {/* Table */}
       <div style={{ padding: '0 24px 40px' }}>
-        {loading ? (
-          <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 48 }}>
-            Loading patients…
-          </div>
-        ) : sorted.length === 0 ? (
+        {sorted.length === 0 ? (
           <div className="panel">
             <div className="empty-state">
               <div className="empty-state-icon"><Icon icon={Users} size="2xl" /></div>
@@ -658,7 +653,7 @@ export function PatientsPage() {
         )}
 
         {/* Showing count */}
-        {!loading && sorted.length > 0 && (
+        {sorted.length > 0 && (
           <div style={{ marginTop: 10, fontSize: 'var(--text-sm)', color: 'var(--text-muted)', textAlign: 'right' }}>
             Showing {sorted.length} of {rows.length} patients
           </div>

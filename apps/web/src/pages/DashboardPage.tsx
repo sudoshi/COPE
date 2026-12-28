@@ -3,7 +3,8 @@
 // Layout: 5-metric row + two-column (heatmap/dist LEFT, alerts/checkin RIGHT)
 // =============================================================================
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useAlertSocket } from '../hooks/useAlertSocket.js';
@@ -490,15 +491,22 @@ function MoodDistributionPanel({
 }
 
 function ActiveAlertsPanel({ token, onViewAll }: { token: string | null; onViewAll: () => void }) {
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!token) return;
-    void api.get<{ items: AlertItem[] }>('/alerts?limit=5&status=new', token)
-      .then((res) => setAlerts(res.items ?? []))
-      .catch(() => {});
-  }, [token]);
+  const clinician = useAuthStore(s => s.clinicianId);
+  const org = useAuthStore(s => s.orgId);
+  const feed = useQuery({
+    queryKey: ['clinical-alerts', org, clinician, 'preview'],
+    enabled: !!token,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    queryFn: async () => {
+      const result = await api.get<{ items: AlertItem[] }>('/alerts?limit=5&status=new', token ?? undefined);
+      if (!Array.isArray(result?.items)) throw new Error('Invalid alerts');
+      return result.items;
+    },
+  });
+  const alerts = feed.data ?? [];
 
   const severityIcon: Record<string, LucideIcon> = { critical: Siren, warning: AlertTriangle, info: Info };
 
@@ -511,11 +519,12 @@ function ActiveAlertsPanel({ token, onViewAll }: { token: string | null; onViewA
         </div>
         <div className="panel-action" onClick={onViewAll}>All →</div>
       </div>
-      {alerts.length === 0 ? (
+      {feed.isError ? (
+        <p role="alert">Alerts unavailable. <button onClick={() => void feed.refetch()}>Retry</button></p>
+      ) : feed.isPending ? <p role="status">Loading alerts…</p> : alerts.length === 0 ? (
         <div className="empty-state">
           <div className="empty-state-icon"><Icon icon={Check} size="2xl" /></div>
-          <div className="empty-state-title">No open alerts</div>
-          All patients are stable
+          <div className="empty-state-title">No unacknowledged alerts</div>
         </div>
       ) : (
         alerts.map((a, idx) => (
@@ -593,38 +602,40 @@ function CheckInActivityPanel({ caseload }: { caseload: CaseloadRow[] }) {
 export function DashboardPage() {
   const token = useAuthStore((s) => s.accessToken);
   const navigate = useNavigate();
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [caseload, setCaseload] = useState<CaseloadRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const clinician = useAuthStore(s => s.clinicianId);
+  const org = useAuthStore(s => s.orgId);
+  const client = useQueryClient();
   const [drilldown, setDrilldown] = useState<DrilldownConfig | null>(null);
-
-  const fetchData = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    try {
-      const [snap, caseRes] = await Promise.all([
-        api.get<Snapshot>('/clinicians/snapshot', token),
-        api.get<{ success: boolean; data: CaseloadRow[] } | CaseloadRow[]>('/clinicians/caseload', token),
+  const options = { enabled: !!token, retry: false, gcTime: 0, staleTime: 0 };
+  const summary = useQuery({
+    ...options,
+    queryKey: ['dashboard', org, clinician],
+    queryFn: async () => {
+      const [snapshot, rows] = await Promise.all([
+        api.get<Snapshot>('/clinicians/snapshot', token ?? undefined),
+        api.get<CaseloadRow[]>('/clinicians/caseload', token ?? undefined),
       ]);
-      setSnapshot(snap);
-      // Handle both { data: [...] } and plain array response shapes
-      const rows = Array.isArray(caseRes)
-        ? caseRes
-        : ((caseRes as { data?: CaseloadRow[] }).data ?? []);
-      setCaseload(rows);
-    } catch (e) {
-      console.error('[dashboard] fetch error', e);
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
-  useEffect(() => { void fetchData(); }, [fetchData]);
-
-  useAlertSocket({ token, onAlert: () => { void fetchData(); } });
-
-  // Derived KPIs
-  const criticalAlerts = snapshot?.critical_alerts_count ?? 0;
+      if (!snapshot || !Array.isArray(rows)) throw new Error('Invalid dashboard response');
+      return { snapshot, rows };
+    },
+  });
+  const critical = useQuery({
+    ...options,
+    queryKey: ['clinical-alerts', org, clinician, 'critical-count'],
+    queryFn: async () => {
+      const result = await api.get<{ total: number }>('/alerts?status=new&severity=critical&limit=1', token ?? undefined);
+      if (!Number.isInteger(result?.total) || result.total < 0) throw new Error('Invalid alert count');
+      return result.total;
+    },
+  });
+  useAlertSocket({ token, onAlert: () => {
+    void client.invalidateQueries({ queryKey: ['clinical-alerts', org, clinician] });
+    void summary.refetch();
+  } });
+  const loading = summary.isPending;
+  const snapshot = summary.data?.snapshot;
+  const caseload = summary.data?.rows ?? [];
+  const criticalAlerts = critical.isError ? undefined : critical.data;
   const checkedInToday = caseload.filter((r) => r.todays_submitted_at !== null).length;
   const avgMood = (() => {
     if (snapshot?.avg_mood_x10 != null) return (snapshot.avg_mood_x10 / 10).toFixed(1);
@@ -645,51 +656,56 @@ export function DashboardPage() {
       <div className="metric-row anim" data-testid="metric-row">
         <MetricCard
           label="Critical Alerts"
-          value={loading ? '…' : String(criticalAlerts)}
-          {...(criticalAlerts > 0 ? { valueClass: 'critical', variant: 'critical' as const } : {})}
-          delta={criticalAlerts > 0 ? 'Requires review' : 'All stable'}
-          deltaDir={criticalAlerts > 0 ? 'down' : 'up'}
+          value={critical.isPending ? '…' : criticalAlerts == null ? '—' : String(criticalAlerts)}
+          {...(criticalAlerts ? { valueClass: 'critical', variant: 'critical' as const } : {})}
+          delta={critical.isPending ? 'Loading…' : criticalAlerts == null ? 'Count unavailable' : 'Unacknowledged'}
           onClick={() => navigate('/alerts')}
         />
-        <MetricCard
-          label="Active Today"
-          value={loading ? '…' : `${checkedInToday} / ${caseload.length}`}
-          delta={`of ${caseload.length} patients logged`}
-          deltaDir={checkedInToday < caseload.length * 0.6 ? 'down' : 'flat'}
-          {...(!loading && checkedInToday < caseload.length * 0.6 ? { variant: 'warning' as const } : {})}
-          onClick={() => !loading && setDrilldown(buildActiveTodayDrilldown(caseload))}
-        />
-        <MetricCard
-          label="Avg Mood"
-          value={loading ? '…' : avgMood}
-          {...(avgMood !== '—' && Number(avgMood) < 5
-            ? { valueClass: 'critical' }
-            : avgMood !== '—' && Number(avgMood) >= 7
-            ? { valueClass: 'safe' }
-            : {})}
-          delta="Today's caseload"
-          deltaDir="flat"
-          onClick={() => !loading && setDrilldown(buildAvgMoodDrilldown(caseload))}
-        />
-        <MetricCard
-          label="Avg Sleep"
-          value={loading ? '…' : avgSleep === '—' ? '—' : `${avgSleep}h`}
-          delta="Today's caseload"
-          deltaDir="flat"
-          onClick={() => !loading && setDrilldown(buildAvgSleepDrilldown(caseload))}
-        />
-        <MetricCard
-          label="Check-In Rate"
-          value={loading ? '…' : `${checkinRate}%`}
-          valueClass="safe"
-          delta="Today"
-          deltaDir="flat"
-          onClick={() => !loading && setDrilldown(buildCheckInRateDrilldown(caseload))}
-        />
+        {summary.isSuccess && <>
+          <MetricCard
+            label="Active Today"
+            value={loading ? '…' : `${checkedInToday} / ${caseload.length}`}
+            delta={`of ${caseload.length} patients logged`}
+            deltaDir={checkedInToday < caseload.length * 0.6 ? 'down' : 'flat'}
+            {...(!loading && checkedInToday < caseload.length * 0.6 ? { variant: 'warning' as const } : {})}
+            onClick={() => !loading && setDrilldown(buildActiveTodayDrilldown(caseload))}
+          />
+          <MetricCard
+            label="Avg Mood"
+            value={loading ? '…' : avgMood}
+            {...(avgMood !== '—' && Number(avgMood) < 5
+              ? { valueClass: 'critical' }
+              : avgMood !== '—' && Number(avgMood) >= 7
+              ? { valueClass: 'safe' }
+              : {})}
+            delta="Today's caseload"
+            deltaDir="flat"
+            onClick={() => !loading && setDrilldown(buildAvgMoodDrilldown(caseload))}
+          />
+          <MetricCard
+            label="Avg Sleep"
+            value={loading ? '…' : avgSleep === '—' ? '—' : `${avgSleep}h`}
+            delta="Today's caseload"
+            deltaDir="flat"
+            onClick={() => !loading && setDrilldown(buildAvgSleepDrilldown(caseload))}
+          />
+          <MetricCard
+            label="Check-In Rate"
+            value={loading ? '…' : `${checkinRate}%`}
+            valueClass="safe"
+            delta="Today"
+            deltaDir="flat"
+            onClick={() => !loading && setDrilldown(buildCheckInRateDrilldown(caseload))}
+          />
+        </>}
       </div>
 
       {/* ── Two-column layout ── */}
-      {loading ? (
+      {critical.isError && <p role="alert">Critical count unavailable. <button onClick={() => void critical.refetch()}>Retry</button></p>}
+      {summary.isError || (!loading && !caseload.length) ? <ActiveAlertsPanel token={token} onViewAll={() => navigate('/alerts')} /> : null}
+      {summary.isError ? (
+        <p role="alert">Caseload summary unavailable. <button onClick={() => void summary.refetch()}>Retry</button></p>
+      ) : loading ? (
         <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 48 }}>
           Loading caseload…
         </div>
@@ -725,9 +741,9 @@ export function DashboardPage() {
       <StickinessSummaryCard token={token} />
 
       {/* Snapshot age footnote */}
-      {snapshot && !snapshot.is_live && snapshot.snapshot_date && (
+      {!summary.isError && snapshot && !snapshot.is_live && snapshot.snapshot_date && (
         <div style={{ marginTop: 10, fontSize: 'var(--text-sm)', color: 'var(--text-ghost)', textAlign: 'right' }}>
-          KPI figures from nightly snapshot ({snapshot.snapshot_date}). Alert counts are live.
+          KPI figures from nightly snapshot ({snapshot.snapshot_date}).
         </div>
       )}
 
