@@ -19,6 +19,7 @@ import { PatientFilterSchema, UpdatePatientProfileSchema, UuidSchema } from '@co
 import { auditLog } from '../../middleware/audit.js';
 import { publishPatientStatusChange } from '../../plugins/websocket.js';
 import patientMeRoutes from './me.js';
+import { canAccessPatient } from '../../services/patient-access.js';
 
 export default async function patientRoutes(fastify: FastifyInstance): Promise<void> {
   const auth = { preHandler: [fastify.authenticate] };
@@ -353,12 +354,17 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
       role: z.enum(['primary', 'secondary', 'covering', 'supervisor', 'researcher']),
     }).parse(request.body);
 
-    // Verify patient is in the requester's org
-    const [patient] = await sql<{ id: string }[]>`
-      SELECT id FROM patients WHERE id = ${id} AND organisation_id = ${request.user.org_id} AND is_active = TRUE
+    // Only an org admin or a current care-team member may change the team
+    if (!(await canAccessPatient(request.user, id))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: "Not on this patient's care team" } });
+    }
+
+    // The clinician being added must be an active member of the same organisation
+    const [target] = await sql<{ id: string }[]>`
+      SELECT id FROM clinicians WHERE id = ${body.clinician_id} AND organisation_id = ${request.user.org_id} AND is_active
     `;
-    if (!patient) {
-      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Patient not found' } });
+    if (!target) {
+      return reply.status(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'Clinician not found' } });
     }
 
     const [member] = await sql<{ id: string }[]>`
@@ -424,6 +430,10 @@ export default async function patientRoutes(fastify: FastifyInstance): Promise<v
   // ---------------------------------------------------------------------------
   fastify.delete('/:id/care-team/:clinicianId', auth, async (request, reply) => {
     const { id, clinicianId } = z.object({ id: UuidSchema, clinicianId: UuidSchema }).parse(request.params);
+
+    if (!(await canAccessPatient(request.user, id))) {
+      return reply.status(403).send({ success: false, error: { code: 'FORBIDDEN', message: "Not on this patient's care team" } });
+    }
 
     await sql`
       UPDATE care_team_members SET unassigned_at = NOW()
