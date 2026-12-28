@@ -20,6 +20,8 @@
   --signal-caution: 130 75 0;
   --signal-critical: 165 35 59;
   --signal-derived: 114 65 142;
+  /* Between caution and critical, so high and moderate risk never share a colour. */
+  --signal-elevated: 178 72 10;
   --clay: 214 138 104;
   --sleep-mark: 167 88 53;
   --anxiety-mark: 112 81 132;

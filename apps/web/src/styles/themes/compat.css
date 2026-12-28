@@ -65,10 +65,17 @@
   --info-glow: rgb(var(--signal-info) / 0.15);
   --risk-crisis: var(--critical);
   --risk-critical: var(--critical);
-  --risk-high: var(--warning);
+  --risk-high: rgb(var(--signal-elevated));
   --risk-moderate: var(--warning);
   --risk-low: var(--success);
   --risk-minimal: var(--text-muted);
+  /* Fills for chart marks and heat cells. The --risk-* colours above are text
+     inks tuned for contrast, which makes them too close in hue to tell apart
+     as solid blocks; these are spaced for discrimination and always labelled. */
+  --risk-fill-critical: rgb(214 56 78);
+  --risk-fill-high: rgb(234 120 38);
+  --risk-fill-moderate: rgb(226 173 60);
+  --risk-fill-low: rgb(52 168 120);
 
   /* ─────────────────────────────────────────────────────────────────────────
      SHADOWS — Glows for Dark Theme

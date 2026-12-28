@@ -86,9 +86,9 @@
 }
 
 .badge-risk-high {
-  background: rgba(245, 158, 11, 0.15);
-  color: #F59E0B;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: rgb(var(--signal-elevated) / 0.1);
+  color: var(--risk-high);
+  border: 1px solid rgb(var(--signal-elevated) / 0.32);
 }
 
 .badge-risk-moderate {

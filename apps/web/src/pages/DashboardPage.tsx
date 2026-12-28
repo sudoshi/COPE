@@ -72,14 +72,14 @@ function moodColor(v: number | null): string {
 }
 
 const RISK_COLORS: Record<string, string> = {
-  critical: '#E85A6B',
-  high: '#F59E0B',
-  moderate: '#E5A84B',
-  low: '#2DD4BF',
+  critical: 'var(--risk-fill-critical)',
+  high: 'var(--risk-fill-high)',
+  moderate: 'var(--risk-fill-moderate)',
+  low: 'var(--risk-fill-low)',
 };
 
 function riskColor(level: string | null): string {
-  return RISK_COLORS[level ?? ''] ?? 'rgba(255,255,255,0.12)';
+  return RISK_COLORS[level ?? ''] ?? 'var(--border-default)';
 }
 
 function fmtRelative(iso: string): string {
@@ -412,10 +412,10 @@ const MOOD_BUCKETS = [
 ];
 
 const RISK_BUCKETS = [
-  { label: 'Critical', key: 'critical', color: '#E85A6B' },
-  { label: 'High', key: 'high', color: '#F59E0B' },
-  { label: 'Moderate', key: 'moderate', color: '#E5A84B' },
-  { label: 'Low', key: 'low', color: '#2DD4BF' },
+  { label: 'Critical', key: 'critical', color: 'var(--risk-fill-critical)' },
+  { label: 'High', key: 'high', color: 'var(--risk-fill-high)' },
+  { label: 'Moderate', key: 'moderate', color: 'var(--risk-fill-moderate)' },
+  { label: 'Low', key: 'low', color: 'var(--risk-fill-low)' },
 ];
 
 function MoodDistributionPanel({

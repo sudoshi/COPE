@@ -59,7 +59,7 @@ try {
       const signals = ['signal-info', 'signal-optimal', 'signal-caution', 'signal-critical', 'signal-derived'];
       const inks = ['bright', 'dim', 'ghost', 'primary', 'brand', 'brand-ink', 'brand-deep',
         'chart-label', 'chart-axis', 'text-primary', 'text-secondary', 'text-muted', 'text-disabled',
-        'text-ghost', 'info', 'critical', 'success', 'warning', ...signals];
+        'text-ghost', 'info', 'critical', 'success', 'warning', 'signal-elevated', ...signals];
       const surfaces = ['void', 's0', 's1', 's2', 'brand-soft', 'sidebar-bg', 'sidebar-bg-light',
         'surface-base', 'surface-raised', 'surface-overlay', 'surface-elevated',
         'surface-darkest', 'surface-accent', 'surface-highlight'];
@@ -71,7 +71,7 @@ try {
       for (const fill of ['primary', 'brand-deep', ...signals]) check('accent-fg', fill);
       for (const stop of ['action-start', 'action-end', 'crisis-start', 'crisis-end']) check('on-action', stop);
       for (let i = 1; i <= 10; i++) check('on-mood', 'mood-' + i);
-      if (new Set(['brand', ...signals].map(name => channels(name).join())).size !== 6) {
+      if (new Set(['brand', 'signal-elevated', ...signals].map(name => channels(name).join())).size !== 7) {
         failures.push('Signals and brand must be distinct');
       }
       probe.remove();
