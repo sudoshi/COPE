@@ -364,60 +364,12 @@ struct PatientInsightsView: View {
 
     private var masthead: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your rhythm & patterns")
-                        .copeSectionLabel(DesignSystem.CopeColor.brandInk)
-                    Text("Insights")
-                        .font(CopeFont.display)
-                        .foregroundStyle(DesignSystem.CopeColor.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Spacer(minLength: 0)
-                if !typeSize.isAccessibilitySize {
-                    insightsMotif
-                }
-            }
+            CopePageHeading(section: "Your rhythm & patterns", title: "Insights")
             Text("Only submitted check-ins appear here. Days you skip stay blank.")
                 .font(CopeFont.callout)
                 .foregroundStyle(DesignSystem.CopeColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private var insightsMotif: some View {
-        Canvas { context, size in
-            let sunRect = CGRect(x: size.width * 0.50, y: 4, width: 32, height: 32)
-            context.fill(Path(ellipseIn: sunRect), with: .color(DesignSystem.CopeColor.claySoft))
-            let coreRect = sunRect.insetBy(dx: 7, dy: 7)
-            context.fill(Path(ellipseIn: coreRect), with: .color(DesignSystem.CopeColor.clay))
-
-            var arc = Path()
-            arc.move(to: CGPoint(x: 6, y: size.height * 0.74))
-            arc.addCurve(
-                to: CGPoint(x: size.width - 6, y: size.height * 0.52),
-                control1: CGPoint(x: size.width * 0.34, y: size.height * 0.48),
-                control2: CGPoint(x: size.width * 0.66, y: size.height * 0.84)
-            )
-            context.stroke(
-                arc,
-                with: .color(DesignSystem.CopeColor.brandInk.opacity(0.85)),
-                style: StrokeStyle(lineWidth: 2, lineCap: .round)
-            )
-
-            let anchors: [CGPoint] = [
-                CGPoint(x: 12, y: size.height * 0.70),
-                CGPoint(x: size.width * 0.44, y: size.height * 0.63),
-                CGPoint(x: size.width - 10, y: size.height * 0.54)
-            ]
-            for point in anchors {
-                let dot = CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)
-                context.fill(Path(ellipseIn: dot), with: .color(DesignSystem.CopeColor.brand))
-            }
-        }
-        .frame(width: 80, height: 52)
-        .accessibilityHidden(true)
     }
 
     private func windowSelector(series: PatientInsights.Series?) -> some View {

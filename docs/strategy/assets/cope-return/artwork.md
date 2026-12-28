@@ -8,6 +8,12 @@ The app and walkthrough use [Figtree](../../../../apps/ios/Packages/DesignSystem
 
 The [iPhone icon](../../../../apps/ios/COPE/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png) in 0.2.3 comes from an edit of the blue icon in 4b7a2fa using the built-in OpenAI ImageGen tool. The opaque square was resized to 1024 × 1024 pixels for the app catalogue.
 
+### Using the mark in COPE
+
+Use [CopeBrandMark](../../../../apps/ios/Packages/DesignSystem/Sources/DesignSystem/Components/CopeBrandMark.swift) for the raised C, [CopeWordmark or CopePageHeading](../../../../apps/ios/Packages/DesignSystem/Sources/DesignSystem/Components/CopeBrand.swift) for headers. Update the single `AppIcon.appiconset/icon-1024.png` source to change all of them. The [app and widget build phases](../../../../apps/ios/project.yml) each package a 288-pixel copy, enough for the 96-point onboarding mark at 3×. Keep the original square. The component supplies continuous corners at display size.
+
+The adjacent text provides the spoken name. Keep personal initials on the profile and keep functional symbols for mood, morning reminders, sleep guidance and Today navigation. For tinted and Lock Screen widgets the component isolates the white letter using the low red channel of the blue field. If the palette changes, check the mask and the rendered attachments in \`BrandMarkTests\`. Verify both appearances, compact widths and large text.
+
 ### Final edit prompt
 
 > Edit the supplied COPE app icon. Output a single opaque, full-bleed 1024 × 1024 square iOS app icon. Preserve the reference's uninterrupted blue gradient from medium azure in the upper left to deep cobalt navy in the lower right. Use the same single distinctive serif C letterform, its rounded ball terminal, elegant thick left stroke and open tapering foot. Enlarge the C substantially to about 70% of the canvas height, and center it optically, both vertically and horizontally. Make this C beautifully neumorphic, like a raised, softly sculpted white porcelain relief coming out of the blue surface, with a crisp white face, luminous upper-left bevel, pale ice-blue sidewall and a real, soft deep-blue contact shadow cast toward the lower right. Preserve a clean high-contrast silhouette that reads instantly even at 40 pixels. Gentle tactile depth, restrained, coherent lighting, very refined typography. Nothing else. No outer tile or border, no rounded canvas corners, no letter besides C, no extra shapes, no texture or patterns, no mockup, no watermarks.

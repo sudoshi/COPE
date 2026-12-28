@@ -37,10 +37,24 @@ final class COPEUITests: XCTestCase {
         XCTAssertTrue(signInLink.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["welcome.beta-notice"].exists)
         XCTAssertFalse(app.buttons["Unlock with Face ID"].exists)
-        if name.contains("testWelcome") { capture("Welcome") }
+        if name.contains("testWelcome") {
+            checkBrandBesideSupport("welcome.support")
+            capture("Welcome")
+        }
         XCTAssertTrue(signInLink.wait(for: \.isHittable, toEqual: true, timeout: 15))
         signInLink.tap()
         XCTAssertTrue(app.textFields["login.email"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func checkBrandBesideSupport(_ identifier: String) {
+        let names = app.staticTexts.matching(identifier: "cope.wordmark")
+        XCTAssertEqual(names.count, 1)
+        XCTAssertEqual(names.element.label, "COPE")
+        XCTAssertFalse(app.images["CopeMark"].exists)
+        let support = app.buttons[identifier]
+        XCTAssertTrue(support.isHittable)
+        XCTAssertFalse(names.element.frame.intersects(support.frame))
     }
 
     @MainActor
@@ -561,6 +575,7 @@ final class COPEUITests: XCTestCase {
     @MainActor
     func testWelcomeOpensSyntheticAccountLogin() {
         openSignIn()
+        XCTAssertEqual(app.staticTexts["cope.wordmark"].label, "COPE")
         capture("Login")
         XCTAssertTrue(app.staticTexts["login.beta-notice"].exists)
         XCTAssertFalse(app.buttons["login.demo.patient.button"].exists)
@@ -785,7 +800,10 @@ final class COPEUITests: XCTestCase {
             launchFixture(account)
             let entry = app.buttons[button]
             XCTAssertTrue(entry.waitForExistence(timeout: 15))
-            if account == "tester" { capture("Today") }
+            if account == "tester" {
+                checkBrandBesideSupport("today.support")
+                capture("Today")
+            }
             entry.tap()
             if account == "tester" { capture("Quick-start") }
             // The original loopback fixture has no tracking profile. Its safe default is Quick.

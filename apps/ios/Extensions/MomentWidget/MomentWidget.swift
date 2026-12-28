@@ -18,20 +18,33 @@ private struct Moments: TimelineProvider {
 
 private struct MomentView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         Group {
             switch family {
             case .accessoryCircular:
-                Image(systemName: "leaf").font(.title2).accessibilityLabel(QuickLogSurface.name)
+                ZStack { CopeBrandMark(size: 40, monochrome: true) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(QuickLogSurface.name)
             case .accessoryInline:
-                Label(QuickLogSurface.name, systemImage: "leaf")
+                Label {
+                    Text(QuickLogSurface.name)
+                } icon: {
+                    CopeBrandMark(size: 16, monochrome: true)
+                }
             case .accessoryRectangular:
-                Label(QuickLogSurface.action, systemImage: "leaf").font(.headline)
+                Label {
+                    Text(QuickLogSurface.action).font(.headline)
+                } icon: {
+                    CopeBrandMark(size: 26, monochrome: true)
+                }
             default:
                 VStack(alignment: .leading, spacing: 6) {
-                    Label(QuickLogSurface.name, systemImage: "leaf.fill")
-                        .font(.caption.bold()).tracking(1.5)
+                    HStack(spacing: 7) {
+                        CopeBrandMark(size: 28, monochrome: renderingMode != .fullColor)
+                        Text(QuickLogSurface.name).font(.caption.bold()).tracking(1.5)
+                    }
                     Spacer(minLength: 0)
                     Button(intent: LogMood()) {
                         HStack {

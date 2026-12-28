@@ -29,9 +29,10 @@ struct LakeMasthead: View {
         let compact = type.isAccessibilitySize
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                if !compact { COPEWordmark() }
+                if !compact { CopeWordmark() }
                 Spacer(minLength: 0)
                 CrisisButton(action: support)
+                    .layoutPriority(1)
                     .accessibilityIdentifier(supportID)
             }
             Spacer(minLength: compact ? 0 : 52)

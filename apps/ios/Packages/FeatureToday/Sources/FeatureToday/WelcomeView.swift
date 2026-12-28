@@ -80,24 +80,6 @@ public struct WelcomeView: View {
 #Preview("First run") { WelcomeView(onGetStarted: {}, onSignIn: {}) }
 #endif
 
-/// Small solid surfaces keep type readable across both prints, including Reduce Transparency.
-struct COPEWordmark: View {
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "sun.horizon.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(CopeColor.brandInk, Color(light: Color(hex: 0xB34E25), dark: Color(hex: 0xFFC28D)))
-                .font(.system(size: 22, weight: .medium))
-                .accessibilityHidden(true)
-            Text("COPE")
-                .font(CopeFont.fraunces(22, .semibold, relativeTo: .headline))
-                .tracking(1.2)
-                .foregroundStyle(CopeColor.ink)
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-}
-
 public struct CrisisButton: View {
     private let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize

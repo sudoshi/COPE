@@ -580,26 +580,14 @@ struct PatientLogPage<Content: View>: View {
     private typealias Palette = DesignSystem.CopeColor
     let kind: PatientLogKind
     @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showSupport = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(kind == .journal ? "In your own words" : "Today’s log")
-                            .copeSectionLabel(Palette.brandInk)
-                        Text(kind == .journal ? "Journal" : "Medications")
-                            .font(CopeFont.display)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    .layoutPriority(1)
-                    Spacer(minLength: 0)
-                    if !typeSize.isAccessibilitySize { illustration }
-                }
-                .id(kind)
+                CopePageHeading(section: kind == .journal ? "In your own words" : "Today’s log",
+                                title: kind == .journal ? "Journal" : "Medications")
+                    .id(kind)
                 content
             }
             .font(CopeFont.body)
@@ -627,45 +615,5 @@ struct PatientLogPage<Content: View>: View {
         .tint(Palette.brandInk)
         .privacySensitive()
         .fullScreenCover(isPresented: $showSupport) { SafetyPlanView() }
-    }
-
-    // A sunrise over an open book or a pair of young leaves.
-    private var illustration: some View {
-        Canvas { context, size in
-            context.scaleBy(x: size.width / 76, y: size.height / 50)
-            let sun = CGRect(x: 32, y: 1, width: 34, height: 34)
-            context.fill(Path(ellipseIn: sun), with: .color(Palette.claySoft))
-            context.fill(Path(ellipseIn: sun.insetBy(dx: 8, dy: 8)), with: .color(Palette.clay))
-            for side: CGFloat in [-1, 1] {
-                func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: 35 + side * x, y: y) }
-                var shape = Path()
-                shape.move(to: point(0, 44))
-                if kind == .journal {
-                    shape.addLine(to: point(0, 26))
-                    shape.addQuadCurve(to: point(27, 20), control: point(12, 16))
-                    shape.addLine(to: point(27, 38))
-                    shape.addQuadCurve(to: point(0, 44), control: point(12, 35))
-                    context.fill(shape, with: .color(Palette.canvas))
-                    context.stroke(shape, with: .color(Palette.brand), lineWidth: 2)
-                    shape = Path()
-                    shape.move(to: point(4, 47))
-                    shape.addQuadCurve(to: point(32, 43), control: point(16, 40))
-                    shape.addLine(to: point(32, 25))
-                } else {
-                    let top: CGFloat = side < 0 ? 15 : 28
-                    shape.addQuadCurve(to: point(32, top), control: point(2, top - 6))
-                    shape.addQuadCurve(to: point(0, 44), control: point(26, 48))
-                    context.fill(shape, with: .color(Palette.brand))
-                    shape = Path()
-                    shape.move(to: point(5, 42))
-                    shape.addQuadCurve(to: point(24, top + 5), control: point(13, top + 7))
-                }
-                context.stroke(shape, with: .color(kind == .journal ? Palette.brand : Palette.canvas),
-                               style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-            }
-        }
-        .frame(maxWidth: 76, maxHeight: 50)
-        .aspectRatio(76 / 50, contentMode: .fit)
-        .accessibilityHidden(true)
     }
 }

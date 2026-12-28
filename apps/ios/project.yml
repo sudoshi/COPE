@@ -10,7 +10,7 @@ configs:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.2.3"
+    MARKETING_VERSION: "0.2.4"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: TKXPY255A2
 packages:
@@ -45,6 +45,17 @@ targets:
         buildPhase: resources
       - path: Packages/DesignSystem/OFL-Fraunces.txt
         buildPhase: resources
+    # AppIcon isn't a named in-app image. Both bundles derive a small, offline
+    # copy from the same artwork, up to the largest mark (96 pt @3x).
+    postBuildScripts: &copeBrandResources
+      - name: Package COPE mark
+        inputFiles:
+          - $(SRCROOT)/COPE/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CopeMark.png
+        script: |
+          set -eu
+          /usr/bin/sips --resampleWidth 288 "$SCRIPT_INPUT_FILE_0" --out "$SCRIPT_OUTPUT_FILE_0" >/dev/null
     dependencies:
       - target: COPEMoment
         embed: true
@@ -88,6 +99,8 @@ targets:
     sources:
       - path: Extensions/MomentWidget/MomentWidget.swift
       - path: COPE/Sources/COPEApp/QuickLog.swift
+      - path: Packages/DesignSystem/Sources/DesignSystem/Components/CopeBrandMark.swift
+    postBuildScripts: *copeBrandResources
     settings:
       base:
         INFOPLIST_FILE: Extensions/MomentWidget/Info.plist

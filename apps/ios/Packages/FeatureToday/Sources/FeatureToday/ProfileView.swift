@@ -17,8 +17,8 @@ public struct ProfileView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                CareProfileHeading(section: "You", title: model.name.isEmpty ? "Your account" : model.name,
-                                   initial: model.name.isEmpty ? nil : model.avatarInitial)
+                CopePageHeading(section: "You", title: model.name.isEmpty ? "Your account" : model.name,
+                                initial: model.name.isEmpty ? nil : model.avatarInitial)
                     .privacySensitive()
                 Text("Test account · Use fictional answers only. Nobody monitors this beta.")
                     .font(CopeFont.callout)

@@ -14,9 +14,7 @@ struct OnboardingConsentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Consent")
-                            .font(CopeFont.display)
-                            .foregroundStyle(CopeColor.text)
+                        CopePageHeading(title: "Consent")
 
                         Text("Your journal starts private. You choose what to share and can stop sharing later. COPE hides your information in the app switcher.")
                             .fixedSize(horizontal: false, vertical: true)

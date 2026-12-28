@@ -42,7 +42,7 @@ struct LoginView: View {
                         CrisisButton { support = true }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("COPE").copeSectionLabel(CopeColor.primaryDark)
+                        CopeWordmark()
                         Text(mode == .signIn ? "Welcome back." : "Your invitation")
                             .font(CopeFont.display)
                             .foregroundStyle(CopeColor.text)

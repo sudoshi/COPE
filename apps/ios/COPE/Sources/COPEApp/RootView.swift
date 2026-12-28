@@ -86,15 +86,20 @@ struct RootView: View {
     }
 
     private func opening(_ message: String, loading: Bool) -> some View {
-        VStack(spacing: 20) {
-            if loading { ProgressView() }
-            Text(message).font(CopeFont.body)
-            CrisisButton { interruption = .support }
-            Button("Take a pause") { interruption = .pause }.frame(minHeight: 44)
-            if let sleep { Button("Sleep & sounds") { sleep() }.frame(minHeight: 44) }
+        ScrollView {
+            VStack(spacing: 20) {
+                CopeBrandMark(size: 64)
+                if loading { ProgressView() }
+                Text(message).font(CopeFont.body)
+                CrisisButton { interruption = .support }
+                Button("Take a pause") { interruption = .pause }.frame(minHeight: 44)
+                if let sleep { Button("Sleep & sounds") { sleep() }.frame(minHeight: 44) }
+            }
+            .padding()
+            .frame(maxWidth: .infinity)
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollBounceBehavior(.basedOnSize)
         .background(CopeColor.background.ignoresSafeArea())
     }
 }
@@ -105,6 +110,7 @@ struct AccountRecovery: View {
     let message: String
     let retry: () async -> Void
     @Environment(\.openSleepRoom) private var sleep
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmSignOut = false
     @State private var pause = false
     @State private var support = false
@@ -113,7 +119,11 @@ struct AccountRecovery: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                CrisisButton { support = true }
+                HStack {
+                    if !typeSize.isAccessibilitySize { CopeWordmark() }
+                    Spacer(minLength: 0)
+                    CrisisButton { support = true }.layoutPriority(1)
+                }
                 Text("You can still take a pause.").font(CopeFont.display)
                 Text(message).font(CopeFont.body)
                 Button("Retry") { Task { await retry() } }.buttonStyle(.copePrimary)

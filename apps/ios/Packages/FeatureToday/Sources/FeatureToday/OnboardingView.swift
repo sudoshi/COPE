@@ -51,10 +51,7 @@ public struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(spacing: 0) {
-            Text("c").font(CopeFont.fraunces(40)).foregroundStyle(.white)
-                .frame(width: 96, height: 96).background(CopeGradient.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-                .shadow(color: CopeColor.brand.opacity(0.4), radius: 20, y: 14)
+            CopeBrandMark(size: 96)
                 .padding(.top, 30).padding(.bottom, 28)
             Text("Welcome to COPE").font(CopeFont.display).foregroundStyle(CopeColor.ink).multilineTextAlignment(.center)
             Text("A calmer, more connected way to stay close to your care team — built around how you actually feel, day to day.")

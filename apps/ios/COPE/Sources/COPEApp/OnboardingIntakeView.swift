@@ -89,9 +89,7 @@ struct OnboardingIntakeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(checkInOnly ? "Where would you like to start?" : "Intake")
-                .font(CopeFont.display)
-                .foregroundStyle(CopeColor.text)
+            CopePageHeading(title: checkInOnly ? "Where would you like to start?" : "Intake")
 
             if checkInOnly {
                 Text("A few words are enough. Try a fictional goal like “notice how I sleep.” No one monitors this beta.")
