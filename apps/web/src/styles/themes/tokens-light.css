@@ -1,0 +1,29 @@
+/* COPE native CopeColor channels plus independent clinician signals. */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --void: 250 248 242;
+  --s0: 255 255 255;
+  --s1: 240 245 252;
+  --s2: 227 235 246;
+  --bright: 20 46 80;
+  --dim: 64 86 116;
+  --ghost: 82 101 126;
+  --edge: 129 146 169;
+  --primary: 36 93 168;
+  --brand-deep: 29 83 155;
+  --brand-soft: 225 238 255;
+  --brand-ink: 23 76 144;
+  --accent-fg: 255 255 255;
+  --signal-info: 0 98 114;
+  --signal-optimal: 20 99 64;
+  --signal-caution: 130 75 0;
+  --signal-critical: 165 35 59;
+  --signal-derived: 114 65 142;
+  --clay: 214 138 104;
+  --sleep-mark: 167 88 53;
+  --anxiety-mark: 112 81 132;
+  --shade: 32 37 31;
+  --shadow-alpha: 0.14;
+  --soft-alpha: 0.06;
+}

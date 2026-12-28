@@ -1,16 +1,153 @@
-/* =============================================================================
-   COPE Design System — Compatibility Layer
-   Maps legacy variable names to new token system for gradual migration
-   ============================================================================= */
+/* Preserve RGB channels for Tailwind and full CSS colours for older views.
+   --brand resolves at the root before body restores legacy --primary. */
+:root {
+  --brand: var(--primary);
+  --teal: rgb(var(--brand));
+  --neo-border: rgb(var(--bright) / 0.10);
+  --neo-border-strong: rgb(var(--bright) / 0.22);
+  --chart-label: rgb(var(--dim));
+  --primary-dark: rgb(var(--action-end));
+  --primary-light: rgb(var(--brand));
+  --primary-lighter: rgb(var(--brand-deep));
+  --primary-glow: rgb(var(--brand) / 0.18);
+  --primary-bg: rgb(var(--brand) / 0.10);
+  --primary-border: rgb(var(--brand) / 0.40);
+  --accent: rgb(var(--brand));
+  --accent-dark: rgb(var(--brand-deep));
+  --accent-light: rgb(var(--brand-deep));
+  --accent-lighter: rgb(var(--brand-ink));
+  --accent-muted: rgb(var(--brand-ink));
+  --accent-pale: rgb(var(--brand) / 0.15);
+  --accent-bg: var(--primary-bg);
+  --accent-glow: var(--primary-glow);
+  --surface-darkest: rgb(var(--void));
+  --surface-base: rgb(var(--void));
+  --surface-raised: rgb(var(--s0));
+  --surface-overlay: rgb(var(--s1));
+  --surface-elevated: rgb(var(--s2));
+  --surface-accent: rgb(var(--brand-soft));
+  --surface-highlight: rgb(var(--s2));
+  --sidebar-bg: var(--surface-raised);
+  --sidebar-bg-light: var(--surface-overlay);
+  --text-primary: rgb(var(--bright));
+  --text-secondary: rgb(var(--dim));
+  --text-muted: rgb(var(--ghost));
+  --text-ghost: rgb(var(--ghost));
+  --text-disabled: rgb(var(--ghost));
+  --border-default: var(--neo-border);
+  --border-subtle: rgb(var(--bright) / 0.05);
+  --border-hover: var(--neo-border-strong);
+  --border-focus: var(--accent);
+  --border-active: var(--accent);
+  --critical: rgb(var(--signal-critical));
+  --critical-dark: var(--critical);
+  --critical-light: var(--critical);
+  --critical-bg: rgb(var(--signal-critical) / 0.08);
+  --critical-border: rgb(var(--signal-critical) / 0.32);
+  --critical-glow: rgb(var(--signal-critical) / 0.15);
+  --warning: rgb(var(--signal-caution));
+  --warning-dark: var(--warning);
+  --warning-light: var(--warning);
+  --warning-bg: rgb(var(--signal-caution) / 0.08);
+  --warning-border: rgb(var(--signal-caution) / 0.32);
+  --warning-glow: rgb(var(--signal-caution) / 0.15);
+  --success: rgb(var(--signal-optimal));
+  --success-dark: var(--success);
+  --success-light: var(--success);
+  --success-bg: rgb(var(--signal-optimal) / 0.08);
+  --success-border: rgb(var(--signal-optimal) / 0.32);
+  --success-glow: rgb(var(--signal-optimal) / 0.15);
+  --info: rgb(var(--signal-info));
+  --info-dark: var(--info);
+  --info-light: var(--info);
+  --info-bg: rgb(var(--signal-info) / 0.08);
+  --info-border: rgb(var(--signal-info) / 0.32);
+  --info-glow: rgb(var(--signal-info) / 0.15);
+  --risk-crisis: var(--critical);
+  --risk-critical: var(--critical);
+  --risk-high: var(--warning);
+  --risk-moderate: var(--warning);
+  --risk-low: var(--success);
+  --risk-minimal: var(--text-muted);
 
-:root,
-[data-theme="dark"] {
   /* ─────────────────────────────────────────────────────────────────────────
-     LEGACY COLOR ALIASES (Old → New)
+     SHADOWS — Glows for Dark Theme
      ───────────────────────────────────────────────────────────────────────── */
+  --shadow-soft: 0 1px 1px rgb(var(--shade) / var(--soft-alpha));
+  --shadow-card: var(--shadow-soft), 0 12px 16px rgb(var(--shade) / var(--shadow-alpha));
+  --shadow-xs: var(--shadow-soft);
+  --shadow-sm: var(--shadow-soft);
+  --shadow-md: 0 4px 12px rgb(var(--shade) / var(--shadow-alpha));
+  --shadow-lg: var(--shadow-card);
+  --shadow-xl: var(--shadow-card);
+  --shadow-2xl: var(--shadow-card);
+  --shadow-primary: 0 4px 20px var(--primary-glow);
+  --shadow-accent: 0 4px 20px var(--accent-glow);
+  --shadow-critical: 0 4px 16px var(--critical-glow);
+  --shadow-warning: 0 4px 16px var(--warning-glow);
+  --shadow-success: 0 4px 16px var(--success-glow);
+  --shadow-info: 0 4px 16px var(--info-glow);
 
+  /* Inner shadow for depth */
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-inset-lg: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+
+  /* Glow effects */
+  --glow-primary: 0 0 30px var(--primary-glow);
+  --glow-accent: 0 0 30px var(--accent-glow);
+
+  /* ─────────────────────────────────────────────────────────────────────────
+     GLASSMORPHISM OVERLAYS
+     ───────────────────────────────────────────────────────────────────────── */
+  --glass-00: rgb(var(--bright) / 0.02);
+  --glass-01: rgb(var(--bright) / 0.04);
+  --glass-02: rgb(var(--bright) / 0.07);
+  --glass-03: rgb(var(--bright) / 0.10);
+  --glass-04: rgb(var(--bright) / 0.14);
+  --glass-05: rgb(var(--bright) / 0.18);
+
+  --glass-dark-00: rgba(0, 0, 0, 0.1);
+  --glass-dark-01: rgba(0, 0, 0, 0.2);
+  --glass-dark-02: rgba(0, 0, 0, 0.3);
+
+  /* Backdrop blur values */
+  --blur-sm: blur(4px);
+  --blur-md: blur(8px);
+  --blur-lg: blur(16px);
+  --blur-xl: blur(24px);
+
+  /* ─────────────────────────────────────────────────────────────────────────
+     FOCUS STATES
+     ───────────────────────────────────────────────────────────────────────── */
+  --focus-ring: 0 0 0 3px var(--accent-pale);
+  --focus-ring-primary: 0 0 0 3px var(--primary-bg);
+  --focus-ring-critical: 0 0 0 3px var(--critical-bg);
+
+  /* ─────────────────────────────────────────────────────────────────────────
+     SCROLLBAR COLORS
+     ───────────────────────────────────────────────────────────────────────── */
+  --scrollbar-track: var(--surface-darkest);
+  --scrollbar-thumb: var(--surface-accent);
+  --scrollbar-thumb-hover: var(--accent-muted);
+
+  /* ─────────────────────────────────────────────────────────────────────────
+     CHART COLORS
+     ───────────────────────────────────────────────────────────────────────── */
+  --chart-primary: var(--primary-light);
+  --chart-secondary: var(--accent);
+  --chart-tertiary: var(--info);
+  --chart-quaternary: var(--success);
+  --chart-grid: rgb(var(--bright) / 0.06);
+  --chart-axis: var(--text-ghost);
+
+  /* ─────────────────────────────────────────────────────────────────────────
+     PANEL GRADIENT BACKGROUNDS — subtle diagonal
+     ───────────────────────────────────────────────────────────────────────── */
+  --gradient-panel: linear-gradient(135deg, rgb(var(--s0)), rgb(var(--s0)));
+  --gradient-panel-raised: linear-gradient(135deg, rgb(var(--s0)), rgb(var(--s1)));
+  --gradient-panel-inset: linear-gradient(135deg, rgb(var(--s1)), rgb(var(--s2)));
   /* Burgundy/Crimson aliases */
-  --burgundy: var(--primary);
+  --burgundy: rgb(var(--brand));
   --burgundy-dark: var(--primary-dark);
   --burgundy-light: var(--primary-light);
   --burgundy-glow: var(--primary-glow);
@@ -18,7 +155,7 @@
   --burgundy-border: var(--primary-border);
 
   /* Legacy crimson (from original design) */
-  --crimson: var(--primary);
+  --crimson: rgb(var(--brand));
   --crimson-dark: var(--primary-dark);
   --crimson-light: var(--primary-light);
 
@@ -87,12 +224,11 @@
      LEGACY GLASS ALIASES (for existing glassmorphism code)
      ───────────────────────────────────────────────────────────────────────── */
 
-  --glass-sidebar: rgba(12, 15, 24, 0.88);
-  --glass-topbar: rgba(12, 15, 24, 0.76);
-  --glass-panel: rgba(12, 15, 24, 0.65);
-  --glass-card: rgba(255, 255, 255, 0.03);
-  --glass-02: rgba(255, 255, 255, 0.07);
-  --glass-hi: rgba(255, 255, 255, 0.08);
+  --glass-sidebar: rgb(var(--s0) / 0.88);
+  --glass-topbar: rgb(var(--s0) / 0.76);
+  --glass-panel: rgb(var(--s0) / 0.65);
+  --glass-card: rgb(var(--bright) / 0.03);
+  --glass-hi: rgb(var(--bright) / 0.08);
 
   /* ─────────────────────────────────────────────────────────────────────────
      LEGACY LAYOUT ALIASES
@@ -144,4 +280,28 @@
   --border: var(--border-default);
   --panel: var(--surface-raised);
   --ink-ghost: var(--text-ghost);
+}
+
+
+/* Existing buttons and inline borders expect a complete color. The action
+   gradient keeps white labels in both appearances, as in CopeGradient. */
+body { --primary: rgb(var(--action-start)); }
+
+/* Legacy solid controls reference page ink directly. Scope the alias to
+   the solid state so light mode also gets the native white action label. */
+:is(.btn-primary, .btn.primary, .filter-chip.active, .quick-btn.primary,
+    .nav-item.action-btn:hover, .admin-tab.active, .page-btn.active,
+    .access-denied-btn, .detail-actions-btn.primary, .detail-tab.active,
+    .brand-mark, .clinician-avatar, .user-avatar, .patient-avatar, .detail-avatar) {
+  --text-primary: rgb(var(--on-action));
+  --primary-light: rgb(var(--action-start));
+}
+.nav-badge.critical, .topbar-btn.primary, .filter-chip.critical.active,
+.badge-crisis, .badge-status-crisis {
+  --primary: var(--critical);
+  --text-primary: rgb(var(--accent-fg));
+}
+.nav-badge.warning {
+  --accent: var(--warning);
+  --surface-darkest: rgb(var(--accent-fg));
 }

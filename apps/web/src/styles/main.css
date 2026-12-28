@@ -111,8 +111,8 @@ a:hover {
    ============================================================================= */
 
 ::selection {
-  background: var(--primary);
-  color: var(--text-primary);
+  background: rgb(var(--brand));
+  color: rgb(var(--accent-fg));
 }
 
 /* =============================================================================
@@ -282,3 +282,7 @@ svg.lucide { flex-shrink: 0; }
     color: black;
   }
 }
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

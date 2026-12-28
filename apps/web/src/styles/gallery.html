@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>COPE · Theme reference</title>
+  <link rel="stylesheet" href="./main.css" />
+  <link rel="stylesheet" href="./gallery.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <img src="./cope.png" alt="" width="50" height="50" />
+      <div><strong>COPE</strong> <span>Clinical</span><small>Design system &nbsp; / &nbsp; Web</small></div>
+      <nav aria-label="Appearance">
+        <button data-mode="light">Light</button><button data-mode="dark">Dark</button>
+      </nav>
+    </header>
+    <section class="intro">
+      <div>
+        <div class="eyebrow">01 &nbsp; / &nbsp; Foundations</div>
+        <h1>Clinical workspace</h1>
+        <p>Fraunces for headings. Figtree for controls, labels and patient data.</p>
+      </div>
+      <div class="sample shadow-card rounded-card bg-card">
+        <div class="eyebrow">Assessment &nbsp; · &nbsp; Example</div>
+        <div class="score"><b class="tabular-nums">12</b><span>PHQ-9<br />Latest score</span><span class="bg-primary/10 text-primary">Review</span></div>
+      </div>
+    </section>
+    <section>
+      <h2>Surfaces &amp; text</h2>
+      <div class="grid-colors" id="surfaces"></div>
+    </section>
+    <section class="group">
+      <div><h2>Brand &amp; actions</h2><div class="grid-colors" id="brand"></div></div>
+      <div><h2>Clinical signals</h2><div class="grid-colors" id="signals"></div></div>
+    </section>
+    <section class="group">
+      <div><h2>Controls</h2><div class="controls">
+        <span>Primary action</span><span>Safety plan</span>
+      </div></div>
+      <div><h2>Mood scale</h2><div id="mood" class="tabular-nums"></div></div>
+    </section>
+    <section>
+      <div class="eyebrow">02 &nbsp; / &nbsp; Computed values</div>
+      <h2>Token directory</h2>
+      <div id="tokens"></div>
+    </section>
+  </main>
+  <script type="module" src="./gallery.ts"></script>
+</body>
+</html>
