@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 import { format, parseISO, differenceInYears, subDays } from 'date-fns';
 import { mergeRecordUpdate } from '../lib/patient-update.js';
+import { alertActions } from '../lib/alert-actions.js';
 import {
   Check,
   AlertTriangle,
@@ -1091,14 +1092,17 @@ function AlertsTab({
   onRefresh: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ alertId: string; action: string } | null>(null);
 
-  const act = async (alertId: string, ep: string) => {
+  const act = async (alertId: string, ep: 'acknowledge' | 'resolve') => {
     setBusy(alertId);
+    setFailed(null);
     try {
       await api.patch(`/alerts/${alertId}/${ep}`, {}, token ?? undefined);
       onRefresh();
     } catch (e) {
       console.error('[alerts] action error', e);
+      setFailed({ alertId, action: ep });
     } finally {
       setBusy(null);
     }
@@ -1122,7 +1126,7 @@ function AlertsTab({
     <div>
       {alerts.map((a) => {
         const sc = SEVERITY_COLOR[a.severity] ?? '#666';
-        const isActionable = !a.acknowledged_at && !a.auto_resolved;
+        const actions = alertActions(a);
         const isBusy = busy === a.id;
         return (
           <div
@@ -1152,19 +1156,23 @@ function AlertsTab({
                   </div>
                 )}
               </div>
-              {isActionable ? (
-                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                  {!a.acknowledged_at && (
-                    <ActionBtn label="Acknowledge" color="#3182ce" disabled={isBusy} onClick={() => void act(a.id, 'acknowledge')} />
-                  )}
+              <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
+                {actions.stateLabel && (
+                  <span style={{ color: SUB, fontSize: 'var(--text-sm)' }}>{actions.stateLabel}</span>
+                )}
+                {actions.canAcknowledge && (
+                  <ActionBtn label="Acknowledge" color="#3182ce" disabled={isBusy} onClick={() => void act(a.id, 'acknowledge')} />
+                )}
+                {actions.canResolve && (
                   <ActionBtn label="Resolve" color="var(--success)" disabled={isBusy} onClick={() => void act(a.id, 'resolve')} />
-                </div>
-              ) : (
-                <div style={{ color: '#4a5568', fontSize: 'var(--text-sm)', flexShrink: 0 }}>
-                  {a.auto_resolved ? 'Resolved' : 'Acknowledged'}
-                </div>
-              )}
+                )}
+              </div>
             </div>
+            {failed?.alertId === a.id && (
+              <div role="alert" style={{ color: 'var(--critical)', fontSize: 'var(--text-sm)', marginTop: 8 }}>
+                Could not {failed.action} this alert. Try again.
+              </div>
+            )}
           </div>
         );
       })}
